@@ -1,0 +1,11 @@
+/bin/
+/dist/
+/site/
+/.vixia-dev/
+/vixia-render/
+*.test
+*.out
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
