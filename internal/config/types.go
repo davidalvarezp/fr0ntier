@@ -39,3 +39,39 @@ type Meta struct {
 }
 
 // ---------------------------------------------------------------- system
+
+type System struct {
+	Hostname    string         `json:"hostname"`
+	Domain      string         `json:"domain"`
+	Timezone    string         `json:"timezone"`
+	NTPServers  []string       `json:"ntp_servers"`
+	SSHPort     int            `json:"ssh_port"`
+	LoginBanner string         `json:"login_banner"`
+	Admin       AdminSettings  `json:"admin"`
+	Commit      CommitSettings `json:"commit"`
+}
+
+type AdminSettings struct {
+	HTTPSPort         int      `json:"https_port"`
+	TrustedHosts      []string `json:"trusted_hosts"`
+	SessionTimeoutMin int      `json:"session_timeout_min"`
+	LockoutAttempts   int      `json:"lockout_attempts"`
+	LockoutMinutes    int      `json:"lockout_minutes"`
+}
+
+type CommitSettings struct {
+	ConfirmByDefault  bool `json:"confirm_by_default"`
+	ConfirmTimeoutMin int  `json:"confirm_timeout_min"`
+	MaxVersions       int  `json:"max_versions"`
+}
+
+// ---------------------------------------------------------------- network
+
+// Interface types.
+const (
+	IfPhysical = "physical"
+	IfVLAN     = "vlan"
+	IfBridge   = "bridge"
+	IfWiFi     = "wifi"
+	// wireguard / openvpn / ipsec interfaces are defined in their VPN sections
+)
