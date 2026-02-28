@@ -35,3 +35,46 @@ func TestPresetsValid(t *testing.T) {
 		}
 	}
 }
+
+func TestValidationCatchesErrors(t *testing.T) {
+	c := routerCfg(t)
+	c.Policies[0].SrcAddr = []string{"does-not-exist"}
+	c.DHCP.Servers[0].RangeEnd = "10.0.0.1"
+	c.Interfaces[0].MTU = 20
+	errs := Validate(c)
+	c2 := routerCfg(t)
+	c2.Interfaces[1].Addresses = []string{"300.1.1.1/24"}
+	errs = append(errs, Validate(c2)...)
+	joined := errs.Error()
+	for _, want := range []string{"unknown address object", "expected CIDR", "range must be inside", "must be 576-9216"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing error %q in %s", want, joined)
+		}
+	}
+}
+
+func TestApplyOps(t *testing.T) {
+	c := routerCfg(t)
+	nc, key, err := Apply(c, Op{Kind: "create", Path: "policies", Item: map[string]any{"name": "second", "src_intf": []any{"LAN"}}})
+	if err != nil || key != "2" {
+		t.Fatalf("create: %v key=%s", err, key)
+	}
+	if nc.Policies[1].Action != "accept" || nc.Policies[1].Schedule != "always" {
+		t.Fatalf("template defaults not applied: %+v", nc.Policies[1])
+	}
+	nc, _, err = Apply(nc, Op{Kind: "move", Path: "policies", Key: "2", Before: "1"})
+	if err != nil || nc.Policies[0].ID != 2 {
+		t.Fatalf("move: %v", err)
+	}
+	nc, _, err = Apply(nc, Op{Kind: "update", Path: "dns", Item: map[string]any{"cache_size": 5}})
+	if err != nil || nc.DNS.CacheSize != 5 || len(nc.DNS.Upstreams) == 0 {
+		t.Fatalf("object update: %v", err)
+	}
+	if _, _, err := Apply(nc, Op{Kind: "create", Path: "interfaces", Item: map[string]any{"name": "x", "bogus": 1}}); err == nil {
+		t.Fatal("unknown field accepted")
+	}
+	d := Diff(c, nc)
+	if len(d) < 2 {
+		t.Fatalf("diff too small: %+v", d)
+	}
+}
