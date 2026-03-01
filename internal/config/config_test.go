@@ -78,3 +78,42 @@ func TestApplyOps(t *testing.T) {
 		t.Fatalf("diff too small: %+v", d)
 	}
 }
+
+func TestStoreVersionsAndLock(t *testing.T) {
+	p := paths.New(t.TempDir())
+	c := routerCfg(t)
+	if err := Initialise(p, c, "test"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 12; i++ {
+		_, errs, err := s.Mutate("admin", Op{Kind: "create", Path: "addresses", Item: map[string]any{"name": "h" + string(rune('a'+i)), "type": "subnet", "value": "10.0.0.1"}})
+		if err != nil || len(errs) > 0 {
+			t.Fatal(err, errs)
+		}
+		if _, err := s.Promote(s.Candidate(), "admin", "c", "commit", "active", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(s.Versions()); n != 10 {
+		t.Fatalf("expected 10 versions, got %d", n)
+	}
+	if err := s.AcquireLock("alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Mutate("bob", Op{Kind: "delete", Path: "addresses", Key: "ha"}); err == nil {
+		t.Fatal("lock not enforced")
+	}
+}
+
+func TestUnifiedDiff(t *testing.T) {
+	d := UnifiedDiff("a", "b", "one\ntwo\nthree\n", "one\n2\nthree\nfour\n", 1)
+	for _, want := range []string{"-two", "+2", "+four"} {
+		if !strings.Contains(d, want) {
+			t.Fatalf("diff missing %q:\n%s", want, d)
+		}
+	}
+}
