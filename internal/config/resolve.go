@@ -46,3 +46,80 @@ func (c *Config) AllInterfaces() []IfaceInfo {
 	}
 	return out
 }
+
+func (c *Config) Iface(name string) *IfaceInfo {
+	for _, i := range c.AllInterfaces() {
+		if i.Name == name {
+			ii := i
+			return &ii
+		}
+	}
+	return nil
+}
+
+func (c *Config) Interface(name string) *Interface {
+	for i := range c.Interfaces {
+		if c.Interfaces[i].Name == name {
+			return &c.Interfaces[i]
+		}
+	}
+	return nil
+}
+
+func (c *Config) Zone(name string) *Zone {
+	for i := range c.Zones {
+		if c.Zones[i].Name == name {
+			return &c.Zones[i]
+		}
+	}
+	return nil
+}
+
+func isAny(names []string, words ...string) bool {
+	if len(names) == 0 {
+		return true
+	}
+	for _, n := range names {
+		for _, w := range words {
+			if strings.EqualFold(n, w) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ResolveIntfs expands zones into interface names. any=true means "match all".
+func (c *Config) ResolveIntfs(names []string) (devs []string, any bool, err error) {
+	if isAny(names, "any") {
+		return nil, true, nil
+	}
+	seen := map[string]bool{}
+	for _, n := range names {
+		if z := c.Zone(n); z != nil {
+			for _, m := range z.Interfaces {
+				if !seen[m] {
+					seen[m] = true
+					devs = append(devs, m)
+				}
+			}
+			continue
+		}
+		if c.Iface(n) == nil {
+			return nil, false, fmt.Errorf("unknown interface or zone %q", n)
+		}
+		if !seen[n] {
+			seen[n] = true
+			devs = append(devs, n)
+		}
+	}
+	sort.Strings(devs)
+	return devs, false, nil
+}
+
+// AddrItem is one resolved address element.
+type AddrItem struct {
+	Prefix  netip.Prefix
+	Lo, Hi  netip.Addr
+	IsRange bool
+}
