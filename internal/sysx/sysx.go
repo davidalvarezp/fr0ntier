@@ -28,3 +28,53 @@ type Runner interface {
 type Exec struct{}
 
 func (Exec) DryRun() bool { return false }
+
+func (Exec) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 60*time.Second)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	err := cmd.Run()
+	if err != nil {
+		return out.Bytes(), fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(out.String()))
+	}
+	return out.Bytes(), nil
+}
+
+// Dry records commands instead of running them. Read-only commands that are
+// safe to run (listed in Passthrough) are executed when the binary exists.
+type Dry struct {
+	mu  sync.Mutex
+	Log io.Writer
+	Cmd []string
+}
+
+var Passthrough = map[string]bool{"ip": true, "nft-check": false}
+
+func (d *Dry) DryRun() bool { return true }
+
+func (d *Dry) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	d.mu.Lock()
+	line := name + " " + strings.Join(args, " ")
+	d.Cmd = append(d.Cmd, line)
+	if d.Log != nil {
+		fmt.Fprintf(d.Log, "%s DRYRUN %s\n", time.Now().Format(time.RFC3339), line)
+	}
+	d.mu.Unlock()
+	return nil, nil
+}
+
+// Has reports whether a binary is on PATH.
+func Has(bin string) bool {
+	_, err := exec.LookPath(bin)
+	return err == nil
+}
