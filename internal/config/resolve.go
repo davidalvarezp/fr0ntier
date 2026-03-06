@@ -123,3 +123,141 @@ type AddrItem struct {
 	Lo, Hi  netip.Addr
 	IsRange bool
 }
+
+func (a AddrItem) String() string {
+	if a.IsRange {
+		return a.Lo.String() + "-" + a.Hi.String()
+	}
+	if a.Prefix.IsSingleIP() {
+		return a.Prefix.Addr().String()
+	}
+	return a.Prefix.String()
+}
+
+func (a AddrItem) Contains(ip netip.Addr) bool {
+	if a.IsRange {
+		return a.Lo.Compare(ip) <= 0 && ip.Compare(a.Hi) <= 0
+	}
+	return a.Prefix.Contains(ip)
+}
+
+// Bounds returns the first and last address covered.
+func (a AddrItem) Bounds() (netip.Addr, netip.Addr) {
+	if a.IsRange {
+		return a.Lo, a.Hi
+	}
+	p := a.Prefix.Masked()
+	lo := p.Addr()
+	b := lo.AsSlice()
+	host := len(b)*8 - p.Bits()
+	for i := len(b) - 1; i >= 0 && host > 0; i-- {
+		if host >= 8 {
+			b[i] = 0xff
+			host -= 8
+		} else {
+			b[i] |= byte(1<<host - 1)
+			host = 0
+		}
+	}
+	hi, _ := netip.AddrFromSlice(b)
+	return lo, hi
+}
+
+type AddrSet struct {
+	Any   bool
+	V4    []AddrItem
+	V6    []AddrItem
+	FQDNs []string
+}
+
+func (s AddrSet) HasV4() bool { return s.Any || len(s.V4) > 0 || len(s.FQDNs) > 0 }
+func (s AddrSet) HasV6() bool { return s.Any || len(s.V6) > 0 || len(s.FQDNs) > 0 }
+
+// ParseAddrValue parses a literal: IP, CIDR or a-b range.
+func ParseAddrValue(v string) (AddrItem, error) {
+	v = strings.TrimSpace(v)
+	if strings.Contains(v, "-") {
+		parts := strings.SplitN(v, "-", 2)
+		lo, err1 := netip.ParseAddr(strings.TrimSpace(parts[0]))
+		hi, err2 := netip.ParseAddr(strings.TrimSpace(parts[1]))
+		if err1 != nil || err2 != nil || lo.Is4() != hi.Is4() || hi.Less(lo) {
+			return AddrItem{}, fmt.Errorf("invalid range %q", v)
+		}
+		return AddrItem{Lo: lo, Hi: hi, IsRange: true}, nil
+	}
+	if strings.Contains(v, "/") {
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			return AddrItem{}, fmt.Errorf("invalid subnet %q", v)
+		}
+		return AddrItem{Prefix: p.Masked()}, nil
+	}
+	a, err := netip.ParseAddr(v)
+	if err != nil {
+		return AddrItem{}, fmt.Errorf("invalid address %q", v)
+	}
+	return AddrItem{Prefix: netip.PrefixFrom(a, a.BitLen())}, nil
+}
+
+func (c *Config) ResolveAddrs(names []string) (AddrSet, error) {
+	var s AddrSet
+	if isAny(names, "all", "any") {
+		s.Any = true
+		return s, nil
+	}
+	err := c.resolveAddrs(names, &s, map[string]bool{})
+	return s, err
+}
+
+func (c *Config) resolveAddrs(names []string, s *AddrSet, stack map[string]bool) error {
+	add := func(it AddrItem) {
+		ip := it.Prefix.Addr()
+		if it.IsRange {
+			ip = it.Lo
+		}
+		if ip.Is4() {
+			s.V4 = append(s.V4, it)
+		} else {
+			s.V6 = append(s.V6, it)
+		}
+	}
+	for _, n := range names {
+		if stack[n] {
+			return fmt.Errorf("address group loop at %q", n)
+		}
+		found := false
+		for _, a := range c.Addresses {
+			if a.Name == n {
+				found = true
+				switch a.Type {
+				case "fqdn":
+					s.FQDNs = append(s.FQDNs, a.Value)
+				default:
+					it, err := ParseAddrValue(a.Value)
+					if err != nil {
+						return fmt.Errorf("address %q: %v", n, err)
+					}
+					add(it)
+				}
+			}
+		}
+		for _, g := range c.AddressGroups {
+			if g.Name == n {
+				found = true
+				stack[n] = true
+				if err := c.resolveAddrs(g.Members, s, stack); err != nil {
+					return err
+				}
+				delete(stack, n)
+			}
+		}
+		if !found {
+			it, err := ParseAddrValue(n)
+			if err != nil {
+				return fmt.Errorf("unknown address object %q", n)
+			}
+			add(it)
+		}
+	}
+	return nil
+}

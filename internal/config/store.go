@@ -87,3 +87,37 @@ func Initialise(p *paths.Paths, c *Config, user string) error {
 	_, err := s.addVersionLocked(c, user, "initial configuration", "initial", 10)
 	return err
 }
+
+func Open(p *paths.Paths) (*Store, error) {
+	s := &Store{p: p}
+	b, err := os.ReadFile(s.file("running.json"))
+	if err != nil {
+		return nil, fmt.Errorf("no running configuration (run `vixia init`): %w", err)
+	}
+	if s.running, err = Parse(b); err != nil {
+		return nil, fmt.Errorf("running.json: %w", err)
+	}
+	if b, err := os.ReadFile(s.file("candidate.json")); err == nil {
+		if c, err := Parse(b); err == nil {
+			s.candidate = c
+		}
+	}
+	if s.candidate == nil {
+		s.candidate = Clone(s.running)
+	}
+	_ = s.readJSON("versions/index.json", &s.versions)
+	_ = s.readJSON("journal.json", &s.journal)
+	var l Lock
+	if s.readJSON("lock.json", &l) == nil && l.User != "" {
+		s.lock = &l
+	}
+	return s, nil
+}
+
+func (s *Store) readJSON(n string, v any) error {
+	b, err := os.ReadFile(s.file(n))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
+}
