@@ -121,3 +121,43 @@ func (s *Store) readJSON(n string, v any) error {
 	}
 	return json.Unmarshal(b, v)
 }
+
+func (s *Store) writeJSON(n string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return sysx.WriteAtomic(s.file(n), append(b, '\n'), 0o600)
+}
+
+func Hash(c *Config) string {
+	b, _ := json.Marshal(c)
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+func (s *Store) Running() *Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return Clone(s.running)
+}
+
+func (s *Store) Candidate() *Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return Clone(s.candidate)
+}
+
+func (s *Store) Dirty() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	a, _ := json.Marshal(s.running)
+	b, _ := json.Marshal(s.candidate)
+	return !bytes.Equal(a, b)
+}
+
+func (s *Store) Journal() []Change {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]Change{}, s.journal...)
+}
