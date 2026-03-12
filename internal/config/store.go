@@ -161,3 +161,172 @@ func (s *Store) Journal() []Change {
 	defer s.mu.RUnlock()
 	return append([]Change{}, s.journal...)
 }
+
+func (s *Store) Lock() *Lock {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.lock == nil {
+		return nil
+	}
+	l := *s.lock
+	return &l
+}
+
+func (s *Store) checkLock(user string) error {
+	if s.lock != nil && s.lock.User != user {
+		return fmt.Errorf("%w (%s)", ErrLocked, s.lock.User)
+	}
+	return nil
+}
+
+// AcquireLock takes the exclusive lock.
+func (s *Store) AcquireLock(user, comment string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkLock(user); err != nil {
+		return err
+	}
+	s.lock = &Lock{User: user, Since: time.Now().UTC(), Comment: comment}
+	return s.writeJSON("lock.json", s.lock)
+}
+
+// ReleaseLock frees the lock; force allows a superadmin to break it.
+func (s *Store) ReleaseLock(user string, force bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lock == nil {
+		return nil
+	}
+	if s.lock.User != user && !force {
+		return ErrLocked
+	}
+	s.lock = nil
+	return os.Remove(s.file("lock.json"))
+}
+
+// Mutate applies a section operation to the candidate after validation.
+func (s *Store) Mutate(user string, op Op) (string, Errors, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkLock(user); err != nil {
+		return "", nil, err
+	}
+	nc, key, err := Apply(s.candidate, op)
+	if err != nil {
+		return "", nil, err
+	}
+	if errs := Validate(nc); len(errs) > 0 {
+		return "", errs, nil
+	}
+	if err := s.setCandidateLocked(nc, Change{Time: time.Now().UTC(), User: user, Op: op.Kind, Section: op.Path, Key: key}); err != nil {
+		return "", nil, err
+	}
+	return key, nil, nil
+}
+
+// ReplaceCandidate swaps the whole candidate (load version, import, restore).
+func (s *Store) ReplaceCandidate(user string, c *Config, op string) (Errors, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkLock(user); err != nil {
+		return nil, err
+	}
+	if errs := Validate(c); len(errs) > 0 {
+		return errs, nil
+	}
+	return nil, s.setCandidateLocked(Clone(c), Change{Time: time.Now().UTC(), User: user, Op: op, Section: "*"})
+}
+
+func (s *Store) setCandidateLocked(c *Config, ch Change) error {
+	s.candidate = c
+	s.journal = append(s.journal, ch)
+	if len(s.journal) > 500 {
+		s.journal = s.journal[len(s.journal)-500:]
+	}
+	if err := s.writeJSON("candidate.json", c); err != nil {
+		return err
+	}
+	return s.writeJSON("journal.json", s.journal)
+}
+
+// Discard resets the candidate to the running configuration.
+func (s *Store) Discard(user string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkLock(user); err != nil {
+		return err
+	}
+	s.candidate = Clone(s.running)
+	s.journal = nil
+	_ = s.writeJSON("journal.json", []Change{})
+	return s.writeJSON("candidate.json", s.candidate)
+}
+
+// Promote stores c as the new running configuration and records a version.
+// Used by the commit engine after a successful apply.
+func (s *Store) Promote(c *Config, user, comment, kind, status string, resetCandidate bool) (Version, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	max := c.System.Commit.MaxVersions
+	if max <= 0 {
+		max = 10
+	}
+	for i := range s.versions {
+		if s.versions[i].Status == "active" || s.versions[i].Status == "pending-confirm" {
+			s.versions[i].Status = "superseded"
+		}
+	}
+	changes := len(s.journal)
+	v, err := s.addVersionLocked(c, user, comment, kind, max)
+	if err != nil {
+		return v, err
+	}
+	if status != "" {
+		s.versions[len(s.versions)-1].Status = status
+		v.Status = status
+	}
+	s.versions[len(s.versions)-1].Changes = changes
+	v.Changes = changes
+	_ = s.writeJSON("versions/index.json", s.versions)
+	s.running = Clone(c)
+	if err := s.writeJSON("running.json", s.running); err != nil {
+		return v, err
+	}
+	if resetCandidate {
+		s.candidate = Clone(c)
+		s.journal = nil
+		_ = s.writeJSON("journal.json", []Change{})
+		_ = s.writeJSON("candidate.json", s.candidate)
+	}
+	return v, nil
+}
+
+func (s *Store) addVersionLocked(c *Config, user, comment, kind string, max int) (Version, error) {
+	id := 1
+	if n := len(s.versions); n > 0 {
+		id = s.versions[n-1].ID + 1
+	}
+	v := Version{ID: id, Time: time.Now().UTC(), User: user, Comment: comment, Kind: kind, Status: "active", Hash: Hash(c)}
+	if err := s.writeJSON(fmt.Sprintf("versions/v%06d.json", id), c); err != nil {
+		return v, err
+	}
+	s.versions = append(s.versions, v)
+	for len(s.versions) > max {
+		old := s.versions[0]
+		os.Remove(s.file(fmt.Sprintf("versions/v%06d.json", old.ID)))
+		s.versions = s.versions[1:]
+	}
+	return v, s.writeJSON("versions/index.json", s.versions)
+}
+
+// SetVersionStatus updates the status of a stored version.
+func (s *Store) SetVersionStatus(id int, status string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.versions {
+		if s.versions[i].ID == id {
+			s.versions[i].Status = status
+		}
+	}
+	_ = s.writeJSON("versions/index.json", s.versions)
+}
