@@ -43,3 +43,31 @@ import (
 	"github.com/davidalvarezp/vixia/internal/sysx"
 	"github.com/davidalvarezp/vixia/internal/version"
 )
+
+func usage() {
+	fmt.Fprintf(os.Stderr, `Vixia %s - lightweight firewall for ARM
+Usage: vixia <command> [flags]
+
+Commands:
+  serve      run the management daemon
+  dns        run the DNS server
+  init       create the initial configuration
+  cli        open the Vixia CLI (local)
+  console    rescue menu
+  passwd     reset an administrator password
+  render     render the running configuration into a directory
+  apply      write all system files from the running config (--write-only: no reloads)
+  version    print version information
+`, version.Version)
+}
+
+func logger(level string) *slog.Logger {
+	lv := slog.LevelInfo
+	switch level {
+	case "debug":
+		lv = slog.LevelDebug
+	case "warn":
+		lv = slog.LevelWarn
+	}
+	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lv}))
+}
