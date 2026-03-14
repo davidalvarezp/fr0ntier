@@ -330,3 +330,47 @@ func (s *Store) SetVersionStatus(id int, status string) {
 	}
 	_ = s.writeJSON("versions/index.json", s.versions)
 }
+
+func (s *Store) Versions() []Version {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := append([]Version(nil), s.versions...)
+	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	return out
+}
+
+func (s *Store) Version(id int) (*Config, Version, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, v := range s.versions {
+		if v.ID == id {
+			b, err := os.ReadFile(s.file(fmt.Sprintf("versions/v%06d.json", id)))
+			if err != nil {
+				return nil, v, err
+			}
+			c, err := Parse(b)
+			return c, v, err
+		}
+	}
+	return nil, Version{}, ErrNotFound{"version", fmt.Sprint(id)}
+}
+
+// ActiveVersion returns the version currently running.
+func (s *Store) ActiveVersion() (Version, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := len(s.versions) - 1; i >= 0; i-- {
+		if st := s.versions[i].Status; st == "active" || st == "pending-confirm" {
+			return s.versions[i], true
+		}
+	}
+	return Version{}, false
+}
+
+// Paths returns the configured paths.
+func (s *Store) Paths() *paths.Paths { return s.p }
+
+// VersionFile returns the on-disk path of a version.
+func (s *Store) VersionFile(id int) string {
+	return filepath.Join(s.p.EtcFile("versions"), fmt.Sprintf("v%06d.json", id))
+}
