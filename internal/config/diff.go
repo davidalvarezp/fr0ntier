@@ -157,3 +157,131 @@ func Diff(a, b *Config) []DiffEntry {
 	}
 	return out
 }
+
+// UnifiedDiff returns a unified diff of two texts (Myers algorithm).
+func UnifiedDiff(nameA, nameB, a, b string, context int) string {
+	if a == b {
+		return ""
+	}
+	la, lb := splitLines(a), splitLines(b)
+	ops := myers(la, lb)
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "--- %s\n+++ %s\n", nameA, nameB)
+	// group into hunks
+	type line struct {
+		op   byte
+		text string
+		ai   int
+		bi   int
+	}
+	var lines []line
+	ai, bi := 0, 0
+	for _, o := range ops {
+		switch o {
+		case '=':
+			lines = append(lines, line{' ', la[ai], ai, bi})
+			ai++
+			bi++
+		case '-':
+			lines = append(lines, line{'-', la[ai], ai, bi})
+			ai++
+		case '+':
+			lines = append(lines, line{'+', lb[bi], ai, bi})
+			bi++
+		}
+	}
+	i := 0
+	for i < len(lines) {
+		for i < len(lines) && lines[i].op == ' ' {
+			i++
+		}
+		if i >= len(lines) {
+			break
+		}
+		start := i - context
+		if start < 0 {
+			start = 0
+		}
+		end := i
+		for end < len(lines) {
+			if lines[end].op != ' ' {
+				end++
+				continue
+			}
+			// look ahead for another change within 2*context
+			j := end
+			for j < len(lines) && lines[j].op == ' ' && j-end < 2*context {
+				j++
+			}
+			if j < len(lines) && lines[j].op != ' ' {
+				end = j
+				continue
+			}
+			break
+		}
+		stop := end + context
+		if stop > len(lines) {
+			stop = len(lines)
+		}
+		ca, cb := 0, 0
+		for _, l := range lines[start:stop] {
+			if l.op != '+' {
+				ca++
+			}
+			if l.op != '-' {
+				cb++
+			}
+		}
+		fmt.Fprintf(&sb, "@@ -%d,%d +%d,%d @@\n", lines[start].ai+1, ca, lines[start].bi+1, cb)
+		for _, l := range lines[start:stop] {
+			sb.WriteByte(l.op)
+			sb.WriteString(l.text)
+			sb.WriteByte('\n')
+		}
+		i = stop
+	}
+	return sb.String()
+}
+
+func splitLines(s string) []string {
+	s = strings.TrimSuffix(s, "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+// myers returns an edit script of '=', '-', '+'.
+func myers(a, b []string) []byte {
+	n, m := len(a), len(b)
+	max := n + m
+	if max == 0 {
+		return nil
+	}
+	off := max
+	v := make([]int, 2*max+2)
+	var trace [][]int
+	for d := 0; d <= max; d++ {
+		cp := make([]int, len(v))
+		copy(cp, v)
+		trace = append(trace, cp)
+		for k := -d; k <= d; k += 2 {
+			var x int
+			if k == -d || (k != d && v[off+k-1] < v[off+k+1]) {
+				x = v[off+k+1]
+			} else {
+				x = v[off+k-1] + 1
+			}
+			y := x - k
+			for x < n && y < m && a[x] == b[y] {
+				x++
+				y++
+			}
+			v[off+k] = x
+			if x >= n && y >= m {
+				return backtrack(trace, a, b, off, d)
+			}
+		}
+	}
+	return nil
+}
