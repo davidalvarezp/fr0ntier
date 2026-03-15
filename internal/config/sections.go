@@ -119,3 +119,74 @@ func Clone(c *Config) *Config {
 func Normalize(c *Config) {
 	normalizeValue(reflect.ValueOf(c).Elem())
 }
+
+func normalizeValue(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			normalizeValue(v.Field(i))
+		}
+	case reflect.Slice:
+		if v.IsNil() && v.CanSet() {
+			v.Set(reflect.MakeSlice(v.Type(), 0, 0))
+		}
+		for i := 0; i < v.Len(); i++ {
+			normalizeValue(v.Index(i))
+		}
+	}
+}
+
+func walk(m map[string]any, path string, create bool) (parent map[string]any, last string, err error) {
+	parts := strings.Split(path, ".")
+	cur := m
+	for _, p := range parts[:len(parts)-1] {
+		nx, ok := cur[p].(map[string]any)
+		if !ok {
+			return nil, "", fmt.Errorf("unknown section %q", path)
+		}
+		cur = nx
+	}
+	last = parts[len(parts)-1]
+	if _, ok := cur[last]; !ok && !create {
+		return nil, "", fmt.Errorf("unknown section %q", path)
+	}
+	return cur, last, nil
+}
+
+// Get returns a section (object or array) as generic JSON.
+func Get(c *Config, path string) (any, error) {
+	m := ToMap(c)
+	parent, last, err := walk(m, path, false)
+	if err != nil {
+		return nil, err
+	}
+	return parent[last], nil
+}
+
+func keyString(v any) string {
+	switch x := v.(type) {
+	case json.Number:
+		return x.String()
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case string:
+		return x
+	default:
+		return fmt.Sprint(x)
+	}
+}
+
+// ErrNotFound is returned when a collection item does not exist.
+type ErrNotFound struct{ Section, Key string }
+
+func (e ErrNotFound) Error() string { return fmt.Sprintf("%s %q not found", e.Section, e.Key) }
+
+// Op is a mutation on a section.
+type Op struct {
+	Kind   string         // replace, create, update, delete, move
+	Path   string         // section path
+	Key    string         // item key (update/delete/move)
+	Item   map[string]any // payload (object or item)
+	Before string         // move: place before this key
+	After  string         // move: place after this key
+}
