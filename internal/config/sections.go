@@ -84,3 +84,38 @@ func ToMap(c *Config) map[string]any {
 	_ = d.Decode(&m)
 	return m
 }
+
+// FromMap converts a JSON tree back, rejecting unknown fields.
+func FromMap(m map[string]any) (*Config, error) {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(b)
+}
+
+// Parse decodes a configuration strictly.
+func Parse(b []byte) (*Config, error) {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	var c Config
+	if err := d.Decode(&c); err != nil {
+		return nil, err
+	}
+	Normalize(&c)
+	return &c, nil
+}
+
+// Clone deep-copies a configuration.
+func Clone(c *Config) *Config {
+	b, _ := json.Marshal(c)
+	var n Config
+	_ = json.Unmarshal(b, &n)
+	Normalize(&n)
+	return &n
+}
+
+// Normalize replaces nil slices by empty ones so the JSON is stable.
+func Normalize(c *Config) {
+	normalizeValue(reflect.ValueOf(c).Elem())
+}
