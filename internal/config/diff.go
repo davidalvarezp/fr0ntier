@@ -285,3 +285,40 @@ func myers(a, b []string) []byte {
 	}
 	return nil
 }
+
+func backtrack(trace [][]int, a, b []string, off, d int) []byte {
+	x, y := len(a), len(b)
+	var ops []byte
+	for ; d > 0; d-- {
+		v := trace[d]
+		k := x - y
+		var pk int
+		if k == -d || (k != d && v[off+k-1] < v[off+k+1]) {
+			pk = k + 1
+		} else {
+			pk = k - 1
+		}
+		px := v[off+pk]
+		py := px - pk
+		for x > px && y > py {
+			ops = append(ops, '=')
+			x--
+			y--
+		}
+		if x == px {
+			ops = append(ops, '+')
+		} else {
+			ops = append(ops, '-')
+		}
+		x, y = px, py
+	}
+	for x > 0 && y > 0 {
+		ops = append(ops, '=')
+		x--
+		y--
+	}
+	for i, j := 0, len(ops)-1; i < j; i, j = i+1, j-1 {
+		ops[i], ops[j] = ops[j], ops[i]
+	}
+	return ops
+}

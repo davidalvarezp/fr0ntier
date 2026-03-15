@@ -75,3 +75,53 @@ const (
 	IfWiFi     = "wifi"
 	// wireguard / openvpn / ipsec interfaces are defined in their VPN sections
 )
+
+type Interface struct {
+	Name        string         `json:"name"`
+	Type        string         `json:"type"`
+	Alias       string         `json:"alias"`
+	Description string         `json:"description"`
+	Enabled     bool           `json:"enabled"`
+	Role        string         `json:"role"` // wan, lan, dmz, mgmt, undefined
+	MAC         string         `json:"mac"`  // physical/wifi: stable naming match
+	Parent      string         `json:"parent"`
+	VLANID      int            `json:"vlan_id"`
+	Members     []string       `json:"members"`
+	Mode        string         `json:"mode"` // static, dhcp, none
+	Addresses   []string       `json:"addresses"`
+	Gateway     string         `json:"gateway"`
+	IPv6Mode    string         `json:"ipv6_mode"` // none, static, slaac, dhcpv6
+	Gateway6    string         `json:"gateway6"`
+	MTU         int            `json:"mtu"`
+	Metric      int            `json:"metric"`
+	AllowAccess []string       `json:"allow_access"` // https ssh ping dns dhcp ntp prometheus
+	EgressMbit  int            `json:"egress_shaping_mbit"`
+	WiFi        WiFi           `json:"wifi"`
+	Monitor     GatewayMonitor `json:"monitor"`
+}
+
+type WiFi struct {
+	Mode     string `json:"mode"` // ap, client
+	SSID     string `json:"ssid"`
+	PSK      string `json:"psk"`
+	Security string `json:"security"` // wpa2, wpa3, wpa2-wpa3
+	Country  string `json:"country"`
+	Band     string `json:"band"` // 2.4, 5
+	Channel  int    `json:"channel"`
+	Hidden   bool   `json:"hidden"`
+}
+
+type GatewayMonitor struct {
+	Enabled     bool   `json:"enabled"`
+	Target      string `json:"target"`
+	IntervalSec int    `json:"interval_sec"`
+	FailCount   int    `json:"fail_count"`
+	Failover    bool   `json:"failover"`
+}
+
+type Zone struct {
+	Name        string   `json:"name"`
+	Interfaces  []string `json:"interfaces"`
+	IntraZone   string   `json:"intrazone"` // allow, deny
+	Description string   `json:"description"`
+}
