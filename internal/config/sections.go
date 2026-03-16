@@ -190,3 +190,116 @@ type Op struct {
 	Before string         // move: place before this key
 	After  string         // move: place after this key
 }
+
+// Apply executes a mutation and returns the resulting configuration. The
+// input is not modified. The resulting key is returned for create ops.
+func Apply(c *Config, op Op) (*Config, string, error) {
+	sec, ok := SectionByPath(op.Path)
+	if !ok {
+		return nil, "", fmt.Errorf("unknown section %q", op.Path)
+	}
+	m := ToMap(c)
+	parent, last, err := walk(m, op.Path, false)
+	if err != nil {
+		return nil, "", err
+	}
+	resultKey := op.Key
+	if !sec.Collection {
+		if op.Kind != "replace" && op.Kind != "update" {
+			return nil, "", fmt.Errorf("%s is not a collection", op.Path)
+		}
+		cur, _ := parent[last].(map[string]any)
+		merged := mergeObject(cur, op.Item)
+		parent[last] = merged
+	} else {
+		arr, _ := parent[last].([]any)
+		idx := -1
+		if op.Key != "" {
+			for i, it := range arr {
+				if im, ok := it.(map[string]any); ok && keyString(im[sec.Key]) == op.Key {
+					idx = i
+				}
+			}
+		}
+		switch op.Kind {
+		case "replace":
+			items, ok := op.Item["items"].([]any)
+			if !ok {
+				return nil, "", fmt.Errorf("replace on a collection needs {\"items\": [...]}")
+			}
+			arr = items
+		case "create":
+			item := cloneMap(op.Item)
+			if sec.AutoID {
+				if k := keyString(item[sec.Key]); k == "" || k == "0" || item[sec.Key] == nil {
+					max := 0
+					for _, it := range arr {
+						if im, ok := it.(map[string]any); ok {
+							if n, err := strconv.Atoi(keyString(im[sec.Key])); err == nil && n > max {
+								max = n
+							}
+						}
+					}
+					item[sec.Key] = max + 1
+				}
+			}
+			resultKey = keyString(item[sec.Key])
+			if resultKey == "" {
+				return nil, "", fmt.Errorf("%s is required", sec.Key)
+			}
+			for _, it := range arr {
+				if im, ok := it.(map[string]any); ok && keyString(im[sec.Key]) == resultKey {
+					return nil, "", fmt.Errorf("%s %q already exists", sec.Title, resultKey)
+				}
+			}
+			item = mergeObject(templateFor(op.Path), item)
+			arr = append(arr, item)
+		case "update":
+			if idx < 0 {
+				return nil, "", ErrNotFound{sec.Title, op.Key}
+			}
+			old := arr[idx].(map[string]any)
+			n := mergeObject(old, op.Item)
+			if sec.Key != "" {
+				resultKey = keyString(n[sec.Key])
+			}
+			arr[idx] = n
+		case "delete":
+			if idx < 0 {
+				return nil, "", ErrNotFound{sec.Title, op.Key}
+			}
+			arr = append(arr[:idx], arr[idx+1:]...)
+		case "move":
+			if idx < 0 {
+				return nil, "", ErrNotFound{sec.Title, op.Key}
+			}
+			it := arr[idx]
+			arr = append(arr[:idx], arr[idx+1:]...)
+			ref := op.Before
+			if ref == "" {
+				ref = op.After
+			}
+			pos := -1
+			for i, x := range arr {
+				if keyString(x.(map[string]any)[sec.Key]) == ref {
+					pos = i
+				}
+			}
+			if pos < 0 {
+				return nil, "", ErrNotFound{sec.Title, ref}
+			}
+			if op.After != "" {
+				pos++
+			}
+			arr = append(arr[:pos], append([]any{it}, arr[pos:]...)...)
+		default:
+			return nil, "", fmt.Errorf("unknown op %q", op.Kind)
+		}
+		parent[last] = arr
+	}
+	nc, err := FromMap(m)
+	if err != nil {
+		return nil, "", err
+	}
+	return nc, resultKey, nil
+}
