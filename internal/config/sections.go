@@ -303,3 +303,84 @@ func Apply(c *Config, op Op) (*Config, string, error) {
 	}
 	return nc, resultKey, nil
 }
+
+// mergeObject overlays src onto dst (shallow at item level, deep for nested objects).
+func mergeObject(dst, src map[string]any) map[string]any {
+	out := cloneMap(dst)
+	for k, v := range src {
+		if sm, ok := v.(map[string]any); ok {
+			if dm, ok := out[k].(map[string]any); ok {
+				out[k] = mergeObject(dm, sm)
+				continue
+			}
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func cloneMap(m map[string]any) map[string]any {
+	b, _ := json.Marshal(m)
+	var o map[string]any
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	_ = d.Decode(&o)
+	if o == nil {
+		o = map[string]any{}
+	}
+	return o
+}
+
+// ElemType returns the Go type of a section (element type for collections).
+func ElemType(path string) (reflect.Type, bool) {
+	t := reflect.TypeOf(Config{})
+	for _, p := range strings.Split(path, ".") {
+		f, ok := fieldByTag(t, p)
+		if !ok {
+			return nil, false
+		}
+		t = f.Type
+	}
+	if t.Kind() == reflect.Slice {
+		return t.Elem(), true
+	}
+	return t, true
+}
+
+// FieldType resolves a dotted field inside a struct type (for nested collections).
+func FieldType(t reflect.Type, field string) (reflect.Type, bool) {
+	for _, p := range strings.Split(field, ".") {
+		f, ok := fieldByTag(t, p)
+		if !ok {
+			return nil, false
+		}
+		t = f.Type
+	}
+	return t, true
+}
+
+func fieldByTag(t reflect.Type, tag string) (reflect.StructField, bool) {
+	if t.Kind() != reflect.Struct {
+		return reflect.StructField{}, false
+	}
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if strings.Split(f.Tag.Get("json"), ",")[0] == tag {
+			return f, true
+		}
+	}
+	return reflect.StructField{}, false
+}
+
+// FieldNames lists the JSON field names of a struct type, sorted.
+func FieldNames(t reflect.Type) []string {
+	var out []string
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+	for i := 0; i < t.NumField(); i++ {
+		out = append(out, strings.Split(t.Field(i).Tag.Get("json"), ",")[0])
+	}
+	sort.Strings(out)
+	return out
+}
