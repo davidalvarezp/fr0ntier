@@ -466,3 +466,6 @@ func templateFor(path string) map[string]any {
 	_ = d.Decode(&m)
 	return m
 }
+
+// Template is the exported form of templateFor.
+func Template(path string) map[string]any { return templateFor(path) }
