@@ -384,3 +384,85 @@ func FieldNames(t reflect.Type) []string {
 	sort.Strings(out)
 	return out
 }
+
+// templateFor returns sensible defaults for new collection items.
+func templateFor(path string) map[string]any {
+	t, ok := ElemType(path)
+	if !ok {
+		return map[string]any{}
+	}
+	z := reflect.New(t).Elem()
+	normalizeValue(z)
+	// defaults that differ from Go zero values
+	set := func(name string, val any) {
+		if f := z.FieldByNameFunc(func(n string) bool {
+			sf, _ := t.FieldByName(n)
+			return strings.Split(sf.Tag.Get("json"), ",")[0] == name
+		}); f.IsValid() && f.CanSet() {
+			f.Set(reflect.ValueOf(val).Convert(f.Type()))
+		}
+	}
+	set("enabled", true)
+	switch path {
+	case "interfaces":
+		set("mode", "none")
+		set("role", "undefined")
+		set("ipv6_mode", "none")
+	case "policies":
+		set("action", "accept")
+		set("schedule", "always")
+		set("src_intf", []string{"any"})
+		set("dst_intf", []string{"any"})
+		set("src_addr", []string{"all"})
+		set("dst_addr", []string{"all"})
+		set("service", []string{"ALL"})
+		set("log", true)
+	case "nat.snat":
+		set("translation", "masquerade")
+	case "nat.dnat":
+		set("protocol", "tcp")
+		set("auto_policy", true)
+	case "routes":
+		set("type", "unicast")
+	case "zones":
+		set("intrazone", "allow")
+	case "addresses":
+		set("type", "subnet")
+	case "dhcp.servers":
+		set("lease_time", "12h")
+	case "dns.records":
+		set("type", "A")
+		set("ttl", 300)
+	case "wireguard":
+		set("mtu", 1420)
+		set("listen_port", 51820)
+		set("role", "vpn")
+	case "openvpn":
+		set("mode", "server")
+		set("proto", "udp")
+		set("port", 1194)
+		set("cipher", "AES-256-GCM")
+		set("role", "vpn")
+		set("max_clients", 32)
+	case "ipsec":
+		set("ike_proposals", "aes256gcm16-prfsha384-ecp384,aes256-sha256-modp2048")
+		set("esp_proposals", "aes256gcm16-ecp384,aes256-sha256-modp2048")
+		set("start_action", "start")
+		set("dpd_delay", 30)
+		set("role", "vpn")
+		set("local_address", "%any")
+	case "monitoring.alerts":
+		set("operator", ">")
+		set("severity", "warning")
+		set("for_sec", 60)
+	case "monitoring.exporters":
+		set("interval_sec", 30)
+		set("streams", []string{"metrics"})
+	}
+	b, _ := json.Marshal(z.Interface())
+	var m map[string]any
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	_ = d.Decode(&m)
+	return m
+}
