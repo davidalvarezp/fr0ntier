@@ -1,0 +1,22 @@
+#!/usr/sbin/nft -f
+# Vixia fail-safe ruleset - loaded only if /etc/vixia/nftables.nft is broken.
+# Allows administration from private networks and drops all forwarding.
+table inet vixia
+delete table inet vixia
+table inet vixia {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state vmap { established : accept, related : accept, invalid : drop }
+		iif "lo" accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		udp sport 67 udp dport 68 accept
+		ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport { 22, 8443 } accept
+		ip6 saddr fe80::/10 tcp dport { 22, 8443 } accept
+	}
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}
