@@ -301,3 +301,10 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 	b.unit("networkd", "systemd-networkd.service", true, true)
 	return nil
 }
+
+func nz(v, d int) int {
+	if v == 0 {
+		return d
+	}
+	return v
+}
