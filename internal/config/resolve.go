@@ -321,3 +321,52 @@ func (c *Config) ResolveServices(names []string) (specs []SvcSpec, any bool, err
 	}
 	return specs, false, err
 }
+
+func (c *Config) resolveSvcs(names []string, out *[]SvcSpec, stack map[string]bool) error {
+	for _, n := range names {
+		if stack[n] {
+			return fmt.Errorf("service group loop at %q", n)
+		}
+		found := false
+		for _, s := range c.Services {
+			if s.Name != n {
+				continue
+			}
+			found = true
+			ports, err := ParsePorts(s.Ports)
+			if err != nil {
+				return fmt.Errorf("service %q: %v", n, err)
+			}
+			switch s.Protocol {
+			case "tcp", "udp":
+				*out = append(*out, SvcSpec{Proto: s.Protocol, Ports: ports})
+			case "tcp/udp":
+				*out = append(*out, SvcSpec{Proto: "tcp", Ports: ports}, SvcSpec{Proto: "udp", Ports: ports})
+			case "icmp", "icmpv6":
+				*out = append(*out, SvcSpec{Proto: s.Protocol, ICMPType: s.ICMPType})
+			case "ip":
+				if s.ProtoNumber == 0 {
+					*out = append(*out, SvcSpec{Proto: "any"})
+				} else {
+					*out = append(*out, SvcSpec{Proto: "num", ProtoNum: s.ProtoNumber})
+				}
+			default:
+				return fmt.Errorf("service %q: unknown protocol %q", n, s.Protocol)
+			}
+		}
+		for _, g := range c.ServiceGroups {
+			if g.Name == n {
+				found = true
+				stack[n] = true
+				if err := c.resolveSvcs(g.Members, out, stack); err != nil {
+					return err
+				}
+				delete(stack, n)
+			}
+		}
+		if !found {
+			return fmt.Errorf("unknown service %q", n)
+		}
+	}
+	return nil
+}

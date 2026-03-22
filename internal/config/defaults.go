@@ -51,3 +51,98 @@ func PredefinedServices() []Service {
 		s("PROMETHEUS", "tcp", "9273", "Vixia Prometheus exporter"),
 	}
 }
+
+// Default returns a minimal, secure configuration with no interfaces.
+func Default() *Config {
+	c := &Config{
+		Meta: Meta{Schema: SchemaVersion},
+		System: System{
+			Hostname:   "vixia",
+			Domain:     "lan",
+			Timezone:   "UTC",
+			NTPServers: []string{"0.debian.pool.ntp.org", "1.debian.pool.ntp.org", "2.debian.pool.ntp.org"},
+			SSHPort:    22,
+			Admin: AdminSettings{
+				HTTPSPort:         8443,
+				TrustedHosts:      []string{},
+				SessionTimeoutMin: 30,
+				LockoutAttempts:   5,
+				LockoutMinutes:    10,
+			},
+			Commit: CommitSettings{ConfirmByDefault: true, ConfirmTimeoutMin: 5, MaxVersions: 10},
+		},
+		Interfaces:    []Interface{},
+		Zones:         []Zone{},
+		Addresses:     []Address{},
+		AddressGroups: []AddressGroup{},
+		Services:      PredefinedServices(),
+		ServiceGroups: []ServiceGroup{{Name: "WEB", Members: []string{"HTTP", "HTTPS", "QUIC"}, Description: "Web browsing"}},
+		Schedules: []Schedule{
+			{Name: "workhours", Days: []string{"mon", "tue", "wed", "thu", "fri"}, Start: "08:00", End: "18:00", Description: "Office hours"},
+		},
+		Policies: []Policy{},
+		NAT:      NAT{SNAT: []SNATRule{}, DNAT: []DNATRule{}},
+		Routes:   []Route{},
+		DHCP:     DHCP{Servers: []DHCPServer{}, StaticLeases: []StaticLease{}},
+		DNS: DNS{
+			Enabled:          true,
+			Upstreams:        []string{"tls://9.9.9.9#dns.quad9.net", "tls://1.1.1.1#cloudflare-dns.com"},
+			Bootstrap:        []string{"9.9.9.9", "1.1.1.1"},
+			Strategy:         "failover",
+			CacheSize:        10000,
+			MinTTL:           0,
+			MaxTTL:           86400,
+			RegisterDHCP:     true,
+			RebindProtection: true,
+			QueryLog:         true,
+			QueryLogDays:     7,
+			Records:          []DNSRecord{},
+			Forwarders:       []DNSForward{},
+			BypassClients:    []string{},
+			Blocking: DNSBlocking{
+				Enabled:     true,
+				Mode:        "null",
+				UpdateHours: 24,
+				Lists: []Blocklist{
+					{Name: "stevenblack-unified", URL: "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", Enabled: true},
+					{Name: "hagezi-multi", URL: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/multi.txt", Enabled: false},
+				},
+				Allow: []string{},
+				Deny:  []string{},
+			},
+		},
+		WireGuard: []WGTunnel{},
+		OpenVPN:   []OpenVPN{},
+		IPsec:     []IPsec{},
+		Firewall: Firewall{
+			LogDefaultDeny:  true,
+			LogBackend:      "nflog",
+			LogRate:         20,
+			FastPath:        true,
+			MSSClamp:        true,
+			SynFloodProtect: true,
+			SynFloodRate:    100,
+			StrictRPF:       false,
+			IPv6Forwarding:  true,
+			ICMPRate:        20,
+		},
+		Monitoring: Monitoring{
+			IntervalSec: 10,
+			RawHours:    24,
+			MinuteDays:  7,
+			FiveMinDays: 30,
+			HourDays:    365,
+			LogDays:     30,
+			LogMaxMB:    2048,
+			FlowLog:     false,
+			SMART:       true,
+			Sessions:    true,
+			Notifiers:   []Notifier{},
+			Exporters: []Exporter{
+				{Name: "prometheus", Enabled: false, Type: "prometheus", Streams: []string{"metrics"}, Address: ":9273", AllowFrom: []string{}},
+			},
+			Alerts: DefaultAlerts(),
+		},
+	}
+	return c
+}
