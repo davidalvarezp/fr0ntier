@@ -370,3 +370,40 @@ func (c *Config) resolveSvcs(names []string, out *[]SvcSpec, stack map[string]bo
 	}
 	return nil
 }
+
+func (c *Config) Schedule(name string) *Schedule {
+	if name == "" || name == "always" {
+		return nil
+	}
+	for i := range c.Schedules {
+		if c.Schedules[i].Name == name {
+			return &c.Schedules[i]
+		}
+	}
+	return nil
+}
+
+// IfacePrefixes returns the connected networks of an interface.
+func (c *Config) IfacePrefixes(name string) []netip.Prefix {
+	ii := c.Iface(name)
+	if ii == nil {
+		return nil
+	}
+	var out []netip.Prefix
+	for _, a := range ii.Addresses {
+		if p, err := netip.ParsePrefix(a); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// IfaceIPv4 returns the first IPv4 address of an interface (or invalid).
+func (c *Config) IfaceIPv4(name string) netip.Addr {
+	for _, p := range c.IfacePrefixes(name) {
+		if p.Addr().Is4() {
+			return p.Addr()
+		}
+	}
+	return netip.Addr{}
+}
