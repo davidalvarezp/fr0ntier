@@ -261,3 +261,63 @@ func (c *Config) resolveAddrs(names []string, s *AddrSet, stack map[string]bool)
 	}
 	return nil
 }
+
+type PortRange struct{ Lo, Hi int }
+
+func (p PortRange) String() string {
+	if p.Lo == p.Hi {
+		return strconv.Itoa(p.Lo)
+	}
+	return fmt.Sprintf("%d-%d", p.Lo, p.Hi)
+}
+
+func ParsePorts(s string) ([]PortRange, error) {
+	var out []PortRange
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, nil
+	}
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' }) {
+		lo, hi := part, part
+		if i := strings.Index(part, "-"); i > 0 {
+			lo, hi = part[:i], part[i+1:]
+		}
+		l, err1 := strconv.Atoi(lo)
+		h, err2 := strconv.Atoi(hi)
+		if err1 != nil || err2 != nil || l < 1 || h > 65535 || h < l {
+			return nil, fmt.Errorf("invalid port %q", part)
+		}
+		out = append(out, PortRange{l, h})
+	}
+	return out, nil
+}
+
+// SvcSpec is a resolved protocol/port tuple.
+type SvcSpec struct {
+	Proto    string // any tcp udp icmp icmpv6 num
+	Ports    []PortRange
+	ICMPType string
+	ProtoNum int
+}
+
+func (s SvcSpec) PortsString() string {
+	var p []string
+	for _, r := range s.Ports {
+		p = append(p, r.String())
+	}
+	return strings.Join(p, ", ")
+}
+
+// ResolveServices returns the flattened specs. any=true means all traffic.
+func (c *Config) ResolveServices(names []string) (specs []SvcSpec, any bool, err error) {
+	if isAny(names, "ALL", "any") {
+		return nil, true, nil
+	}
+	err = c.resolveSvcs(names, &specs, map[string]bool{})
+	for _, s := range specs {
+		if s.Proto == "any" {
+			return nil, true, err
+		}
+	}
+	return specs, false, err
+}
