@@ -25,3 +25,49 @@ type nftCtx struct {
 	b    *Bundle
 	sets []string // set declarations
 }
+
+// MergeAddrs merges overlapping/adjacent items and returns nft elements.
+func MergeAddrs(items []config.AddrItem) []string {
+	type rng struct{ lo, hi netip.Addr }
+	var rs []rng
+	for _, it := range items {
+		lo, hi := it.Bounds()
+		rs = append(rs, rng{lo, hi})
+	}
+	sort.Slice(rs, func(i, j int) bool { return rs[i].lo.Less(rs[j].lo) })
+	var merged []rng
+	for _, r := range rs {
+		if n := len(merged); n > 0 {
+			last := &merged[n-1]
+			if !last.hi.Less(r.lo) || last.hi.Next() == r.lo {
+				if last.hi.Less(r.hi) {
+					last.hi = r.hi
+				}
+				continue
+			}
+		}
+		merged = append(merged, r)
+	}
+	var out []string
+	for _, r := range merged {
+		out = append(out, rangeString(r.lo, r.hi))
+	}
+	return out
+}
+
+func rangeString(lo, hi netip.Addr) string {
+	if lo == hi {
+		return lo.String()
+	}
+	for bits := 0; bits <= lo.BitLen(); bits++ {
+		p := netip.PrefixFrom(lo, bits)
+		if p.Masked().Addr() != lo {
+			continue
+		}
+		_, h := config.AddrItem{Prefix: p}.Bounds()
+		if h == hi {
+			return p.String()
+		}
+	}
+	return lo.String() + "-" + hi.String()
+}
