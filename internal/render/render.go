@@ -36,3 +36,41 @@ type Unit struct {
 	Active bool   `json:"active"`
 	Reload bool   `json:"reload"` // prefer reload over restart
 }
+
+type Bundle struct {
+	Files   []File    `json:"files"`
+	Units   []Unit    `json:"units"`
+	Netdevs []string  `json:"netdevs"` // virtual devices managed by networkd
+	Notes   []string  `json:"notes"`
+	FQDN    []FQDNSet `json:"fqdn_sets"`
+}
+
+// FQDNSet is a dynamic nftables set kept up to date by the daemon resolver.
+type FQDNSet struct {
+	Set      string   `json:"set"`
+	Family   int      `json:"family"`
+	Literals []string `json:"literals"`
+	FQDNs    []string `json:"fqdns"`
+}
+
+func (b *Bundle) add(group, path string, mode os.FileMode, content string) {
+	b.Files = append(b.Files, File{Path: path, Content: []byte(content), Mode: mode, Group: group})
+}
+
+func (b *Bundle) addOwned(group, path string, mode os.FileMode, owner, content string) {
+	b.Files = append(b.Files, File{Path: path, Content: []byte(content), Mode: mode, Group: group, Owner: owner})
+}
+
+func (b *Bundle) unit(group, name string, active, reload bool) {
+	b.Units = append(b.Units, Unit{Name: name, Group: group, Active: active, Reload: reload})
+}
+
+func (b *Bundle) note(f string, a ...any) { b.Notes = append(b.Notes, fmt.Sprintf(f, a...)) }
+
+// Env carries runtime facts needed while rendering.
+type Env struct {
+	P          *paths.Paths
+	LinkExists func(name string) bool
+	LookupHost func(host string) []netip.Addr
+	PKI        *PKI
+}
