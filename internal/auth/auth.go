@@ -76,3 +76,46 @@ type Public struct {
 func (u User) Public() Public {
 	return Public{u.Username, u.Role, u.TOTPEnabled, u.MustChange, u.Disabled, u.Created, u.LastLogin, u.Comment}
 }
+
+type Token struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Hash     string    `json:"hash"`
+	Role     string    `json:"role"`
+	Owner    string    `json:"owner"`
+	Created  time.Time `json:"created"`
+	Expires  time.Time `json:"expires"`
+	LastUsed time.Time `json:"last_used"`
+}
+
+type db struct {
+	Users  []User  `json:"users"`
+	Tokens []Token `json:"tokens"`
+}
+
+type Session struct {
+	ID       string    `json:"-"`
+	CSRF     string    `json:"csrf"`
+	User     string    `json:"user"`
+	Role     string    `json:"role"`
+	Created  time.Time `json:"created"`
+	LastSeen time.Time `json:"last_seen"`
+	Remote   string    `json:"remote"`
+	Token    bool      `json:"-"`
+}
+
+type failure struct {
+	count int
+	until time.Time
+}
+
+type Manager struct {
+	mu       sync.Mutex
+	path     string
+	d        db
+	sessions map[string]*Session
+	fails    map[string]*failure
+	Timeout  time.Duration
+	MaxFail  int
+	LockFor  time.Duration
+}
