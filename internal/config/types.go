@@ -125,3 +125,44 @@ type Zone struct {
 	IntraZone   string   `json:"intrazone"` // allow, deny
 	Description string   `json:"description"`
 }
+
+type Route struct {
+	Name        string `json:"name"`
+	Enabled     bool   `json:"enabled"`
+	Destination string `json:"destination"`
+	Gateway     string `json:"gateway"`
+	Interface   string `json:"interface"`
+	Metric      int    `json:"metric"`
+	Type        string `json:"type"` // unicast, blackhole, unreachable
+	Description string `json:"description"`
+}
+
+// ---------------------------------------------------------------- objects
+
+type Address struct {
+	Name        string `json:"name"`
+	Type        string `json:"type"` // subnet, range, fqdn
+	Value       string `json:"value"`
+	Description string `json:"description"`
+}
+
+type AddressGroup struct {
+	Name        string   `json:"name"`
+	Members     []string `json:"members"`
+	Description string   `json:"description"`
+}
+
+type Service struct {
+	Name        string `json:"name"`
+	Protocol    string `json:"protocol"` // tcp, udp, tcp/udp, icmp, icmpv6, ip
+	Ports       string `json:"ports"`    // "80,443,8000-8100"
+	ICMPType    string `json:"icmp_type"`
+	ProtoNumber int    `json:"proto_number"`
+	Description string `json:"description"`
+}
+
+type ServiceGroup struct {
+	Name        string   `json:"name"`
+	Members     []string `json:"members"`
+	Description string   `json:"description"`
+}
