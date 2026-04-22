@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Vixia">
+  <defs>
+    <linearGradient id="vg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#00dd00"/>
+      <stop offset="1" stop-color="#006600"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 3.5 56.5 12v18.5c0 15-10.2 25.3-24.5 30-14.3-4.7-24.5-15-24.5-30V12z" fill="#08120a" stroke="url(#vg)" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M17 14.5h5v4h4v-4h12v4h4v-4h5" fill="none" stroke="#00dd00" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/>
+  <path d="M19.5 24.5 32 49l12.5-24.5" fill="none" stroke="url(#vg)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="27.5" r="3.6" fill="#00dd00"/>
+</svg>
