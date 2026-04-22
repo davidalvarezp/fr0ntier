@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
+ * Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE. */
+/* Vixia web interface - dark by default, light on demand.
+   Accent: #00dd00 / #006600. Author: dap (davidalvarezp.com). AGPL-3.0 */
+:root {
+  color-scheme: dark;
+  --bg: #0c0f0d;
+  --bg-2: #111512;
+  --panel: #151a17;
+  --panel-2: #1a201c;
+  --panel-3: #212823;
+  --border: #252d28;
+  --border-2: #313b35;
+  --text: #e2e8e4;
+  --text-2: #aab5ae;
+  --muted: #7c8a82;
+  --accent: #00dd00;
+  --accent-2: #00b300;
+  --accent-deep: #006600;
+  --accent-soft: rgba(0, 221, 0, .10);
+  --accent-ring: rgba(0, 221, 0, .35);
+  --on-accent: #031a03;
+  --ok: #1fb52c;
+  --warn: #e0a106;
+  --serious: #e76624;
+  --crit: #ef4444;
+  --info: #38a3f0;
+  --s1: #1fb52c; --s2: #338ced; --s3: #e76624; --s4: #9887ef; --s5: #d28e05; --s6: #e24d8b;
+  --grid: rgba(255, 255, 255, .06);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  --radius: 8px;
+  --radius-sm: 5px;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  --mono: "JetBrains Mono", "Fira Code", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --top: 52px;
+  --side: 236px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef1ef;
+  --bg-2: #e7ebe8;
+  --panel: #ffffff;
+  --panel-2: #f6f8f7;
+  --panel-3: #edf1ee;
+  --border: #dbe1dd;
+  --border-2: #c9d2cc;
+  --text: #16201a;
+  --text-2: #3d4a42;
+  --muted: #617068;
+  --accent: #008a00;
+  --accent-2: #007300;
+  --accent-deep: #006600;
+  --accent-soft: rgba(0, 140, 0, .08);
+  --accent-ring: rgba(0, 140, 0, .30);
+  --on-accent: #ffffff;
+  --ok: #008a17;
+  --warn: #b77900;
+  --serious: #c9521a;
+  --crit: #d32f2f;
+  --info: #1f6fc8;
+  --s1: #008a17; --s2: #257de0; --s3: #f47230; --s4: #6a4ce2; --s5: #f2a600; --s6: #ee7fac;
+  --grid: rgba(0, 0, 0, .06);
+  --shadow: 0 10px 30px rgba(20, 40, 25, .14);
+}
