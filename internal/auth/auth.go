@@ -208,3 +208,39 @@ func TOTPCode(secret string, t time.Time) (string, error) {
 	code := (binary.BigEndian.Uint32(sum[off:]) & 0x7fffffff) % 1000000
 	return fmt.Sprintf("%06d", code), nil
 }
+
+func TOTPValid(secret, code string, t time.Time) bool {
+	code = strings.TrimSpace(code)
+	for _, d := range []time.Duration{0, -30 * time.Second, 30 * time.Second} {
+		if c, err := TOTPCode(secret, t.Add(d)); err == nil && subtle.ConstantTimeCompare([]byte(c), []byte(code)) == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func NewTOTPSecret() string {
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(randBytes(20))
+}
+
+func TOTPURI(issuer, user, secret string) string {
+	return fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30",
+		url.PathEscape(issuer), url.PathEscape(user), secret, url.QueryEscape(issuer))
+}
+
+// ---------------------------------------------------------------- users
+
+func (m *Manager) find(name string) *User {
+	for i := range m.d.Users {
+		if m.d.Users[i].Username == name {
+			return &m.d.Users[i]
+		}
+	}
+	return nil
+}
+
+func (m *Manager) HasUsers() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.d.Users) > 0
+}
