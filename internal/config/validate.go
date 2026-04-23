@@ -115,3 +115,122 @@ func (v *validator) system() {
 		v.add("system.commit.confirm_timeout_min", "must be 1-120")
 	}
 }
+
+func (v *validator) interfaces() {
+	names := map[string]bool{}
+	reserved := set("any", "lo", "all")
+	for _, ii := range v.c.AllInterfaces() {
+		if names[ii.Name] {
+			v.add("interfaces", "duplicate interface name %q", ii.Name)
+		}
+		names[ii.Name] = true
+		if reserved[ii.Name] || !reIfName.MatchString(ii.Name) {
+			v.add("interfaces", "invalid interface name %q (lowercase, max 15 chars)", ii.Name)
+		}
+		if !validRoles[ii.Role] {
+			v.add("interfaces."+ii.Name+".role", "invalid role %q", ii.Role)
+		}
+		for _, a := range ii.Access {
+			if !validAccess[a] {
+				v.add("interfaces."+ii.Name+".allow_access", "unknown access %q", a)
+			}
+		}
+	}
+	macs := map[string]string{}
+	for idx, it := range v.c.Interfaces {
+		p := fmt.Sprintf("interfaces[%d]", idx)
+		switch it.Type {
+		case IfPhysical, IfWiFi:
+			if !reMAC.MatchString(it.MAC) {
+				v.add(p+".mac", "physical interfaces need a lowercase MAC address")
+			} else if o, ok := macs[it.MAC]; ok {
+				v.add(p+".mac", "MAC already used by %s", o)
+			}
+			macs[it.MAC] = it.Name
+		case IfVLAN:
+			par := v.c.Interface(it.Parent)
+			if par == nil || par.Type == IfVLAN {
+				v.add(p+".parent", "parent must be an existing non-VLAN interface")
+			}
+			if it.VLANID < 1 || it.VLANID > 4094 {
+				v.add(p+".vlan_id", "must be 1-4094")
+			}
+		case IfBridge:
+			for _, m := range it.Members {
+				mi := v.c.Interface(m)
+				if mi == nil || m == it.Name || mi.Type == IfBridge {
+					v.add(p+".members", "invalid bridge member %q", m)
+				} else if mi.Mode != "none" && mi.Mode != "" {
+					v.add(p+".members", "member %q must have mode none", m)
+				}
+			}
+		default:
+			v.add(p+".type", "unknown type %q", it.Type)
+		}
+		switch it.Mode {
+		case "static":
+			if len(it.Addresses) == 0 {
+				v.add(p+".addresses", "static mode needs at least one address")
+			}
+		case "dhcp", "none", "":
+		default:
+			v.add(p+".mode", "must be static, dhcp or none")
+		}
+		var nets []netip.Prefix
+		for j, a := range it.Addresses {
+			pr, err := netip.ParsePrefix(a)
+			if err != nil {
+				v.add(fmt.Sprintf("%s.addresses[%d]", p, j), "expected CIDR like 192.168.1.1/24")
+				continue
+			}
+			nets = append(nets, pr)
+		}
+		if it.Gateway != "" {
+			gw, err := netip.ParseAddr(it.Gateway)
+			if err != nil || !gw.Is4() {
+				v.add(p+".gateway", "invalid IPv4 gateway")
+			} else if it.Mode == "static" {
+				ok := false
+				for _, n := range nets {
+					if n.Contains(gw) {
+						ok = true
+					}
+				}
+				if !ok {
+					v.add(p+".gateway", "gateway is not inside any interface subnet")
+				}
+			}
+		}
+		if it.Gateway6 != "" {
+			if a, err := netip.ParseAddr(it.Gateway6); err != nil || !a.Is6() {
+				v.add(p+".gateway6", "invalid IPv6 gateway")
+			}
+		}
+		if !set("", "none", "static", "slaac", "dhcpv6")[it.IPv6Mode] {
+			v.add(p+".ipv6_mode", "must be none, static, slaac or dhcpv6")
+		}
+		if it.MTU != 0 && (it.MTU < 576 || it.MTU > 9216) {
+			v.add(p+".mtu", "must be 576-9216")
+		}
+		if it.Type == IfWiFi && it.Enabled {
+			w := it.WiFi
+			if w.Mode != "ap" && w.Mode != "client" {
+				v.add(p+".wifi.mode", "must be ap or client")
+			}
+			if l := len(w.SSID); l < 1 || l > 32 {
+				v.add(p+".wifi.ssid", "SSID must be 1-32 characters")
+			}
+			if l := len(w.PSK); l < 8 || l > 63 {
+				v.add(p+".wifi.psk", "passphrase must be 8-63 characters")
+			}
+			if w.Mode == "ap" && len(w.Country) != 2 {
+				v.add(p+".wifi.country", "two-letter country code required")
+			}
+		}
+		if it.Monitor.Enabled {
+			if _, err := netip.ParseAddr(it.Monitor.Target); err != nil {
+				v.add(p+".monitor.target", "monitor target must be an IP")
+			}
+		}
+	}
+}
