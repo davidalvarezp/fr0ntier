@@ -119,3 +119,92 @@ type Manager struct {
 	MaxFail  int
 	LockFor  time.Duration
 }
+
+func Open(path string) (*Manager, error) {
+	m := &Manager{path: path, sessions: map[string]*Session{}, fails: map[string]*failure{}, Timeout: 30 * time.Minute, MaxFail: 5, LockFor: 10 * time.Minute}
+	b, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if len(b) > 0 {
+		if err := json.Unmarshal(b, &m.d); err != nil {
+			return nil, err
+		}
+	}
+	go m.reaper()
+	return m, nil
+}
+
+func (m *Manager) save() error {
+	b, _ := json.MarshalIndent(m.d, "", "  ")
+	return sysx.WriteAtomic(m.path, b, 0o600)
+}
+
+func randBytes(n int) []byte {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return b
+}
+
+func RandomString(n int) string {
+	return base64.RawURLEncoding.EncodeToString(randBytes(n))
+}
+
+// HashPassword returns "pbkdf2-sha256$iter$salt$hash".
+func HashPassword(pw string) string {
+	salt := randBytes(16)
+	k, _ := pbkdf2.Key(sha256.New, pw, salt, pbkdfIter, 32)
+	return fmt.Sprintf("pbkdf2-sha256$%d$%s$%s", pbkdfIter, base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(k))
+}
+
+func CheckPassword(hash, pw string) bool {
+	p := strings.Split(hash, "$")
+	if len(p) != 4 || p[0] != "pbkdf2-sha256" {
+		return false
+	}
+	iter, err := strconv.Atoi(p[1])
+	if err != nil {
+		return false
+	}
+	salt, err1 := base64.RawStdEncoding.DecodeString(p[2])
+	want, err2 := base64.RawStdEncoding.DecodeString(p[3])
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	k, err := pbkdf2.Key(sha256.New, pw, salt, iter, len(want))
+	return err == nil && subtle.ConstantTimeCompare(k, want) == 1
+}
+
+// PasswordPolicy enforces a minimal password strength.
+func PasswordPolicy(pw string) error {
+	if len(pw) < 10 {
+		return errors.New("password must be at least 10 characters")
+	}
+	classes := 0
+	for _, re := range []string{`[a-z]`, `[A-Z]`, `[0-9]`, `[^a-zA-Z0-9]`} {
+		if regexp.MustCompile(re).MatchString(pw) {
+			classes++
+		}
+	}
+	if classes < 3 {
+		return errors.New("password must mix at least three of: lowercase, uppercase, digits, symbols")
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- TOTP (RFC 6238)
+
+func TOTPCode(secret string, t time.Time) (string, error) {
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(strings.TrimRight(secret, "=")))
+	if err != nil {
+		return "", err
+	}
+	var msg [8]byte
+	binary.BigEndian.PutUint64(msg[:], uint64(t.Unix()/30))
+	h := hmac.New(sha1.New, key)
+	h.Write(msg[:])
+	sum := h.Sum(nil)
+	off := sum[len(sum)-1] & 0xf
+	code := (binary.BigEndian.Uint32(sum[off:]) & 0x7fffffff) % 1000000
+	return fmt.Sprintf("%06d", code), nil
+}
