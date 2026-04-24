@@ -83,3 +83,44 @@ type Engine struct {
 	// ConfirmUnit is the unit of CommitOptions.ConfirmMin (minutes; shorter in tests).
 	ConfirmUnit time.Duration
 }
+
+func New(store *config.Store, p *paths.Paths, run sysx.Runner, log *slog.Logger) *Engine {
+	return &Engine{Store: store, P: p, Run: run, Log: log, PKI: &render.PKI{Dir: p.StateFile("pki")}, ConfirmUnit: time.Minute}
+}
+
+// OnApply registers a hook executed after every successful apply.
+func (e *Engine) OnApply(f func(*config.Config)) { e.hooks = append(e.hooks, f) }
+
+// OnEvent registers the audit/event sink.
+func (e *Engine) OnEvent(f func(kind string, fields map[string]any)) { e.events = f }
+
+func (e *Engine) event(kind string, f map[string]any) {
+	if e.events != nil {
+		e.events(kind, f)
+	}
+}
+
+func (e *Engine) env() render.Env {
+	return render.Env{
+		P:   e.P,
+		PKI: e.PKI,
+		LinkExists: func(n string) bool {
+			if e.Run.DryRun() {
+				return true
+			}
+			_, err := os.Stat("/sys/class/net/" + n)
+			return err == nil
+		},
+		LookupHost: func(h string) []netip.Addr {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			ips, _ := net.DefaultResolver.LookupNetIP(ctx, "ip4", h)
+			return ips
+		},
+	}
+}
+
+// Render renders a configuration without applying it.
+func (e *Engine) Render(c *config.Config) (*render.Bundle, error) { return render.All(c, e.env()) }
+
+func (e *Engine) manifestPath() string { return e.P.StateFile("manifest.json") }
