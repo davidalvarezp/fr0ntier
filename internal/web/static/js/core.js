@@ -89,3 +89,128 @@ export class ApiError extends Error {
   constructor(status, body) { super(body?.error || `HTTP ${status}`); this.status = status; this.body = body; }
   get details() { return Array.isArray(this.body?.details) ? this.body.details : []; }
 }
+export async function api(method, path, body, opts = {}) {
+  const headers = { Accept: 'application/json' };
+  let payload = body;
+  if (body !== undefined && !(body instanceof Blob) && !(body instanceof ArrayBuffer) && typeof body !== 'string') {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  if (method !== 'GET') headers['X-CSRF-Token'] = state.csrf;
+  const res = await fetch('/api/v1' + path, { method, headers, body: payload, credentials: 'same-origin' });
+  if (opts.raw) return res;
+  let data = null;
+  const ct = res.headers.get('Content-Type') || '';
+  if (ct.includes('json')) data = await res.json().catch(() => null);
+  else data = await res.text();
+  if (!res.ok) {
+    const err = new ApiError(res.status, data);
+    if (res.status === 401 && !opts.noAuthRedirect) window.dispatchEvent(new CustomEvent('vixia:logout'));
+    if (res.status === 428) window.dispatchEvent(new CustomEvent('vixia:mustchange'));
+    throw err;
+  }
+  return data;
+}
+export const GET = (p, o) => api('GET', p, undefined, o);
+export const POST = (p, b, o) => api('POST', p, b ?? {}, o);
+export const PUT = (p, b) => api('PUT', p, b);
+export const DEL = (p) => api('DELETE', p);
+
+export async function download(path, fallbackName) {
+  const res = await api('GET', path, undefined, { raw: true });
+  if (!res.ok) { const b = await res.json().catch(() => ({})); throw new ApiError(res.status, b); }
+  const blob = await res.blob();
+  const cd = res.headers.get('Content-Disposition') || '';
+  const m = cd.match(/filename="([^"]+)"/);
+  saveBlob(blob, m ? m[1] : fallbackName);
+}
+export function saveBlob(blob, name) {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+export function can(level) {
+  const r = state.me?.role;
+  if (level === 'super') return r === 'superadmin';
+  if (level === 'write') return r === 'superadmin' || r === 'admin';
+  return !!r;
+}
+
+// ---------------------------------------------------------------- formatting
+export function fmtBits(v) {
+  if (v === null || v === undefined || isNaN(v)) return '–';
+  const u = ['bps', 'Kbps', 'Mbps', 'Gbps', 'Tbps']; let i = 0;
+  while (Math.abs(v) >= 1000 && i < u.length - 1) { v /= 1000; i++; }
+  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${u[i]}`;
+}
+export function fmtBytes(v) {
+  if (v === null || v === undefined || isNaN(v)) return '–';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
+  while (Math.abs(v) >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${u[i]}`;
+}
+export function fmtNum(v, d = 0) {
+  if (v === null || v === undefined || isNaN(v)) return '–';
+  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (Math.abs(v) >= 1e4) return (v / 1e3).toFixed(1) + 'k';
+  return Number(v).toLocaleString(undefined, { maximumFractionDigits: d });
+}
+export function fmtDur(sec) {
+  if (!sec && sec !== 0) return '–';
+  sec = Math.floor(sec);
+  const d = Math.floor(sec / 86400), hh = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  if (d) return `${d}d ${hh}h`;
+  if (hh) return `${hh}h ${m}m`;
+  if (m) return `${m}m ${sec % 60}s`;
+  return `${sec}s`;
+}
+export function fmtTime(t, withDate = true) {
+  if (!t) return '–';
+  const d = typeof t === 'number' ? new Date(t * 1000) : new Date(t);
+  if (isNaN(d) || d.getFullYear() < 2000) return '–';
+  return withDate ? d.toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+export function ago(t) {
+  const d = typeof t === 'number' ? t * 1000 : new Date(t).getTime();
+  if (!d || d < 946684800000) return 'never';
+  return fmtDur((Date.now() - d) / 1000) + ' ago';
+}
+export function fmtUnit(v, unit) {
+  switch (unit) {
+    case 'bps': return fmtBits(v);
+    case 'bytes': return fmtBytes(v);
+    case 'Bps': return fmtBytes(v) + '/s';
+    case '%': return v == null ? '–' : v.toFixed(1) + '%';
+    case 'C': return v == null ? '–' : v.toFixed(1) + ' °C';
+    case 'ms': return v == null ? '–' : v.toFixed(1) + ' ms';
+    case 'pps': return fmtNum(v, 1) + ' pps';
+    case 'qps': return fmtNum(v, 1) + ' q/s';
+    default: return fmtNum(v, 2);
+  }
+}
+
+// ---------------------------------------------------------------- overlays
+export function toast(msg, kind = 'ok', ms = 4200) {
+  let box = $('.toasts');
+  if (!box) { box = h('div', { class: 'toasts' }); document.body.appendChild(box); }
+  const t = h('div', { class: 'toast ' + (kind === 'ok' ? '' : kind) }, msg);
+  box.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+export function errToast(e) { toast(e?.message || String(e), 'err', 6500); }
+
+export function drawer({ title, sub, body, foot, wide, onClose }) {
+  const back = h('div', { class: 'drawer-back' });
+  const close = () => { back.remove(); d.remove(); document.removeEventListener('keydown', esc); onClose && onClose(); };
+  const esc = (e) => { if (e.key === 'Escape') close(); };
+  const d = h('aside', { class: 'drawer' + (wide ? ' wide' : ''), role: 'dialog', 'aria-label': title },
+    h('div', { class: 'drawer-head' }, h('div', { style: { flex: 1 } }, h('h2', null, title), sub ? h('div', { class: 'muted', style: { fontSize: '12px' } }, sub) : null),
+      h('button', { class: 'iconbtn', onclick: close, 'aria-label': 'Close' }, icon('x'))),
+    h('div', { class: 'drawer-body' }, body),
+    foot ? h('div', { class: 'drawer-foot' }, foot) : null);
+  back.addEventListener('click', close);
+  document.addEventListener('keydown', esc);
+  document.body.append(back, d);
+  return { close, el: d };
+}
