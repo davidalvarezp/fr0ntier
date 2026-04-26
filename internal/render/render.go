@@ -115,3 +115,80 @@ func (b *Bundle) Groups() []string {
 	sort.Strings(out)
 	return out
 }
+
+func q(s string) string { return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"` }
+
+func quoteList(xs []string) string {
+	var o []string
+	for _, x := range xs {
+		o = append(o, q(x))
+	}
+	return strings.Join(o, ", ")
+}
+
+func renderSysctl(c *config.Config, env Env, b *Bundle) error {
+	rpf := 2
+	if c.Firewall.StrictRPF {
+		rpf = 1
+	}
+	v6 := 0
+	if c.Firewall.IPv6Forwarding {
+		v6 = 1
+	}
+	var s strings.Builder
+	fmt.Fprintf(&s, "# %s\n", header)
+	fmt.Fprintf(&s, "net.ipv4.ip_forward = 1\nnet.ipv6.conf.all.forwarding = %d\n", v6)
+	fmt.Fprintf(&s, "net.ipv4.conf.all.rp_filter = %d\nnet.ipv4.conf.default.rp_filter = %d\n", rpf, rpf)
+	s.WriteString("net.ipv4.conf.all.accept_redirects = 0\nnet.ipv4.conf.all.send_redirects = 0\n")
+	s.WriteString("net.ipv6.conf.all.accept_redirects = 0\nnet.ipv4.conf.all.accept_source_route = 0\n")
+	s.WriteString("net.ipv4.tcp_syncookies = 1\nnet.ipv4.icmp_echo_ignore_broadcasts = 1\n")
+	s.WriteString("net.netfilter.nf_conntrack_acct = 1\nnet.netfilter.nf_conntrack_timestamp = 1\n")
+	if c.Firewall.ConntrackMax > 0 {
+		fmt.Fprintf(&s, "net.netfilter.nf_conntrack_max = %d\n", c.Firewall.ConntrackMax)
+	}
+	s.WriteString("net.core.default_qdisc = fq_codel\nnet.ipv4.tcp_congestion_control = bbr\n")
+	b.add("sysctl", "/etc/sysctl.d/90-vixia.conf", 0o644, s.String())
+	return nil
+}
+
+func renderChrony(c *config.Config, env Env, b *Bundle) error {
+	var s strings.Builder
+	fmt.Fprintf(&s, "# %s\n", header)
+	for _, n := range c.System.NTPServers {
+		fmt.Fprintf(&s, "pool %s iburst\n", n)
+	}
+	b.add("chrony", "/etc/chrony/sources.d/vixia.sources", 0o644, s.String())
+	var a strings.Builder
+	fmt.Fprintf(&a, "# %s\n", header)
+	for _, ii := range c.AllInterfaces() {
+		if !ii.Enabled || !has(ii.Access, "ntp") {
+			continue
+		}
+		for _, p := range c.IfacePrefixes(ii.Name) {
+			fmt.Fprintf(&a, "allow %s\n", p.Masked())
+		}
+	}
+	b.add("chrony", "/etc/chrony/conf.d/vixia.conf", 0o644, a.String())
+	b.unit("chrony", "chrony.service", true, false)
+	return nil
+}
+
+func renderSystem(c *config.Config, env Env, b *Bundle) error {
+	b.add("system", "/etc/vixia/system.env", 0o644, fmt.Sprintf("# %s\nHOSTNAME=%s\nTIMEZONE=%s\nSSH_PORT=%d\n",
+		header, c.System.Hostname, c.System.Timezone, c.System.SSHPort))
+	b.add("ssh", "/etc/ssh/sshd_config.d/90-vixia.conf", 0o644, fmt.Sprintf("# %s\nPort %d\nPermitRootLogin prohibit-password\nX11Forwarding no\n", header, c.System.SSHPort))
+	b.unit("ssh", "ssh.service", true, true)
+	if c.System.LoginBanner != "" {
+		b.add("system", "/etc/issue.net", 0o644, c.System.LoginBanner+"\n")
+	}
+	return nil
+}
+
+func has(xs []string, v string) bool {
+	for _, x := range xs {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
