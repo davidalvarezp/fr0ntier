@@ -214,3 +214,44 @@ export function drawer({ title, sub, body, foot, wide, onClose }) {
   document.body.append(back, d);
   return { close, el: d };
 }
+export function modal({ title, body, foot }) {
+  const back = h('div', { class: 'modal-back' });
+  const close = () => { back.remove(); m.remove(); };
+  const m = h('div', { class: 'modal', role: 'dialog' },
+    h('div', { class: 'drawer-head' }, h('h2', { style: { flex: 1 } }, title), h('button', { class: 'iconbtn', onclick: close }, icon('x'))),
+    h('div', { class: 'drawer-body' }, body), foot ? h('div', { class: 'drawer-foot' }, foot) : null);
+  back.addEventListener('click', close);
+  document.body.append(back, m);
+  return { close, el: m };
+}
+export function confirmDialog(title, text, okLabel = 'Confirm', danger = false) {
+  return new Promise((resolve) => {
+    let m;
+    const done = (v) => { m.close(); resolve(v); };
+    m = modal({ title, body: h('p', { style: { margin: 0, color: 'var(--text-2)' } }, text),
+      foot: [h('button', { class: 'btn', onclick: () => done(false) }, 'Cancel'), h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => done(true) }, okLabel)] });
+  });
+}
+export function badge(text, kind = '') { return h('span', { class: 'badge ' + kind }, text); }
+export function chips(list) {
+  if (!list || !list.length) return h('span', { class: 'muted' }, '–');
+  return list.map((x) => h('span', { class: 'chip' }, x));
+}
+export function loading() { return h('div', { class: 'loading' }, h('span', { class: 'loader' })); }
+export function errBox(e) {
+  const d = e?.details || [];
+  return h('div', { class: 'errbox' }, h('b', null, e?.message || 'Error'), d.length ? h('ul', null, d.map((x) => h('li', null, h('code', null, x.path), ': ', x.message))) : null);
+}
+
+// ---------------------------------------------------------------- router
+const routes = new Map();
+let currentCleanup = null;
+export function route(path, render) { routes.set(path, render); }
+export function navigate(path) { if (location.hash !== '#' + path) location.hash = path; else renderRoute(); }
+export function onCleanup(fn) { const prev = currentCleanup; currentCleanup = () => { prev && prev(); fn(); }; }
+export function every(ms, fn) {
+  let alive = true; let t;
+  const tick = async () => { if (!alive) return; if (!document.hidden) { try { await fn(); } catch (e) { /* keep polling */ } } t = setTimeout(tick, ms); };
+  t = setTimeout(tick, ms);
+  onCleanup(() => { alive = false; clearTimeout(t); });
+}
