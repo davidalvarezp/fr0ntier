@@ -287,3 +287,86 @@ func (m *Manager) CreateUser(name, role, pw, comment string, mustChange, force b
 	m.d.Users = append(m.d.Users, User{Username: name, Role: role, Hash: HashPassword(pw), MustChange: mustChange, Created: time.Now().UTC(), Comment: comment})
 	return m.save()
 }
+
+func (m *Manager) superCount() int {
+	n := 0
+	for _, u := range m.d.Users {
+		if u.Role == RoleSuper && !u.Disabled {
+			n++
+		}
+	}
+	return n
+}
+
+func (m *Manager) UpdateUser(name, role, comment string, disabled bool) error {
+	if !validRoles[role] {
+		return errors.New("invalid role")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(name)
+	if u == nil {
+		return errors.New("user not found")
+	}
+	if u.Role == RoleSuper && (role != RoleSuper || disabled) && m.superCount() <= 1 {
+		return errors.New("cannot demote or disable the last superadmin")
+	}
+	u.Role, u.Comment, u.Disabled = role, comment, disabled
+	m.dropSessions(name)
+	return m.save()
+}
+
+func (m *Manager) DeleteUser(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(name)
+	if u == nil {
+		return errors.New("user not found")
+	}
+	if u.Role == RoleSuper && m.superCount() <= 1 {
+		return errors.New("cannot delete the last superadmin")
+	}
+	for i := range m.d.Users {
+		if m.d.Users[i].Username == name {
+			m.d.Users = append(m.d.Users[:i], m.d.Users[i+1:]...)
+			break
+		}
+	}
+	m.dropSessions(name)
+	return m.save()
+}
+
+// SetPassword changes a password (old is checked unless admin reset).
+func (m *Manager) SetPassword(name, old, pw string, reset bool) error {
+	if err := PasswordPolicy(pw); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(name)
+	if u == nil {
+		return errors.New("user not found")
+	}
+	if !reset && !CheckPassword(u.Hash, old) {
+		return errors.New("current password is incorrect")
+	}
+	if CheckPassword(u.Hash, pw) {
+		return errors.New("new password must differ from the current one")
+	}
+	u.Hash = HashPassword(pw)
+	u.MustChange = reset
+	return m.save()
+}
+
+// ForcePassword is used by the local `vixia passwd` recovery command.
+func (m *Manager) ForcePassword(name, pw string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(name)
+	if u == nil {
+		return errors.New("user not found")
+	}
+	u.Hash, u.MustChange, u.Disabled = HashPassword(pw), true, false
+	delete(m.fails, "u:"+name)
+	return m.save()
+}
