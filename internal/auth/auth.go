@@ -370,3 +370,50 @@ func (m *Manager) ForcePassword(name, pw string) error {
 	delete(m.fails, "u:"+name)
 	return m.save()
 }
+
+func (m *Manager) TOTPBegin(name string) (string, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(name)
+	if u == nil {
+		return "", "", errors.New("user not found")
+	}
+	u.TOTPSecret = NewTOTPSecret()
+	u.TOTPEnabled = false
+	if err := m.save(); err != nil {
+		return "", "", err
+	}
+	return u.TOTPSecret, TOTPURI("Vixia", name, u.TOTPSecret), nil
+}
+
+func (m *Manager) TOTPConfirm(name, code string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(name)
+	if u == nil || u.TOTPSecret == "" {
+		return errors.New("start two-factor setup first")
+	}
+	if !TOTPValid(u.TOTPSecret, code, time.Now()) {
+		return ErrBadTOTP
+	}
+	u.TOTPEnabled = true
+	return m.save()
+}
+
+func (m *Manager) TOTPDisable(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(name)
+	if u == nil {
+		return errors.New("user not found")
+	}
+	u.TOTPEnabled, u.TOTPSecret = false, ""
+	return m.save()
+}
+
+// ---------------------------------------------------------------- login
+
+func (m *Manager) locked(key string) bool {
+	f := m.fails[key]
+	return f != nil && time.Now().Before(f.until)
+}
