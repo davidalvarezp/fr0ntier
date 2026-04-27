@@ -71,3 +71,39 @@ func rangeString(lo, hi netip.Addr) string {
 	}
 	return lo.String() + "-" + hi.String()
 }
+
+func mergePorts(ps []config.PortRange) []string {
+	sort.Slice(ps, func(i, j int) bool { return ps[i].Lo < ps[j].Lo })
+	var m []config.PortRange
+	for _, p := range ps {
+		if n := len(m); n > 0 && p.Lo <= m[n-1].Hi+1 {
+			if p.Hi > m[n-1].Hi {
+				m[n-1].Hi = p.Hi
+			}
+			continue
+		}
+		m = append(m, p)
+	}
+	var out []string
+	for _, p := range m {
+		out = append(out, p.String())
+	}
+	return out
+}
+
+func setExpr(elems []string) string {
+	if len(elems) == 1 {
+		return elems[0]
+	}
+	return "{ " + strings.Join(elems, ", ") + " }"
+}
+
+func ifaceMatch(dir string, devs []string, any bool) string {
+	if any {
+		return ""
+	}
+	if len(devs) == 1 {
+		return dir + "name " + q(devs[0]) + " "
+	}
+	return dir + "name { " + quoteList(devs) + " } "
+}
