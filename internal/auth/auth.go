@@ -244,3 +244,46 @@ func (m *Manager) HasUsers() bool {
 	defer m.mu.Unlock()
 	return len(m.d.Users) > 0
 }
+
+func (m *Manager) Users() []Public {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Public{}
+	for _, u := range m.d.Users {
+		out = append(out, u.Public())
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Username < out[j].Username })
+	return out
+}
+
+func (m *Manager) User(name string) (Public, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(name)
+	if u == nil {
+		return Public{}, false
+	}
+	return u.Public(), true
+}
+
+// CreateUser adds an administrator. force skips the password policy (installer).
+func (m *Manager) CreateUser(name, role, pw, comment string, mustChange, force bool) error {
+	if !reUser.MatchString(name) {
+		return errors.New("username: 2-32 chars, lowercase letters, digits, . _ -")
+	}
+	if !validRoles[role] {
+		return errors.New("role must be superadmin, admin or auditor")
+	}
+	if !force {
+		if err := PasswordPolicy(pw); err != nil {
+			return err
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.find(name) != nil {
+		return errors.New("user already exists")
+	}
+	m.d.Users = append(m.d.Users, User{Username: name, Role: role, Hash: HashPassword(pw), MustChange: mustChange, Created: time.Now().UTC(), Comment: comment})
+	return m.save()
+}
