@@ -417,3 +417,82 @@ func (m *Manager) locked(key string) bool {
 	f := m.fails[key]
 	return f != nil && time.Now().Before(f.until)
 }
+
+func (m *Manager) fail(key string) {
+	f := m.fails[key]
+	if f == nil {
+		f = &failure{}
+		m.fails[key] = f
+	}
+	f.count++
+	if f.count >= m.MaxFail {
+		f.until, f.count = time.Now().Add(m.LockFor), 0
+	}
+}
+
+// Login authenticates and creates a session.
+func (m *Manager) Login(name, pw, code, remote string) (*Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	uk, ik := "u:"+name, "ip:"+remote
+	if m.locked(uk) || m.locked(ik) {
+		return nil, ErrLocked
+	}
+	u := m.find(name)
+	if u == nil || u.Disabled || !CheckPassword(u.Hash, pw) {
+		if u == nil {
+			_ = CheckPassword("pbkdf2-sha256$1000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", pw) // timing
+		}
+		m.fail(uk)
+		m.fail(ik)
+		return nil, ErrInvalid
+	}
+	if u.TOTPEnabled {
+		if code == "" {
+			return nil, ErrTOTP
+		}
+		if !TOTPValid(u.TOTPSecret, code, time.Now()) {
+			m.fail(uk)
+			return nil, ErrBadTOTP
+		}
+	}
+	delete(m.fails, uk)
+	delete(m.fails, ik)
+	u.LastLogin = time.Now().UTC()
+	_ = m.save()
+	s := &Session{ID: RandomString(32), CSRF: RandomString(24), User: u.Username, Role: u.Role, Created: time.Now(), LastSeen: time.Now(), Remote: remote}
+	m.sessions[s.ID] = s
+	return s, nil
+}
+
+func (m *Manager) MustChange(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if u := m.find(name); u != nil {
+		return u.MustChange
+	}
+	return false
+}
+
+// Session returns a live session and refreshes its idle timer.
+func (m *Manager) Session(id string) (*Session, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return nil, false
+	}
+	if time.Since(s.LastSeen) > m.Timeout {
+		delete(m.sessions, id)
+		return nil, false
+	}
+	s.LastSeen = time.Now()
+	cp := *s
+	return &cp, true
+}
+
+func (m *Manager) Logout(id string) {
+	m.mu.Lock()
+	delete(m.sessions, id)
+	m.mu.Unlock()
+}
