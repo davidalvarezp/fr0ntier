@@ -31,3 +31,66 @@ const NAV = [
     ['/system/backup', 'Backup & Restore'], ['/system/services', 'Services'], ['/system/diagnostics', 'Diagnostics'], ['/system/about', 'About']] },
   { id: 'terminal', label: 'CLI Console', icon: 'terminal', path: '/terminal' },
 ];
+
+function registerRoutes() {
+  route('/dashboard', dash.dashboard);
+  route('/network/interfaces', net.interfaces); route('/network/zones', net.zones); route('/network/routes', net.routes);
+  route('/network/dhcp', net.dhcp); route('/network/dns', net.dnsServer); route('/network/dns-filter', net.dnsFilter);
+  route('/policy/firewall', pol.policies); route('/policy/dnat', pol.dnat); route('/policy/snat', pol.snat);
+  route('/policy/addresses', pol.addresses); route('/policy/address-groups', pol.addressGroups); route('/policy/services', pol.services);
+  route('/policy/service-groups', pol.serviceGroups); route('/policy/schedules', pol.schedules); route('/policy/lookup', pol.lookup); route('/policy/analyzer', pol.analyzer);
+  route('/vpn/wireguard', vpn.wireguard); route('/vpn/openvpn', vpn.openvpn); route('/vpn/ipsec', vpn.ipsec); route('/vpn/status', vpn.status);
+  route('/monitor/overview', mon.overview); route('/monitor/traffic', mon.traffic); route('/monitor/sessions', mon.sessions); route('/monitor/talkers', mon.talkers);
+  route('/monitor/firewall-log', mon.firewallLog); route('/monitor/dns', mon.dnsAnalytics); route('/monitor/health', mon.health); route('/monitor/gateways', mon.gateways);
+  route('/monitor/alerts', mon.alerts); route('/monitor/events', mon.events); route('/monitor/explorer', mon.explorer); route('/monitor/exporters', mon.exporters);
+  route('/system/settings', sys.settings); route('/system/admins', sys.admins); route('/system/versions', sys.versions); route('/system/backup', sys.backup);
+  route('/system/services', sys.services); route('/system/diagnostics', sys.diagnostics); route('/system/about', sys.about);
+  route('/terminal', async (page) => { const cleanup = await terminalPage(page); onCleanup(cleanup); });
+}
+
+// ---------------------------------------------------------------- theme
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  storage('vixia-theme', t);
+  const b = $('#themebtn');
+  if (b) { clear(b).appendChild(icon(t === 'dark' ? 'sun' : 'moon')); b.title = t === 'dark' ? 'Light theme' : 'Dark theme'; }
+  window.dispatchEvent(new Event('vixia:theme'));
+}
+applyTheme(storage('vixia-theme') || 'dark');
+
+// ---------------------------------------------------------------- login
+function loginView(msg) {
+  document.body.className = '';
+  const app = $('#root');
+  clear(app);
+  const user = h('input', { name: 'username', autocomplete: 'username', placeholder: 'admin', required: true, autofocus: true });
+  const pass = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
+  const totp = h('input', { name: 'totp', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '6-digit code', maxlength: 6 });
+  const totpRow = h('label', { class: 'field hidden' }, h('span', { class: 'field-label' }, 'Two-factor code'), totp);
+  const err = h('div');
+  const btn = h('button', { class: 'btn primary', type: 'submit', style: { height: '38px' } }, 'Log in');
+  const banner = h('div', { class: 'note hidden', style: { whiteSpace: 'pre-wrap' } });
+  const meta = h('span');
+  const form = h('form', { onsubmit: async (e) => {
+    e.preventDefault(); clear(err); btn.disabled = true;
+    try {
+      const r = await POST('/auth/login', { username: user.value, password: pass.value, totp: totp.value }, { noAuthRedirect: true });
+      state.csrf = r.csrf;
+      await boot();
+    } catch (ex) {
+      if (ex.body?.totp_required) { totpRow.classList.remove('hidden'); totp.focus(); }
+      else err.appendChild(h('div', { class: 'errbox' }, ex.message));
+    } finally { btn.disabled = false; }
+  } }, h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Username'), user),
+  h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Password'), pass), totpRow, err, btn);
+  app.appendChild(h('div', { class: 'login' }, h('div', { class: 'login-card' },
+    h('div', { class: 'logo' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'VIXIA'), h('span', null, 'Next-generation firewall for ARM'))),
+    msg ? h('div', { class: 'note accent', style: { marginBottom: '14px' } }, msg) : null, banner, form,
+    h('div', { class: 'login-foot' }, meta, h('span', null, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, 'Theme')))),
+    h('footer', { class: 'login-attrib' }, h('b', null, 'Vixia'), h('span', { class: 'sep' }, '|'), 'By ',
+      h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'dap'))));
+  GET('/meta/public', { noAuthRedirect: true }).then((m) => {
+    meta.textContent = `v${m.version} · ${m.license}`;
+    if (m.banner) { banner.textContent = m.banner; banner.classList.remove('hidden'); }
+  }).catch(() => {});
+}
