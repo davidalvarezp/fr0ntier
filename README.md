@@ -40,3 +40,50 @@ single Go binary plus standard Linux components.
 | **Monitoring** | Embedded multi-resolution TSDB (raw → 1 min → 5 min → 1 h, configurable up to years on NVMe), interface/system/thermal/throttling/disk/S.M.A.R.T. metrics, sessions, top talkers, firewall log (NFLOG), flow log, DNS analytics, gateway health, alert rules with notifications (webhook, Slack, Discord, ntfy, Telegram, e-mail) and a metrics explorer. |
 | **Export** | Prometheus endpoint, InfluxDB v1/v2, Graphite, syslog (RFC 5424/3164, **CEF**, JSON over UDP/TCP/TLS), HTTP (JSON, NDJSON, **Splunk HEC**, **Elasticsearch/OpenSearch**, **Grafana Loki**) and JSONL files for a NAS. |
 | **Administration** | HTTPS web UI (dark/light), **web terminal** with FortiOS-style CLI (`config`/`edit`/`set`/`next`/`end`, `get`, `show`, `diagnose`, `execute`, TAB completion, `?` help) and optional system shell, REST API with tokens, roles (superadmin/admin/auditor), TOTP 2FA, brute-force lockout, audit log, backups, packet capture to pcap. |
+
+## Screenshots
+
+| Firewall policy | Review & commit |
+|---|---|
+| ![Policy](docs/assets/screenshots/policy-dark.png) | ![Commit](docs/assets/screenshots/commit-dark.png) |
+| **CLI console** | **Light theme** |
+| ![CLI](docs/assets/screenshots/cli-dark.png) | ![Light](docs/assets/screenshots/interface-light.png) |
+
+## Hardware
+
+| | Minimum | Recommended |
+|---|---|---|
+| Board | Raspberry Pi 3B / 3B+ (arm64, 1 GB) | **Raspberry Pi 4 (4 GB) or Raspberry Pi 5 (4–8 GB)**, or any arm64 mini-PC |
+| RAM | 1 GB | 2 GB or more (large DNS blocklists, long session tracking) |
+| Storage | 8 GB microSD (A1) | 32 GB A2 microSD or, better, **NVMe / USB SSD** (Pi 5 + M.2 HAT) for long metric and log retention |
+| Network | 1 Ethernet port (WAN over WireGuard, or Wi-Fi as second interface) | 2+ ports: on-board + USB 3 gigabit adapters (RTL8153 / AX88179) |
+| Power | Official PSU | Official PSU (under-voltage is detected and alerted) |
+| OS | Debian 13 *trixie* arm64 (or Raspberry Pi OS Lite 64-bit based on trixie) | Debian 13 minimal arm64 |
+
+Performance depends heavily on the board, NICs and features enabled. Fast path
+(flow offload) is enabled by default. Contributions of benchmark results are welcome.
+
+## Install
+
+```bash
+# On a fresh Debian 13 arm64 system (SSH or console), as root:
+apt-get install -y git
+git clone https://github.com/davidalvarezp/vixia.git
+cd vixia
+sudo ./install.sh
+```
+
+The installer is modular (`scripts/install.d/`) and idempotent. It installs the base
+packages, the `vixia` binary (verified GitHub release, or built from source with Go),
+names your ports, creates the first configuration from a **preset**, migrates
+networking to systemd-networkd and prints the admin credentials. After the reboot open:
+
+```
+https://<firewall-ip>:8443
+```
+
+Presets: `mgmt` (keep current addressing — safest), `router` (WAN + LAN with DHCP/DNS),
+`wifi-lan` (Ethernet WAN + Wi-Fi access point), `wg-wan` (single Ethernet LAN + WireGuard
+tunnel to a VPS as WAN). Run `./install.sh --help` for all options.
+
+Upgrade: `cd vixia && git pull && sudo ./install.sh --upgrade` · Remove: `sudo ./uninstall.sh [--purge]`
