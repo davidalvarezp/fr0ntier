@@ -71,3 +71,62 @@ func logger(level string) *slog.Logger {
 	}
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lv}))
 }
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	var err error
+	switch cmd {
+	case "serve":
+		err = cmdServe(args)
+	case "dns":
+		fs := flag.NewFlagSet("dns", flag.ExitOnError)
+		cfg := fs.String("config", "/etc/vixia/dns.json", "configuration file")
+		lv := fs.String("log-level", "info", "log level")
+		fs.Parse(args)
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		err = dns.Main(ctx, *cfg, logger(*lv))
+	case "init":
+		err = cmdInit(args)
+	case "cli":
+		err = cmdCLI(args)
+	case "console":
+		err = cmdConsole(args)
+	case "passwd":
+		err = cmdPasswd(args)
+	case "render":
+		err = cmdRender(args)
+	case "apply":
+		err = cmdApply(args)
+	case "version", "--version", "-v":
+		fmt.Printf("Vixia %s (commit %s, built %s)\nBy %s (%s) <%s>\nLicense: %s with additional terms (see NOTICE) - %s\n",
+			version.Version, version.Commit, version.Date, version.Author, version.AuthorURL, version.Email, version.License, version.Repo)
+	case "help", "-h", "--help":
+		usage()
+	default:
+		usage()
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "vixia:", err)
+		os.Exit(1)
+	}
+}
+
+// RandomPassword returns a readable random password that satisfies the policy.
+func RandomPassword() string {
+	const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+	var b strings.Builder
+	for i := 0; i < 16; i++ {
+		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(a))))
+		if i > 0 && i%4 == 0 {
+			b.WriteByte('-')
+		}
+		b.WriteByte(a[n.Int64()])
+	}
+	return b.String() + "7a"
+}
