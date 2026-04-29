@@ -146,3 +146,19 @@ func Default() *Config {
 	}
 	return c
 }
+
+func DefaultAlerts() []Alert {
+	a := func(n, m, op string, th float64, f int, sev string) Alert {
+		return Alert{Name: n, Enabled: true, Metric: m, Operator: op, Threshold: th, ForSec: f, Severity: sev, Notify: []string{}}
+	}
+	return []Alert{
+		a("cpu-high", "vixia_cpu_usage_percent", ">", 90, 300, "warning"),
+		a("memory-high", "vixia_memory_used_percent", ">", 90, 300, "warning"),
+		a("temperature-high", "vixia_temperature_celsius", ">", 80, 60, "critical"),
+		a("throttled", "vixia_throttled_now", ">", 0, 30, "critical"),
+		a("disk-full", "vixia_disk_used_percent", ">", 90, 300, "warning"),
+		a("conntrack-full", "vixia_conntrack_used_percent", ">", 90, 120, "critical"),
+		a("gateway-down", "vixia_gateway_up", "<", 1, 30, "critical"),
+		a("gateway-loss", "vixia_gateway_loss_percent", ">", 20, 120, "warning"),
+	}
+}
