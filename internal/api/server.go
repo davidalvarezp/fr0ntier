@@ -80,3 +80,77 @@ type apiError struct {
 	Error   string `json:"error"`
 	Details any    `json:"details,omitempty"`
 }
+
+func fail(w http.ResponseWriter, code int, err error) {
+	var ve config.Errors
+	if errors.As(err, &ve) {
+		writeJSON(w, http.StatusUnprocessableEntity, apiError{Error: "validation failed", Details: []config.FieldError(ve)})
+		return
+	}
+	var nf config.ErrNotFound
+	if errors.As(err, &nf) {
+		code = http.StatusNotFound
+	}
+	if errors.Is(err, config.ErrLocked) {
+		code = http.StatusLocked
+	}
+	writeJSON(w, code, apiError{Error: err.Error()})
+}
+
+func readJSON(r *http.Request, v any) error {
+	d := json.NewDecoder(io.LimitReader(r.Body, 8<<20))
+	d.UseNumber()
+	return d.Decode(v)
+}
+
+func remoteIP(r *http.Request) string {
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return h
+}
+
+func (s *Server) audit(r *http.Request, action string, fields map[string]any) {
+	f := map[string]any{"action": action, "remote": remoteIP(r), "severity": "info"}
+	if ss := sessionOf(r); ss != nil {
+		f["user"] = ss.User
+	}
+	for k, v := range fields {
+		f[k] = v
+	}
+	s.Mon.Publish(monitor.NewEvent("audit", f))
+}
+
+// CLIEnv builds a CLI environment for a user.
+func (s *Server) CLIEnv(user, role string) cli.Env {
+	return cli.Env{Store: s.Store, Engine: s.Engine, Mon: s.Mon, User: user, Role: role, Backup: s.Backup, Factory: s.Factory,
+		Audit: func(u, c string) {
+			s.Mon.Publish(monitor.NewEvent("audit", map[string]any{"action": "cli", "user": u, "command": c, "severity": "info"}))
+		}}
+}
+
+// ---------------------------------------------------------------- middleware
+
+func (s *Server) isTrusted(r *http.Request) bool {
+	s.mu.Lock()
+	tr := s.trusted
+	s.mu.Unlock()
+	if len(tr) == 0 {
+		return true
+	}
+	a, err := netip.ParseAddr(remoteIP(r))
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	if a.IsLoopback() {
+		return true
+	}
+	for _, p := range tr {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
