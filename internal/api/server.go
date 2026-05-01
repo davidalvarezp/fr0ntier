@@ -154,3 +154,55 @@ func (s *Server) isTrusted(r *http.Request) bool {
 	}
 	return false
 }
+
+func secHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hd := w.Header()
+		hd.Set("X-Content-Type-Options", "nosniff")
+		hd.Set("X-Frame-Options", "DENY")
+		hd.Set("Referrer-Policy", "no-referrer")
+		hd.Set("Strict-Transport-Security", "max-age=31536000")
+		hd.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		hd.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		h.ServeHTTP(w, r)
+	})
+}
+
+// authed wraps a handler with authentication and an authorisation level.
+func (s *Server) authed(level string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.isTrusted(r) {
+			fail(w, http.StatusForbidden, errors.New("administrative access is not allowed from this address"))
+			return
+		}
+		var sess *auth.Session
+		if b := r.Header.Get("Authorization"); strings.HasPrefix(b, "Bearer ") {
+			if ss, ok := s.Auth.TokenSession(strings.TrimPrefix(b, "Bearer "), remoteIP(r)); ok {
+				sess = ss
+			}
+		} else if c, err := r.Cookie("vixia_sid"); err == nil {
+			if ss, ok := s.Auth.Session(c.Value); ok {
+				sess = ss
+				if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-CSRF-Token") != ss.CSRF {
+					fail(w, http.StatusForbidden, errors.New("missing or invalid CSRF token"))
+					return
+				}
+			}
+		}
+		if sess == nil {
+			fail(w, http.StatusUnauthorized, errors.New("authentication required"))
+			return
+		}
+		if !auth.Can(sess.Role, level) {
+			fail(w, http.StatusForbidden, errors.New("your role does not allow this operation"))
+			return
+		}
+		if !sess.Token && s.Auth.MustChange(sess.User) && !strings.HasPrefix(r.URL.Path, "/api/v1/auth/") {
+			fail(w, http.StatusPreconditionRequired, errors.New("password change required"))
+			return
+		}
+		h(w, r.WithContext(context.WithValue(r.Context(), sessKey, sess)))
+	}
+}
+
+// ---------------------------------------------------------------- lifecycle
