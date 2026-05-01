@@ -206,3 +206,30 @@ func (s *Server) authed(level string, h http.HandlerFunc) http.HandlerFunc {
 }
 
 // ---------------------------------------------------------------- lifecycle
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	s.authRoutes(mux)
+	s.configRoutes(mux)
+	s.systemRoutes(mux)
+	s.monitorRoutes(mux)
+	mux.HandleFunc("GET /api/v1/terminal", s.authed("read", s.terminal))
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		fail(w, http.StatusNotFound, fmt.Errorf("no such endpoint: %s %s", r.Method, r.URL.Path))
+	})
+	static, _ := fs.Sub(web.Static, "static")
+	files := http.FileServer(http.FS(static))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		p := path.Clean(r.URL.Path)
+		if p == "/" || !strings.Contains(path.Base(p), ".") {
+			b, _ := fs.ReadFile(static, "index.html")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Write(b)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	})
+	return secHeaders(mux)
+}
