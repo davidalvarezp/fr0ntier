@@ -130,3 +130,78 @@ func RandomPassword() string {
 	}
 	return b.String() + "7a"
 }
+
+func cmdInit(args []string) error {
+	fs := flag.NewFlagSet("init", flag.ExitOnError)
+	root := fs.String("root", "", "filesystem root (dry-run)")
+	preset := fs.String("preset", "mgmt", "mgmt | router | wifi-lan | wg-wan")
+	nics := fs.String("nics", "", "port1=MAC,port2=MAC,wifi1=MAC:wifi")
+	mgmtIf := fs.String("mgmt-if", "", "management interface (vixia name)")
+	mgmtMode := fs.String("mgmt-mode", "dhcp", "dhcp | static")
+	mgmtAddr := fs.String("mgmt-addr", "", "management CIDR for static mode")
+	mgmtGW := fs.String("mgmt-gw", "", "management gateway for static mode")
+	lanAddr := fs.String("lan-addr", "192.168.10.1/24", "LAN address for router presets")
+	host := fs.String("hostname", "vixia", "hostname")
+	tz := fs.String("timezone", "UTC", "time zone")
+	user := fs.String("admin-user", "admin", "first administrator")
+	pass := fs.String("admin-password", "", "password (random if empty)")
+	force := fs.Bool("force", false, "overwrite an existing configuration")
+	jsonOut := fs.Bool("json", false, "print the result as JSON")
+	fs.Parse(args)
+	p := paths.New(*root)
+	if config.Exists(p) && !*force {
+		return fmt.Errorf("configuration already exists (use --force to overwrite)")
+	}
+	var list []config.NIC
+	for _, it := range strings.Split(*nics, ",") {
+		it = strings.TrimSpace(it)
+		if it == "" {
+			continue
+		}
+		kv := strings.SplitN(it, "=", 2)
+		if len(kv) != 2 {
+			return fmt.Errorf("bad --nics entry %q", it)
+		}
+		mac, wifi := kv[1], false
+		if strings.HasSuffix(mac, ":wifi") {
+			mac, wifi = strings.TrimSuffix(mac, ":wifi"), true
+		}
+		list = append(list, config.NIC{Name: kv[0], MAC: strings.ToLower(mac), WiFi: wifi})
+	}
+	c, err := config.Init(config.InitOptions{Hostname: *host, Preset: *preset, NICs: list, MgmtIf: *mgmtIf, MgmtMode: *mgmtMode,
+		MgmtAddr: *mgmtAddr, MgmtGW: *mgmtGW, LANAddr: *lanAddr, Timezone: *tz})
+	if err != nil {
+		return err
+	}
+	if *force {
+		os.RemoveAll(p.EtcFile("versions"))
+		os.Remove(p.EtcFile("candidate.json"))
+		os.Remove(p.EtcFile("journal.json"))
+	}
+	if err := config.Initialise(p, c, "installer"); err != nil {
+		return err
+	}
+	fb, _ := json.MarshalIndent(c, "", "  ")
+	_ = os.WriteFile(p.EtcFile("factory.json"), fb, 0o600)
+	am, err := auth.Open(p.EtcFile("users.json"))
+	if err != nil {
+		return err
+	}
+	pw := *pass
+	if pw == "" {
+		pw = RandomPassword()
+	}
+	if _, ok := am.User(*user); ok {
+		err = am.ForcePassword(*user, pw)
+	} else {
+		err = am.CreateUser(*user, auth.RoleSuper, pw, "created by installer", true, true)
+	}
+	if err != nil {
+		return err
+	}
+	if *jsonOut {
+		return json.NewEncoder(os.Stdout).Encode(map[string]string{"user": *user, "password": pw, "preset": *preset})
+	}
+	fmt.Printf("Vixia initialised (preset %s)\n  administrator: %s\n  password:      %s  (change it at first login)\n", *preset, *user, pw)
+	return nil
+}
