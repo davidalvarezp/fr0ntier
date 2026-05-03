@@ -233,3 +233,48 @@ func (s *Server) routes() http.Handler {
 	})
 	return secHeaders(mux)
 }
+
+// Configure is called after every commit: it updates trusted hosts and
+// rebinds the listener when the HTTPS port changed.
+func (s *Server) Configure(c *config.Config) {
+	var tr []netip.Prefix
+	for _, h := range c.System.Admin.TrustedHosts {
+		if it, err := config.ParseAddrValue(h); err == nil && !it.IsRange {
+			tr = append(tr, it.Prefix)
+		}
+	}
+	s.Auth.Timeout = time.Duration(c.System.Admin.SessionTimeoutMin) * time.Minute
+	s.Auth.MaxFail = c.System.Admin.LockoutAttempts
+	s.Auth.LockFor = time.Duration(c.System.Admin.LockoutMinutes) * time.Minute
+	addr := s.Listen
+	if addr == "" {
+		addr = fmt.Sprintf(":%d", c.System.Admin.HTTPSPort)
+	}
+	s.mu.Lock()
+	s.trusted = tr
+	change := s.srv != nil && addr != s.addr
+	s.mu.Unlock()
+	if change {
+		go func() {
+			time.Sleep(2 * time.Second) // let the commit response reach the browser
+			if err := s.restart(addr); err != nil {
+				s.Log.Error("rebinding admin listener failed", "addr", addr, "err", err)
+			}
+		}()
+	}
+}
+
+func (s *Server) tlsConfig() (*tls.Config, error) {
+	cert, key := s.P.EtcFile("tls", "cert.pem"), s.P.EtcFile("tls", "key.pem")
+	if _, err := os.Stat(cert); err != nil {
+		if err := GenerateCert(cert, key); err != nil {
+			return nil, err
+		}
+	}
+	kp, err := tls.LoadX509KeyPair(cert, key)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{Certificates: []tls.Certificate{kp}, MinVersion: tls.VersionTLS12,
+		CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}, nil
+}
