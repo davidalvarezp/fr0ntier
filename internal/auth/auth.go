@@ -496,3 +496,132 @@ func (m *Manager) Logout(id string) {
 	delete(m.sessions, id)
 	m.mu.Unlock()
 }
+
+func (m *Manager) dropSessions(user string) {
+	for k, s := range m.sessions {
+		if s.User == user {
+			delete(m.sessions, k)
+		}
+	}
+}
+
+func (m *Manager) Sessions() []Session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Session{}
+	for _, s := range m.sessions {
+		out = append(out, *s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
+	return out
+}
+
+func (m *Manager) reaper() {
+	for range time.Tick(time.Minute) {
+		m.mu.Lock()
+		for k, s := range m.sessions {
+			if time.Since(s.LastSeen) > m.Timeout {
+				delete(m.sessions, k)
+			}
+		}
+		for k, f := range m.fails {
+			if time.Now().After(f.until) && f.count == 0 {
+				delete(m.fails, k)
+			}
+		}
+		m.mu.Unlock()
+	}
+}
+
+// ---------------------------------------------------------------- API tokens
+
+func tokenHash(t string) string {
+	h := sha256.Sum256([]byte(t))
+	return hex.EncodeToString(h[:])
+}
+
+// CreateToken returns the clear token once.
+func (m *Manager) CreateToken(owner, name, role string, days int) (string, Token, error) {
+	if !validRoles[role] {
+		return "", Token{}, errors.New("invalid role")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.find(owner)
+	if u == nil {
+		return "", Token{}, errors.New("owner not found")
+	}
+	rank := map[string]int{RoleAuditor: 0, RoleAdmin: 1, RoleSuper: 2}
+	if rank[role] > rank[u.Role] {
+		return "", Token{}, errors.New("a token cannot exceed the role of its owner")
+	}
+	clear := "vx_" + RandomString(32)
+	t := Token{ID: RandomString(6), Name: name, Hash: tokenHash(clear), Role: role, Owner: owner, Created: time.Now().UTC()}
+	if days > 0 {
+		t.Expires = t.Created.AddDate(0, 0, days)
+	}
+	m.d.Tokens = append(m.d.Tokens, t)
+	return clear, t, m.save()
+}
+
+func (m *Manager) Tokens() []Token {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Token, 0, len(m.d.Tokens))
+	for _, t := range m.d.Tokens {
+		t.Hash = ""
+		out = append(out, t)
+	}
+	return out
+}
+
+func (m *Manager) DeleteToken(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, t := range m.d.Tokens {
+		if t.ID == id {
+			m.d.Tokens = append(m.d.Tokens[:i], m.d.Tokens[i+1:]...)
+			return m.save()
+		}
+	}
+	return errors.New("token not found")
+}
+
+// TokenSession validates a bearer token.
+func (m *Manager) TokenSession(clear, remote string) (*Session, bool) {
+	h := tokenHash(clear)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.d.Tokens {
+		t := &m.d.Tokens[i]
+		if subtle.ConstantTimeCompare([]byte(t.Hash), []byte(h)) != 1 {
+			continue
+		}
+		if !t.Expires.IsZero() && time.Now().After(t.Expires) {
+			return nil, false
+		}
+		u := m.find(t.Owner)
+		if u == nil || u.Disabled {
+			return nil, false
+		}
+		if time.Since(t.LastUsed) > time.Minute {
+			t.LastUsed = time.Now().UTC()
+			_ = m.save()
+		}
+		return &Session{User: t.Owner + "/" + t.Name, Role: t.Role, Remote: remote, Token: true, LastSeen: time.Now()}, true
+	}
+	return nil, false
+}
+
+// Can reports whether a role may perform an action class.
+func Can(role, action string) bool {
+	switch action {
+	case "read":
+		return validRoles[role]
+	case "write":
+		return role == RoleAdmin || role == RoleSuper
+	case "super":
+		return role == RoleSuper
+	}
+	return false
+}
