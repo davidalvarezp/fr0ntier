@@ -212,3 +212,55 @@ func (e *Engine) run(name string, args ...string) error {
 	}
 	return err
 }
+
+func chown(path, owner string) {
+	if owner == "" {
+		return
+	}
+	parts := strings.SplitN(owner, ":", 2)
+	uid, gid := -1, -1
+	if u, err := user.Lookup(parts[0]); err == nil {
+		uid, _ = strconv.Atoi(u.Uid)
+	}
+	if len(parts) == 2 {
+		if g, err := user.LookupGroup(parts[1]); err == nil {
+			gid, _ = strconv.Atoi(g.Gid)
+		}
+	}
+	if uid >= 0 || gid >= 0 {
+		_ = os.Chown(path, uid, gid)
+	}
+}
+
+// precheck validates generated files with their native tools.
+func (e *Engine) precheck(b *render.Bundle) error {
+	if e.Run.DryRun() {
+		return nil
+	}
+	tmp, err := os.MkdirTemp(e.P.RunFile(), "precheck-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	for _, f := range b.Files {
+		switch f.Path {
+		case "/etc/vixia/nftables.nft":
+			if sysx.Has("nft") {
+				t := filepath.Join(tmp, "nftables.nft")
+				_ = os.WriteFile(t, f.Content, 0o600)
+				if out, err := e.Run.Run(context.Background(), "nft", "-c", "-f", t); err != nil {
+					return fmt.Errorf("nftables rejected the ruleset: %s", strings.TrimSpace(string(out)))
+				}
+			}
+		case "/etc/vixia/dnsmasq.conf":
+			if sysx.Has("dnsmasq") {
+				t := filepath.Join(tmp, "dnsmasq.conf")
+				_ = os.WriteFile(t, f.Content, 0o600)
+				if out, err := e.Run.Run(context.Background(), "dnsmasq", "--test", "--conf-file="+t); err != nil {
+					return fmt.Errorf("dnsmasq rejected the configuration: %s", strings.TrimSpace(string(out)))
+				}
+			}
+		}
+	}
+	return nil
+}
