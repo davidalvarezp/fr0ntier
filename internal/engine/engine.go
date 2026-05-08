@@ -124,3 +124,60 @@ func (e *Engine) env() render.Env {
 func (e *Engine) Render(c *config.Config) (*render.Bundle, error) { return render.All(c, e.env()) }
 
 func (e *Engine) manifestPath() string { return e.P.StateFile("manifest.json") }
+
+func (e *Engine) loadManifest() manifest {
+	m := manifest{Files: map[string]string{}, Units: map[string]bool{}}
+	if b, err := os.ReadFile(e.manifestPath()); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	if m.Files == nil {
+		m.Files = map[string]string{}
+	}
+	if m.Units == nil {
+		m.Units = map[string]bool{}
+	}
+	return m
+}
+
+// Preview validates and renders the candidate and diffs it against the system.
+func (e *Engine) Preview() (*Preview, error) {
+	cand := e.Store.Candidate()
+	pv := &Preview{Changes: config.Diff(e.Store.Running(), cand), Journal: e.Store.Journal(), Errors: config.Errors{}, Files: []FileDiff{}, Notes: []string{}}
+	if pv.Changes == nil {
+		pv.Changes = []config.DiffEntry{}
+	}
+	pv.Errors = append(pv.Errors, config.Validate(cand)...)
+	pv.Valid = len(pv.Errors) == 0
+	if !pv.Valid {
+		return pv, nil
+	}
+	// render without side effects on the PKI
+	env := e.env()
+	env.PKI = nil
+	b, err := render.All(cand, env)
+	if err != nil {
+		pv.Valid = false
+		pv.Errors = append(pv.Errors, config.FieldError{Path: "render", Msg: err.Error()})
+		return pv, nil
+	}
+	pv.Notes = append(pv.Notes, b.Notes...)
+	old := e.loadManifest()
+	seen := map[string]bool{}
+	for _, f := range b.Files {
+		seen[f.Path] = true
+		cur, err := os.ReadFile(e.P.Real(f.Path))
+		switch {
+		case err != nil:
+			pv.Files = append(pv.Files, FileDiff{Path: f.Path, Group: f.Group, Status: "added", Diff: config.UnifiedDiff("/dev/null", f.Path, "", redact(f), 3)})
+		case !bytes.Equal(cur, f.Content):
+			pv.Files = append(pv.Files, FileDiff{Path: f.Path, Group: f.Group, Status: "modified", Diff: config.UnifiedDiff(f.Path, f.Path, redactBytes(f.Path, cur), redact(f), 3)})
+		}
+	}
+	for p, g := range old.Files {
+		if !seen[p] {
+			pv.Files = append(pv.Files, FileDiff{Path: p, Group: g, Status: "removed"})
+		}
+	}
+	sort.Slice(pv.Files, func(i, j int) bool { return pv.Files[i].Path < pv.Files[j].Path })
+	return pv, nil
+}
