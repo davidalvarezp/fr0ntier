@@ -181,3 +181,34 @@ func (e *Engine) Preview() (*Preview, error) {
 	sort.Slice(pv.Files, func(i, j int) bool { return pv.Files[i].Path < pv.Files[j].Path })
 	return pv, nil
 }
+
+var secretLine = []string{"PrivateKey", "PresharedKey", "wpa_passphrase", "sae_password", "psk=", "secret ="}
+
+func redactBytes(path string, b []byte) string {
+	if strings.HasSuffix(path, ".key") {
+		return "<secret key material>\n"
+	}
+	lines := strings.Split(string(b), "\n")
+	for i, l := range lines {
+		for _, s := range secretLine {
+			if strings.Contains(l, s) {
+				if j := strings.IndexAny(l, "=\""); j > 0 {
+					lines[i] = l[:j+1] + "******"
+				}
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func redact(f render.File) string { return redactBytes(f.Path, f.Content) }
+
+// ---------------------------------------------------------------- apply
+
+func (e *Engine) run(name string, args ...string) error {
+	_, err := e.Run.Run(context.Background(), name, args...)
+	if err != nil {
+		e.Log.Warn("command failed", "cmd", name, "args", args, "err", err)
+	}
+	return err
+}
