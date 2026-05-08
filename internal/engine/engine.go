@@ -474,3 +474,113 @@ func (e *Engine) Commit(o CommitOptions) (*CommitResult, error) {
 	e.runHooks(cand)
 	return res, nil
 }
+
+func (e *Engine) runHooks(c *config.Config) {
+	for _, h := range e.hooks {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					e.Log.Error("apply hook panic", "err", r)
+				}
+			}()
+			h(c)
+		}()
+	}
+}
+
+func (e *Engine) savePending() {
+	p := e.P.StateFile("pending.json")
+	if e.pending == nil {
+		_ = os.Remove(p)
+		return
+	}
+	b, _ := json.Marshal(e.pending)
+	_ = sysx.WriteAtomic(p, b, 0o600)
+}
+
+func (e *Engine) armTimer() {
+	if e.timer != nil {
+		e.timer.Stop()
+	}
+	d := time.Until(e.pending.Deadline)
+	if d < 0 {
+		d = 0
+	}
+	e.timer = time.AfterFunc(d, func() {
+		e.mu.Lock()
+		p := e.pending
+		e.mu.Unlock()
+		if p == nil {
+			return
+		}
+		e.Log.Warn("commit not confirmed in time, rolling back", "version", p.Version, "to", p.Previous)
+		if _, err := e.rollback("system", p.Previous, "auto-rollback", false); err != nil {
+			e.Log.Error("auto-rollback failed", "err", err)
+		}
+	})
+}
+
+// Pending returns the commit awaiting confirmation, if any.
+func (e *Engine) Pending() *Pending {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.pending == nil {
+		return nil
+	}
+	p := *e.pending
+	return &p
+}
+
+// Confirm makes a pending commit permanent.
+func (e *Engine) Confirm(userName string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.pending == nil {
+		return errors.New("nothing to confirm")
+	}
+	if e.timer != nil {
+		e.timer.Stop()
+	}
+	e.Store.SetVersionStatus(e.pending.Version, "active")
+	e.event("commit-confirmed", map[string]any{"user": userName, "version": e.pending.Version})
+	e.pending = nil
+	e.savePending()
+	return nil
+}
+
+// Rollback restores a stored version immediately.
+func (e *Engine) Rollback(userName string, version int) (*CommitResult, error) {
+	return e.rollback(userName, version, "rollback", true)
+}
+
+func (e *Engine) rollback(userName string, version int, kind string, resetCandidate bool) (*CommitResult, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	cfg, _, err := e.Store.Version(version)
+	if err != nil {
+		return nil, err
+	}
+	failed := 0
+	if e.pending != nil {
+		failed = e.pending.Version
+		if e.timer != nil {
+			e.timer.Stop()
+		}
+	}
+	_, notes, err := e.apply(cfg, true)
+	if err != nil {
+		return nil, err
+	}
+	if failed > 0 {
+		e.Store.SetVersionStatus(failed, "rolled-back")
+	}
+	v, err := e.Store.Promote(cfg, userName, fmt.Sprintf("%s to v%d", kind, version), kind, "active", resetCandidate)
+	if err != nil {
+		return nil, err
+	}
+	e.pending = nil
+	e.savePending()
+	e.event(kind, map[string]any{"user": userName, "to": version, "version": v.ID})
+	e.runHooks(cfg)
+	return &CommitResult{Version: v, Notes: notes}, nil
+}
