@@ -312,3 +312,51 @@ func GenerateCert(certPath, keyPath string) error {
 	}
 	return sysx.WriteAtomic(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
 }
+
+func (s *Server) restart(addr string) error {
+	tc, err := s.tlsConfig()
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: s.routes(), TLSConfig: tc, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
+		ErrorLog: nil}
+	s.mu.Lock()
+	old := s.srv
+	s.srv, s.addr = srv, addr
+	s.mu.Unlock()
+	if old != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_ = old.Shutdown(ctx)
+		cancel()
+	}
+	s.Log.Info("web interface listening", "addr", "https://"+addr)
+	go func() {
+		if err := srv.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			s.Log.Error("https server", "err", err)
+		}
+	}()
+	return nil
+}
+
+// Start binds the HTTPS listener.
+func (s *Server) Start(c *config.Config) error {
+	s.Configure(c)
+	addr := s.Listen
+	if addr == "" {
+		addr = fmt.Sprintf(":%d", c.System.Admin.HTTPSPort)
+	}
+	return s.restart(addr)
+}
+
+func (s *Server) Shutdown(ctx context.Context) {
+	s.mu.Lock()
+	srv := s.srv
+	s.mu.Unlock()
+	if srv != nil {
+		_ = srv.Shutdown(ctx)
+	}
+}
