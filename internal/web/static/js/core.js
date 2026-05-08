@@ -255,3 +255,47 @@ export function every(ms, fn) {
   t = setTimeout(tick, ms);
   onCleanup(() => { alive = false; clearTimeout(t); });
 }
+export async function renderRoute() {
+  const path = (location.hash || '#/dashboard').slice(1);
+  if (currentCleanup) { try { currentCleanup(); } catch (e) { /* ignore */ } currentCleanup = null; }
+  let render = routes.get(path);
+  if (!render) {
+    const base = [...routes.keys()].find((k) => path.startsWith(k + '/'));
+    render = base ? routes.get(base) : routes.get('/dashboard');
+  }
+  const main = $('#main');
+  clear(main);
+  const page = h('div', { class: 'page' });
+  main.appendChild(page);
+  main.scrollTop = 0;
+  window.dispatchEvent(new CustomEvent('vixia:route', { detail: path }));
+  try { await render(page, path); } catch (e) { page.appendChild(errBox(e)); console.error(e); }
+}
+export function pageHead(title, sub, ...actions) {
+  return h('div', { class: 'page-head' }, h('div', null, h('h1', null, title), sub ? h('div', { class: 'sub' }, sub) : null), h('div', { class: 'grow' }), ...actions);
+}
+export function tabs(items, onSelect, active) {
+  const bar = h('div', { class: 'tabs', role: 'tablist' });
+  const btns = items.map(([id, label]) => {
+    const b = h('button', { role: 'tab', class: id === active ? 'active' : '', onclick: () => { btns.forEach((x) => x.classList.remove('active')); b.classList.add('active'); onSelect(id); } }, label);
+    return b;
+  });
+  bar.append(...btns);
+  return bar;
+}
+export function seg(items, active, onSelect) {
+  const s = h('div', { class: 'seg' });
+  const btns = items.map(([id, label]) => h('button', { class: id === active ? 'active' : '', onclick: () => { btns.forEach((b) => b.classList.remove('active')); btns.find((b) => b.dataset.id === id).classList.add('active'); onSelect(id); }, 'data-id': id }, label));
+  s.append(...btns);
+  return s;
+}
+export function card(title, body, ...actions) {
+  return h('section', { class: 'card' }, title ? h('div', { class: 'card-head' }, h('h3', null, title), h('div', { class: 'grow' }), ...actions) : null, body);
+}
+export async function refreshOptions() { state.options = await GET('/meta/options'); return state.options; }
+export function getPath(o, p) { return p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o); }
+export function setPath(o, p, v) { const ks = p.split('.'); let c = o; ks.slice(0, -1).forEach((k) => { if (c[k] == null || typeof c[k] !== 'object') c[k] = {}; c = c[k]; }); c[ks[ks.length - 1]] = v; }
+export function storage(k, v) {
+  try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
+  return v;
+}
