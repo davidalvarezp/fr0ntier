@@ -423,3 +423,54 @@ func (e *Engine) units(b *render.Bundle, group string) {
 // ---------------------------------------------------------------- commit
 
 var ErrPending = errors.New("a previous commit is awaiting confirmation - confirm it or roll back first")
+
+// CommitResult is returned to the administrator.
+type CommitResult struct {
+	Version config.Version `json:"version"`
+	Pending *Pending       `json:"pending,omitempty"`
+	Notes   []string       `json:"notes"`
+}
+
+func (e *Engine) Commit(o CommitOptions) (*CommitResult, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.pending != nil {
+		return nil, ErrPending
+	}
+	if l := e.Store.Lock(); l != nil && l.User != o.User {
+		return nil, config.ErrLocked
+	}
+	cand := e.Store.Candidate()
+	if errs := config.Validate(cand); len(errs) > 0 {
+		return nil, errs
+	}
+	prev, _ := e.Store.ActiveVersion()
+	prevCfg := e.Store.Running()
+	_, notes, err := e.apply(cand, false)
+	if err != nil {
+		e.Log.Error("commit failed, restoring running configuration", "err", err)
+		if _, _, rerr := e.apply(prevCfg, true); rerr != nil {
+			e.Log.Error("restore after failed commit also failed", "err", rerr)
+		}
+		e.event("commit-failed", map[string]any{"user": o.User, "error": err.Error()})
+		return nil, err
+	}
+	status := "active"
+	if o.ConfirmMin > 0 {
+		status = "pending-confirm"
+	}
+	v, err := e.Store.Promote(cand, o.User, o.Comment, "commit", status, true)
+	if err != nil {
+		return nil, err
+	}
+	res := &CommitResult{Version: v, Notes: notes}
+	if o.ConfirmMin > 0 {
+		e.pending = &Pending{Version: v.ID, Previous: prev.ID, Deadline: time.Now().Add(time.Duration(o.ConfirmMin) * e.ConfirmUnit).UTC(), User: o.User}
+		e.savePending()
+		e.armTimer()
+		res.Pending = e.pending
+	}
+	e.event("commit", map[string]any{"user": o.User, "version": v.ID, "comment": o.Comment, "confirm_min": o.ConfirmMin})
+	e.runHooks(cand)
+	return res, nil
+}
