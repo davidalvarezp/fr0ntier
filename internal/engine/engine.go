@@ -264,3 +264,162 @@ func (e *Engine) precheck(b *render.Bundle) error {
 	}
 	return nil
 }
+
+var groupOrder = []string{"sysctl", "links", "nftables", "networkd", "fastpath", "dhcp", "dns", "wifi:", "openvpn:", "ipsec", "chrony", "ssh", "system"}
+
+func groupRank(g string) int {
+	for i, p := range groupOrder {
+		if g == p || (strings.HasSuffix(p, ":") && strings.HasPrefix(g, p)) {
+			return i
+		}
+	}
+	return len(groupOrder)
+}
+
+// apply writes the bundle and reloads changed subsystems.
+func (e *Engine) apply(c *config.Config, force bool) (*render.Bundle, []string, error) {
+	b, err := render.All(c, e.env())
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := e.precheck(b); err != nil {
+		return nil, nil, err
+	}
+	old := e.loadManifest()
+	changed := map[string]bool{}
+	changedFiles := map[string]bool{}
+	nm := manifest{Files: map[string]string{}, Units: map[string]bool{}, Netdevs: b.Netdevs}
+	for _, f := range b.Files {
+		nm.Files[f.Path] = f.Group
+		real := e.P.Real(f.Path)
+		cur, err := os.ReadFile(real)
+		if err == nil && bytes.Equal(cur, f.Content) && !force {
+			continue
+		}
+		if err := sysx.WriteAtomic(real, f.Content, f.Mode); err != nil {
+			return nil, nil, fmt.Errorf("write %s: %w", f.Path, err)
+		}
+		if !e.Run.DryRun() {
+			chown(real, f.Owner)
+		}
+		changed[f.Group] = true
+		changedFiles[f.Path] = true
+	}
+	for p, g := range old.Files {
+		if _, ok := nm.Files[p]; !ok {
+			_ = os.Remove(e.P.Real(p))
+			changed[g] = true
+			changedFiles[p] = true
+		}
+	}
+	// virtual devices: delete removed ones and recreate changed netdevs
+	want := map[string]bool{}
+	for _, n := range b.Netdevs {
+		want[n] = true
+	}
+	for _, n := range old.Netdevs {
+		if !want[n] {
+			_ = e.run("ip", "link", "delete", "dev", n)
+		}
+	}
+	for p := range changedFiles {
+		if strings.HasSuffix(p, ".netdev") || strings.HasPrefix(p, "/etc/vixia/wireguard/") {
+			name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "15-vixia-"), ".netdev")
+			name = strings.TrimSuffix(name, ".key")
+			if _, err := os.Stat("/sys/class/net/" + name); err == nil || e.Run.DryRun() {
+				_ = e.run("ip", "link", "delete", "dev", name)
+			}
+		}
+	}
+	groups := map[string]bool{}
+	for g := range changed {
+		groups[g] = true
+	}
+	for _, u := range b.Units {
+		nm.Units[u.Name] = u.Active
+		if prev, ok := old.Units[u.Name]; !ok || prev != u.Active {
+			groups[u.Group] = true
+		}
+	}
+	var gl []string
+	for g := range groups {
+		gl = append(gl, g)
+	}
+	sort.Slice(gl, func(i, j int) bool {
+		ri, rj := groupRank(gl[i]), groupRank(gl[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return gl[i] < gl[j]
+	})
+	var notes []string
+	for _, g := range gl {
+		switch {
+		case g == "sysctl":
+			_ = e.run("sysctl", "-q", "-p", "/etc/sysctl.d/90-vixia.conf")
+		case g == "links":
+			notes = append(notes, "Port naming (.link files) changed: a reboot is required for new interface names.")
+			_ = e.run("udevadm", "control", "--reload")
+		case g == "nftables":
+			if err := e.run("nft", "-f", "/etc/vixia/nftables.nft"); err != nil {
+				return nil, nil, fmt.Errorf("loading nftables: %w", err)
+			}
+		case g == "networkd":
+			if err := e.run("networkctl", "reload"); err != nil {
+				return nil, nil, fmt.Errorf("networkd reload: %w", err)
+			}
+			var ifs []string
+			for p := range changedFiles {
+				if strings.HasSuffix(p, ".network") {
+					ifs = append(ifs, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "20-vixia-"), ".network"))
+				}
+			}
+			sort.Strings(ifs)
+			for _, i := range ifs {
+				_ = e.run("networkctl", "reconfigure", i)
+			}
+		case g == "fastpath":
+			_ = e.run("nft", "-f", "/etc/vixia/fastpath.nft")
+		case g == "system":
+			_ = e.run("hostnamectl", "set-hostname", c.System.Hostname)
+			_ = e.run("timedatectl", "set-timezone", c.System.Timezone)
+		case g == "ipsec":
+			e.units(b, g)
+			_ = e.run("swanctl", "--load-all", "--noprompt")
+			continue
+		}
+		e.units(b, g)
+	}
+	for u, active := range old.Units {
+		if _, ok := nm.Units[u]; !ok && active {
+			_ = e.run("systemctl", "disable", "--now", u)
+		}
+	}
+	mb, _ := json.MarshalIndent(nm, "", "  ")
+	_ = sysx.WriteAtomic(e.manifestPath(), mb, 0o600)
+	e.last = b
+	go e.refreshFQDN()
+	return b, append(notes, b.Notes...), nil
+}
+
+func (e *Engine) units(b *render.Bundle, group string) {
+	for _, u := range b.Units {
+		if u.Group != group {
+			continue
+		}
+		if u.Active {
+			_ = e.run("systemctl", "enable", u.Name)
+			if u.Reload {
+				_ = e.run("systemctl", "reload-or-restart", u.Name)
+			} else {
+				_ = e.run("systemctl", "restart", u.Name)
+			}
+		} else {
+			_ = e.run("systemctl", "disable", "--now", u.Name)
+		}
+	}
+}
+
+// ---------------------------------------------------------------- commit
+
+var ErrPending = errors.New("a previous commit is awaiting confirmation - confirm it or roll back first")
