@@ -584,3 +584,102 @@ func (e *Engine) rollback(userName string, version int, kind string, resetCandid
 	e.runHooks(cfg)
 	return &CommitResult{Version: v, Notes: notes}, nil
 }
+
+// Boot re-arms a pending confirmation (or rolls back if it expired) and
+// reconciles the system with the running configuration.
+func (e *Engine) Boot() error {
+	var p Pending
+	if b, err := os.ReadFile(e.P.StateFile("pending.json")); err == nil && json.Unmarshal(b, &p) == nil && p.Version > 0 {
+		if time.Now().After(p.Deadline) {
+			e.pending = &p
+			e.Log.Warn("unconfirmed commit found at boot, rolling back", "version", p.Version)
+			if _, err := e.rollback("system", p.Previous, "auto-rollback", false); err != nil {
+				return err
+			}
+			return nil
+		}
+		e.pending = &p
+		e.armTimer()
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	run := e.Store.Running()
+	if _, _, err := e.apply(run, false); err != nil {
+		return err
+	}
+	_ = e.run("nft", "-f", "/etc/vixia/fastpath.nft")
+	go e.runHooks(run)
+	return nil
+}
+
+// WriteOnly renders the running configuration and writes every file without
+// running any command (used by the installer before the first reboot).
+func (e *Engine) WriteOnly() ([]string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	real := e.Run
+	e.Run = &sysx.Dry{}
+	defer func() { e.Run = real }()
+	_, notes, err := e.apply(e.Store.Running(), true)
+	return notes, err
+}
+
+// ---------------------------------------------------------------- FQDN objects
+
+// StartFQDN refreshes dynamic FQDN address sets periodically.
+func (e *Engine) StartFQDN(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				e.refreshFQDN()
+			}
+		}
+	}()
+}
+
+func (e *Engine) refreshFQDN() {
+	e.mu.Lock()
+	b := e.last
+	e.mu.Unlock()
+	if b == nil || len(b.FQDN) == 0 {
+		return
+	}
+	var s strings.Builder
+	for _, set := range b.FQDN {
+		elems := append([]string{}, set.Literals...)
+		net4 := "ip4"
+		if set.Family == 6 {
+			net4 = "ip6"
+		}
+		for _, h := range set.FQDNs {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			ips, _ := net.DefaultResolver.LookupNetIP(ctx, net4, h)
+			cancel()
+			for _, ip := range ips {
+				elems = append(elems, ip.Unmap().String())
+			}
+		}
+		fmt.Fprintf(&s, "flush set inet vixia %s\n", set.Set)
+		if len(elems) > 0 {
+			fmt.Fprintf(&s, "add element inet vixia %s { %s }\n", set.Set, strings.Join(render.MergeAddrs(toItems(elems)), ", "))
+		}
+	}
+	p := e.P.RunFile("fqdn.nft")
+	if err := sysx.WriteAtomic(p, []byte(s.String()), 0o600); err == nil {
+		_ = e.run("nft", "-f", "/run/vixia/fqdn.nft")
+	}
+}
+
+func toItems(xs []string) []config.AddrItem {
+	var out []config.AddrItem
+	for _, x := range xs {
+		if it, err := config.ParseAddrValue(x); err == nil {
+			out = append(out, it)
+		}
+	}
+	return out
+}
