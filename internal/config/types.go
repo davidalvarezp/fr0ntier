@@ -166,3 +166,45 @@ type ServiceGroup struct {
 	Members     []string `json:"members"`
 	Description string   `json:"description"`
 }
+
+type Schedule struct {
+	Name        string   `json:"name"`
+	Days        []string `json:"days"` // mon..sun
+	Start       string   `json:"start"`
+	End         string   `json:"end"`
+	Description string   `json:"description"`
+}
+
+// ---------------------------------------------------------------- policy
+
+type Policy struct {
+	ID       int      `json:"id"`
+	Name     string   `json:"name"`
+	Enabled  bool     `json:"enabled"`
+	SrcIntf  []string `json:"src_intf"`
+	DstIntf  []string `json:"dst_intf"`
+	SrcAddr  []string `json:"src_addr"`
+	DstAddr  []string `json:"dst_addr"`
+	Service  []string `json:"service"`
+	Schedule string   `json:"schedule"`
+	Action   string   `json:"action"` // accept, deny, reject
+	Log      bool     `json:"log"`
+	NAT      bool     `json:"nat"`
+	Comment  string   `json:"comment"`
+}
+
+type NAT struct {
+	SNAT []SNATRule `json:"snat"`
+	DNAT []DNATRule `json:"dnat"`
+}
+
+type SNATRule struct {
+	ID          int      `json:"id"`
+	Enabled     bool     `json:"enabled"`
+	OutIntf     []string `json:"out_intf"`
+	SrcAddr     []string `json:"src_addr"`
+	DstAddr     []string `json:"dst_addr"`
+	Translation string   `json:"translation"` // masquerade, snat, none
+	ToAddress   string   `json:"to_address"`
+	Comment     string   `json:"comment"`
+}

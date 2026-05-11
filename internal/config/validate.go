@@ -234,3 +234,121 @@ func (v *validator) interfaces() {
 		}
 	}
 }
+
+func (v *validator) zones() {
+	member := map[string]string{}
+	for i, z := range v.c.Zones {
+		p := fmt.Sprintf("zones[%d]", i)
+		if !reObjName.MatchString(z.Name) || strings.EqualFold(z.Name, "any") {
+			v.add(p+".name", "invalid zone name")
+		}
+		if v.c.Iface(z.Name) != nil {
+			v.add(p+".name", "zone name collides with an interface")
+		}
+		for _, m := range z.Interfaces {
+			if v.c.Iface(m) == nil {
+				v.add(p+".interfaces", "unknown interface %q", m)
+			}
+			if o, ok := member[m]; ok {
+				v.add(p+".interfaces", "%q already belongs to zone %s", m, o)
+			}
+			member[m] = z.Name
+		}
+		if !set("", "allow", "deny")[z.IntraZone] {
+			v.add(p+".intrazone", "must be allow or deny")
+		}
+	}
+	for i := range v.c.Zones {
+		for j := i + 1; j < len(v.c.Zones); j++ {
+			if v.c.Zones[i].Name == v.c.Zones[j].Name {
+				v.add("zones", "duplicate zone %q", v.c.Zones[i].Name)
+			}
+		}
+	}
+}
+
+func (v *validator) objects() {
+	names := map[string]bool{"all": true}
+	for i, a := range v.c.Addresses {
+		p := fmt.Sprintf("addresses[%d]", i)
+		if !reObjName.MatchString(a.Name) || names[a.Name] {
+			v.add(p+".name", "invalid or duplicate name %q", a.Name)
+		}
+		names[a.Name] = true
+		switch a.Type {
+		case "subnet", "range":
+			if _, err := ParseAddrValue(a.Value); err != nil {
+				v.add(p+".value", "%v", err)
+			}
+		case "fqdn":
+			if !reFQDN.MatchString(a.Value) || strings.HasPrefix(a.Value, "*") {
+				v.add(p+".value", "invalid FQDN")
+			}
+		default:
+			v.add(p+".type", "must be subnet, range or fqdn")
+		}
+	}
+	for i, g := range v.c.AddressGroups {
+		p := fmt.Sprintf("address_groups[%d]", i)
+		if !reObjName.MatchString(g.Name) || names[g.Name] {
+			v.add(p+".name", "invalid or duplicate name %q", g.Name)
+		}
+		names[g.Name] = true
+		if len(g.Members) == 0 {
+			v.add(p+".members", "group needs members")
+		}
+		if _, err := v.c.ResolveAddrs([]string{g.Name}); err != nil {
+			v.add(p+".members", "%v", err)
+		}
+	}
+	snames := map[string]bool{}
+	for i, s := range v.c.Services {
+		p := fmt.Sprintf("services[%d]", i)
+		if !reObjName.MatchString(s.Name) || snames[s.Name] {
+			v.add(p+".name", "invalid or duplicate name %q", s.Name)
+		}
+		snames[s.Name] = true
+		switch s.Protocol {
+		case "tcp", "udp", "tcp/udp":
+			pr, err := ParsePorts(s.Ports)
+			if err != nil {
+				v.add(p+".ports", "%v", err)
+			} else if len(pr) == 0 {
+				v.add(p+".ports", "ports required")
+			}
+		case "icmp", "icmpv6":
+		case "ip":
+			if s.ProtoNumber < 0 || s.ProtoNumber > 255 {
+				v.add(p+".proto_number", "must be 0-255")
+			}
+		default:
+			v.add(p+".protocol", "must be tcp, udp, tcp/udp, icmp, icmpv6 or ip")
+		}
+	}
+	for i, g := range v.c.ServiceGroups {
+		p := fmt.Sprintf("service_groups[%d]", i)
+		if !reObjName.MatchString(g.Name) || snames[g.Name] {
+			v.add(p+".name", "invalid or duplicate name %q", g.Name)
+		}
+		snames[g.Name] = true
+		if _, _, err := v.c.ResolveServices([]string{g.Name}); err != nil {
+			v.add(p+".members", "%v", err)
+		}
+	}
+	sch := map[string]bool{"always": true}
+	for i, s := range v.c.Schedules {
+		p := fmt.Sprintf("schedules[%d]", i)
+		if !reObjName.MatchString(s.Name) || sch[s.Name] {
+			v.add(p+".name", "invalid or duplicate name %q", s.Name)
+		}
+		sch[s.Name] = true
+		for _, d := range s.Days {
+			if !validDays[d] {
+				v.add(p+".days", "invalid day %q", d)
+			}
+		}
+		if !reHHMM.MatchString(s.Start) || !reHHMM.MatchString(s.End) {
+			v.add(p, "start/end must be HH:MM")
+		}
+	}
+}
