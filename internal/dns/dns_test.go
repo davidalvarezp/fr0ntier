@@ -52,3 +52,40 @@ func fakeUpstream(t *testing.T) string {
 	t.Cleanup(func() { c.Close() })
 	return c.LocalAddr().String()
 }
+
+func newTestServer(t *testing.T) *Server {
+	dir := t.TempDir()
+	up := fakeUpstream(t)
+	lists := filepath.Join(dir, "lists")
+	os.MkdirAll(lists, 0o755)
+	os.WriteFile(filepath.Join(lists, "test.txt"), []byte("# hosts\n0.0.0.0 ads.example\n||doubleclick.example^\nplain.tracker.example\n"), 0o644)
+	leases := filepath.Join(dir, "leases")
+	os.WriteFile(leases, []byte("1700000000 aa:bb:cc:dd:ee:ff 192.168.10.150 laptop 01:aa\n"), 0o644)
+	cfg := ServerConfig{Listen: []string{"127.0.0.1:0"}, Upstreams: []string{"udp://" + up}, Strategy: "failover", CacheSize: 100, MaxTTL: 3600,
+		LocalDomain: "lan", Hostname: "vixia", HostIPs: []string{"192.168.10.1"},
+		Records:  []Record{{Name: "nas", Type: "A", Value: "192.168.10.5"}, {Name: "*.apps.lan", Type: "A", Value: "192.168.10.6"}, {Name: "www", Type: "CNAME", Value: "nas.lan"}},
+		Blocking: true, BlockMode: "null", Lists: []List{{Name: "test", URL: "file:///nonexistent"}}, Deny: []string{"*.evil.example"}, Allow: []string{"ok.ads.example"},
+		AllowNets: []string{"127.0.0.0/8"}, LeasesFile: leases, RegisterDHCP: true, RebindProtection: true, StateDir: dir, QueryLogDir: filepath.Join(dir, "log")}
+	b, _ := json.Marshal(cfg)
+	p := filepath.Join(dir, "dns.json")
+	os.WriteFile(p, b, 0o644)
+	s := NewServer(p, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := s.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	s.filter.Load(context.Background(), cfg.Lists, lists, false, nil, s.log)
+	return s
+}
+
+func ask(t *testing.T, s *Server, name string, qt uint16, client string) *Msg {
+	t.Helper()
+	resp := s.Handle(context.Background(), NewQuery(1234, name, qt, true), netip.MustParseAddr(client), "udp")
+	m, err := Parse(resp)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	if m.ID != 1234 {
+		t.Fatalf("id mismatch")
+	}
+	return m
+}

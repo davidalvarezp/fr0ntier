@@ -126,3 +126,35 @@ func (c *Cache) Put(q *Msg, resp *Msg) {
 		delete(c.m, old.Value.(*cacheEntry).key)
 	}
 }
+
+func (c *Cache) Len() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ll.Len()
+}
+
+func (c *Cache) Flush() {
+	c.mu.Lock()
+	c.ll.Init()
+	c.m = map[string]*list.Element{}
+	c.mu.Unlock()
+}
+
+// ---------------------------------------------------------------- statistics
+
+const topCap = 20000
+
+type bucket struct {
+	hour     int64
+	queries  uint64
+	blocked  uint64
+	cached   uint64
+	domains  map[string]uint64
+	bdomains map[string]uint64
+	clients  map[string]uint64
+	types    map[string]uint64
+}
+
+func newBucket(h int64) *bucket {
+	return &bucket{hour: h, domains: map[string]uint64{}, bdomains: map[string]uint64{}, clients: map[string]uint64{}, types: map[string]uint64{}}
+}
