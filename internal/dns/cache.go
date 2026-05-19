@@ -81,3 +81,48 @@ func (c *Cache) Get(q *Msg) []byte {
 	c.Hits.Add(1)
 	return m.Raw
 }
+
+// Put stores a response if cacheable.
+func (c *Cache) Put(q *Msg, resp *Msg) {
+	if c.max <= 0 || resp.Truncated() {
+		return
+	}
+	rc := resp.Rcode()
+	if rc != RcodeSuccess && rc != RcodeNXDomain {
+		return
+	}
+	ttl := resp.MinTTL
+	if resp.AN == 0 { // negative answer
+		if ttl == 0 || ttl > 300 {
+			ttl = 60
+		}
+	}
+	if ttl < c.minTTL {
+		ttl = c.minTTL
+	}
+	if ttl > c.maxTTL {
+		ttl = c.maxTTL
+	}
+	if ttl == 0 {
+		return
+	}
+	if c.minTTL > 0 && resp.MinTTL < c.minTTL {
+		resp.SetTTLs(ttl)
+	}
+	k := cacheKey(q)
+	now := time.Now()
+	e := &cacheEntry{key: k, raw: append([]byte{}, resp.Raw...), stored: now, expires: now.Add(time.Duration(ttl) * time.Second)}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.m[k]; ok {
+		el.Value = e
+		c.ll.MoveToFront(el)
+		return
+	}
+	c.m[k] = c.ll.PushFront(e)
+	for c.ll.Len() > c.max {
+		old := c.ll.Back()
+		c.ll.Remove(old)
+		delete(c.m, old.Value.(*cacheEntry).key)
+	}
+}
