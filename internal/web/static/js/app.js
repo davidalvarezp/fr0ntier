@@ -94,3 +94,26 @@ function loginView(msg) {
     if (m.banner) { banner.textContent = m.banner; banner.classList.remove('hidden'); }
   }).catch(() => {});
 }
+
+// ---------------------------------------------------------------- shell
+function navEl() {
+  const side = h('nav', { class: 'sidebar', 'aria-label': 'Main navigation' });
+  const open = new Set(JSON.parse(storage('vixia-nav') || '["network","policy","monitor"]'));
+  for (const g of NAV) {
+    if (g.path) {
+      side.appendChild(h('div', { class: 'nav-group' }, h('a', { class: 'nav-head', href: '#' + g.path, 'data-path': g.path }, icon(g.icon), h('span', null, g.label))));
+      continue;
+    }
+    const grp = h('div', { class: 'nav-group' + (open.has(g.id) ? ' open' : '') });
+    grp.append(h('button', { class: 'nav-head', onclick: () => { grp.classList.toggle('open'); grp.classList.contains('open') ? open.add(g.id) : open.delete(g.id); storage('vixia-nav', JSON.stringify([...open])); } },
+      icon(g.icon), h('span', null, g.label), icon('chev', 'chev')),
+    h('div', { class: 'nav-items' }, g.items.map(([p, l]) => h('a', { href: '#' + p, 'data-path': p }, l))));
+    side.appendChild(grp);
+  }
+  window.addEventListener('vixia:route', (e) => {
+    side.querySelectorAll('[data-path]').forEach((a) => a.classList.toggle('active', a.dataset.path === e.detail));
+    const act = side.querySelector(`[data-path="${e.detail}"]`);
+    act?.closest('.nav-group')?.classList.add('open');
+  });
+  return side;
+}
