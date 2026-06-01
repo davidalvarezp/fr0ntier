@@ -89,3 +89,85 @@ func ask(t *testing.T, s *Server, name string, qt uint16, client string) *Msg {
 	}
 	return m
 }
+
+func first(m *Msg) string {
+	for _, a := range m.Answers {
+		if a.Type == TypeA || a.Type == TypeAAAA {
+			return a.Data
+		}
+	}
+	return ""
+}
+
+func TestServer(t *testing.T) {
+	s := newTestServer(t)
+	cases := []struct {
+		name  string
+		qt    uint16
+		want  string
+		rcode int
+	}{
+		{"nas.lan", TypeA, "192.168.10.5", 0},
+		{"nas", TypeA, "", RcodeNXDomain}, // single label
+		{"x.apps.lan", TypeA, "192.168.10.6", 0},
+		{"www.lan", TypeA, "192.168.10.5", 0},
+		{"vixia.lan", TypeA, "192.168.10.1", 0},
+		{"laptop.lan", TypeA, "192.168.10.150", 0},
+		{"missing.lan", TypeA, "", RcodeNXDomain},
+		{"example.com", TypeA, "93.184.216.34", 0},
+		{"ads.example", TypeA, "0.0.0.0", 0},
+		{"sub.ads.example", TypeA, "0.0.0.0", 0},
+		{"ok.ads.example", TypeA, "93.184.216.34", 0},
+		{"doubleclick.example", TypeA, "0.0.0.0", 0},
+		{"a.evil.example", TypeA, "0.0.0.0", 0},
+		{"rebind.test", TypeA, "", RcodeNXDomain},
+		{"cloak.example", TypeA, "0.0.0.0", 0},
+		{"5.10.168.192.in-addr.arpa", TypePTR, "", 0},
+		{"9.9.168.192.in-addr.arpa", TypePTR, "", RcodeNXDomain},
+	}
+	for _, c := range cases {
+		m := ask(t, s, c.name, c.qt, "127.0.0.1")
+		if m.Rcode() != c.rcode || first(m) != c.want {
+			t.Errorf("%s: rcode=%d answer=%q want rcode=%d %q", c.name, m.Rcode(), first(m), c.rcode, c.want)
+		}
+	}
+	ptr := ask(t, s, "5.10.168.192.in-addr.arpa", TypePTR, "127.0.0.1")
+	if len(ptr.Answers) != 1 || ptr.Answers[0].Data != "nas.lan" {
+		t.Errorf("ptr: %+v", ptr.Answers)
+	}
+	// cache
+	ask(t, s, "cached.example", TypeA, "127.0.0.1")
+	ask(t, s, "cached.example", TypeA, "127.0.0.1")
+	if s.stats.Cached.Load() < 1 {
+		t.Errorf("expected cache hit")
+	}
+	// ACL
+	if m := ask(t, s, "example.com", TypeA, "10.1.1.1"); m.Rcode() != RcodeRefused {
+		t.Errorf("acl not enforced")
+	}
+	r := s.stats.Report(5)
+	if r.Total == 0 || len(r.TopBlocked) == 0 {
+		t.Errorf("stats empty: %+v", r)
+	}
+	if !strings.Contains(r.TopBlocked[0].Key, "example") {
+		t.Errorf("top blocked %+v", r.TopBlocked)
+	}
+}
+
+func TestParseList(t *testing.T) {
+	in := "127.0.0.1 localhost\n0.0.0.0 a.com # c\n||b.com^\n||c.com^$third-party\nd.com\n*.e.com\n! comment\n@@||f.com^\n"
+	var got []string
+	ParseList(strings.NewReader(in), func(d string) { got = append(got, d) })
+	if strings.Join(got, ",") != "a.com,b.com,d.com,e.com" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestReverse(t *testing.T) {
+	if ReverseName(netip.MustParseAddr("192.168.1.2")) != "2.1.168.192.in-addr.arpa" {
+		t.Fatal("v4 reverse")
+	}
+	if !isPrivateReverse("1.0.168.192.in-addr.arpa") || isPrivateReverse("8.8.8.8.in-addr.arpa") {
+		t.Fatal("private reverse")
+	}
+}
