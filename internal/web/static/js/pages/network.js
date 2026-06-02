@@ -44,3 +44,49 @@ export function interfaceFields(obj, creating) {
     { k: 'monitor.failover', label: 'Failover', type: 'toggle', toggleLabel: 'Demote default route when down', group: 'Link health & failover', show: (o) => o.monitor?.enabled },
   ];
 }
+
+export async function interfaces(page) {
+  const opts = await GET('/meta/options');
+  window.__ifs = opts.physical;
+  let live = {};
+  const nicsCard = h('div');
+  const c = await crudPage(page, {
+    title: 'Interfaces', sub: 'Physical ports, VLANs, bridges and Wi-Fi. VPN tunnels appear here once defined in VPN.', section: 'interfaces', itemLabel: 'Interface', newLabel: 'Create interface', wide: true,
+    columns: [
+      { label: 'Status', render: (r) => (!r.enabled ? badge('disabled', 'muted') : live[r.name]?.up ? badge('up', 'ok') : badge('down', 'crit')), sort: false },
+      { label: 'Name', k: 'name', render: (r) => h('div', null, h('b', { class: 'mono' }, r.name), r.alias ? h('div', { class: 'muted', style: { fontSize: '12px' } }, r.alias) : null) },
+      { label: 'Type', k: 'type', render: (r) => r.type + (r.type === 'vlan' ? ` ${r.vlan_id} @ ${r.parent}` : '') },
+      { label: 'Role', k: 'role', render: (r) => roleBadge(r.role) },
+      { label: 'Addressing', render: (r) => (r.mode === 'dhcp' ? h('span', null, badge('DHCP', 'info'), ' ', chips(live[r.name]?.addresses)) : r.mode === 'static' ? chips(r.addresses) : h('span', { class: 'muted' }, 'none')) },
+      { label: 'Access', render: (r) => chips(r.allow_access), sort: false },
+      { label: 'RX', num: true, render: (r) => fmtBits(live[r.name]?.rx_bps) },
+      { label: 'TX', num: true, render: (r) => fmtBits(live[r.name]?.tx_bps) },
+    ],
+    fields: interfaceFields,
+    afterLoad: async () => { try { const s = await GET('/monitor/interfaces'); live = Object.fromEntries(s.map((x) => [x.name, x])); } catch (e) { /* ignore */ } },
+    defaults: () => ({ type: 'vlan', mode: 'static', role: 'lan', allow_access: ['ping'], monitor: { enabled: false, target: '', interval_sec: 5, fail_count: 3, failover: false }, wifi: { mode: 'ap', security: 'wpa2', country: 'ES', band: '2.4', channel: 0 } }),
+    below: nicsCard,
+  });
+  // detected hardware
+  const nics = await GET('/system/nics');
+  const tbl = table({ columns: [
+    { label: 'Kernel name', k: 'name', render: (r) => h('b', { class: 'mono' }, r.name) },
+    { label: 'MAC', k: 'mac', render: (r) => h('span', { class: 'mono' }, r.mac) },
+    { label: 'Driver', k: 'driver' }, { label: 'Bus', k: 'bus' },
+    { label: 'Kind', render: (r) => (r.wifi ? 'Wi-Fi' : r.virtual ? 'virtual' : 'Ethernet') },
+    { label: 'Link', render: (r) => badge(r.state, r.state === 'up' ? 'ok' : 'muted') },
+    { label: 'Speed', render: (r) => (r.speed > 0 ? r.speed + ' Mb/s' : '–') },
+    { label: 'Vixia port', render: (r) => (r.assigned ? h('b', { class: 'mono' }, r.assigned) : r.virtual ? '–' : badge('unassigned', 'warn')) },
+  ], rows: nics.filter((n) => !n.virtual), empty: 'No hardware detected',
+  actions: (r) => (!r.assigned && !r.virtual && can('write') ? h('button', { class: 'btn sm', onclick: async () => {
+    const used = new Set(opts.physical);
+    let i = 1; while (used.has('port' + i)) i++;
+    try {
+      await POST('/config/interfaces', { name: r.wifi ? 'wifi' + i : 'port' + i, type: r.wifi ? 'wifi' : 'physical', mac: r.mac, enabled: !r.wifi, mode: 'none', role: 'undefined',
+        wifi: { mode: 'ap', security: 'wpa2', country: 'ES', band: '2.4' } });
+      toast('Port added - edit it to configure addressing'); c.reload(); window.dispatchEvent(new Event('vixia:changed'));
+    } catch (e) { errToast(e); }
+  } }, 'Add as port') : null) });
+  nicsCard.appendChild(h('div', { class: 'mt' }, card('Detected network hardware', tbl, h('span', { class: 'muted' }, 'Port renames take effect after a reboot'))));
+  every(10000, () => c.reload());
+}
