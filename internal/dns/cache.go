@@ -158,3 +158,36 @@ type bucket struct {
 func newBucket(h int64) *bucket {
 	return &bucket{hour: h, domains: map[string]uint64{}, bdomains: map[string]uint64{}, clients: map[string]uint64{}, types: map[string]uint64{}}
 }
+
+func inc(m map[string]uint64, k string) {
+	if _, ok := m[k]; ok || len(m) < topCap {
+		m[k]++
+	}
+}
+
+// Stats keeps totals and 24 hourly buckets for top-N reports.
+type Stats struct {
+	mu      sync.Mutex
+	start   time.Time
+	buckets [24]*bucket
+	Total   atomic.Uint64
+	Blocked atomic.Uint64
+	Cached  atomic.Uint64
+	Local   atomic.Uint64
+	Forward atomic.Uint64
+	Failed  atomic.Uint64
+	Refused atomic.Uint64
+	qps     atomic.Uint64 // queries in current second window
+	lastQPS atomic.Uint64
+}
+
+func NewStats() *Stats {
+	s := &Stats{start: time.Now()}
+	go func() {
+		t := time.NewTicker(10 * time.Second)
+		for range t.C {
+			s.lastQPS.Store(s.qps.Swap(0) / 10)
+		}
+	}()
+	return s
+}
