@@ -33,3 +33,55 @@ import (
 	"github.com/davidalvarezp/vixia/internal/sysx"
 	"github.com/davidalvarezp/vixia/internal/version"
 )
+
+// sdNotify implements the systemd notification protocol (READY, WATCHDOG).
+func sdNotify(state string) {
+	sock := os.Getenv("NOTIFY_SOCKET")
+	if sock == "" {
+		return
+	}
+	c, err := net.DialUnix("unixgram", nil, &net.UnixAddr{Name: sock, Net: "unixgram"})
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	_, _ = c.Write([]byte(state))
+}
+
+func demoConfig(p *paths.Paths, log *slog.Logger) error {
+	c, err := config.Init(config.InitOptions{Hostname: "vixia-dev", Preset: "router", Timezone: "Europe/Madrid", NICs: []config.NIC{
+		{Name: "port1", MAC: "dc:a6:32:00:00:01"}, {Name: "port2", MAC: "00:e0:4c:68:00:02"}, {Name: "wifi1", MAC: "dc:a6:32:00:00:03", WiFi: true}}})
+	if err != nil {
+		return err
+	}
+	priv, pub, _ := render.GenerateWGKey()
+	_, ppub, _ := render.GenerateWGKey()
+	c.WireGuard = append(c.WireGuard, config.WGTunnel{Name: "wg0", Enabled: true, Description: "Road warriors", PrivateKey: priv, ListenPort: 51820,
+		Addresses: []string{"10.66.0.1/24"}, MTU: 1420, Role: "vpn", AllowAccess: []string{"ping", "dns"}, PublicHost: "vpn.example.org",
+		Peers: []config.WGPeer{{Name: "phone", Enabled: true, PublicKey: ppub, AllowedIPs: []string{"10.66.0.2/32"}, Keepalive: 25}}})
+	_ = pub
+	c.System.Admin.TrustedHosts = []string{"192.168.0.0/16", "10.0.0.0/8", "127.0.0.1"}
+	c.Zones = append(c.Zones, config.Zone{Name: "VPN", Interfaces: []string{"wg0"}, IntraZone: "deny"})
+	c.Addresses = append(c.Addresses, config.Address{Name: "nas", Type: "subnet", Value: "192.168.10.5", Description: "File server"},
+		config.Address{Name: "printers", Type: "range", Value: "192.168.10.20-192.168.10.29"})
+	c.Policies = append([]config.Policy{{ID: 3, Name: "Block-IoT-DNS-bypass", Enabled: true, SrcIntf: []string{"LAN"}, DstIntf: []string{"WAN"},
+		SrcAddr: []string{"printers"}, DstAddr: []string{"all"}, Service: []string{"DNS", "DOT"}, Schedule: "always", Action: "deny", Log: true}}, c.Policies...)
+	c.Policies = append(c.Policies, config.Policy{ID: 2, Name: "VPN-to-LAN", Enabled: true, SrcIntf: []string{"VPN"}, DstIntf: []string{"LAN"},
+		SrcAddr: []string{"all"}, DstAddr: []string{"nas"}, Service: []string{"SMB", "HTTPS", "PING"}, Schedule: "always", Action: "accept", Log: true})
+	c.NAT.DNAT = append(c.NAT.DNAT, config.DNATRule{ID: 1, Name: "nas-https", Enabled: true, InIntf: []string{"WAN"}, Protocol: "tcp",
+		ExtPort: "8443", IntAddress: "192.168.10.5", IntPort: "443", AutoPolicy: true, Log: true, SrcAddr: []string{}})
+	c.DHCP.StaticLeases = append(c.DHCP.StaticLeases, config.StaticLease{Name: "nas", MAC: "00:11:32:aa:bb:cc", IP: "192.168.10.5"})
+	c.DNS.Records = append(c.DNS.Records, config.DNSRecord{ID: 1, Name: "nas", Type: "A", Value: "192.168.10.5", TTL: 300})
+	if err := config.Initialise(p, c, "installer"); err != nil {
+		return err
+	}
+	am, err := auth.Open(p.EtcFile("users.json"))
+	if err != nil {
+		return err
+	}
+	if err := am.CreateUser("admin", auth.RoleSuper, "VixiaDemo!2026", "development account", false, true); err != nil {
+		return err
+	}
+	log.Warn("development mode: demo configuration created", "user", "admin", "password", "VixiaDemo!2026")
+	return nil
+}
