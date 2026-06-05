@@ -43,3 +43,42 @@ type LogEntry struct {
 	Answer   string    `json:"answer,omitempty"`
 	Proto    string    `json:"proto"`
 }
+
+var rcodeNames = map[int]string{0: "NOERROR", 1: "FORMERR", 2: "SERVFAIL", 3: "NXDOMAIN", 4: "NOTIMP", 5: "REFUSED"}
+
+type localRR struct {
+	typ  uint16
+	data string
+	ttl  uint32
+}
+
+type zone struct {
+	exact map[string][]localRR
+	wild  map[string][]localRR // suffix -> records for *.suffix
+}
+
+func (z *zone) add(name string, r localRR) {
+	name = strings.TrimSuffix(strings.ToLower(name), ".")
+	if strings.HasPrefix(name, "*.") {
+		z.wild[name[2:]] = append(z.wild[name[2:]], r)
+		return
+	}
+	z.exact[name] = append(z.exact[name], r)
+}
+
+func (z *zone) lookup(name string) ([]localRR, bool) {
+	if r, ok := z.exact[name]; ok {
+		return r, true
+	}
+	n := name
+	for {
+		i := strings.IndexByte(n, '.')
+		if i < 0 {
+			return nil, false
+		}
+		n = n[i+1:]
+		if r, ok := z.wild[n]; ok {
+			return r, true
+		}
+	}
+}
