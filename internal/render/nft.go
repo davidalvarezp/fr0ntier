@@ -107,3 +107,35 @@ func ifaceMatch(dir string, devs []string, any bool) string {
 	}
 	return dir + "name { " + quoteList(devs) + " } "
 }
+
+// addrMatch returns the match for one family, or ok=false if the family is impossible.
+func (n *nftCtx) addrMatch(fam int, field string, s config.AddrSet, setName string) (string, bool) {
+	if s.Any {
+		return "", true
+	}
+	items := s.V4
+	proto, typ := "ip", "ipv4_addr"
+	if fam == 6 {
+		items, proto, typ = s.V6, "ip6", "ipv6_addr"
+	}
+	if len(items) == 0 && len(s.FQDNs) == 0 {
+		return "", false
+	}
+	elems := MergeAddrs(items)
+	if len(s.FQDNs) > 0 {
+		name := fmt.Sprintf("%s%d", setName, fam)
+		decl := fmt.Sprintf("\tset %s {\n\t\ttype %s\n\t\tflags interval\n\t\tauto-merge\n", name, typ)
+		if len(elems) > 0 {
+			decl += "\t\telements = { " + strings.Join(elems, ", ") + " }\n"
+		}
+		n.sets = append(n.sets, decl+"\t}\n")
+		n.b.FQDN = append(n.b.FQDN, FQDNSet{Set: name, Family: fam, Literals: elems, FQDNs: s.FQDNs})
+		return fmt.Sprintf("%s %s @%s ", proto, field, name), true
+	}
+	return fmt.Sprintf("%s %s %s ", proto, field, setExpr(elems)), true
+}
+
+type protoMatch struct {
+	fam  int // 0 any, 4 or 6 only
+	expr string
+}
