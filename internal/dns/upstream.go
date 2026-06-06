@@ -126,3 +126,80 @@ func NewUpstream(spec string, bootstrap []string) (*Upstream, error) {
 	}
 	return u, nil
 }
+
+func bootstrapResolve(ctx context.Context, host string, servers []string) (string, error) {
+	if len(servers) == 0 {
+		servers = []string{"9.9.9.9", "1.1.1.1"}
+	}
+	for _, s := range servers {
+		q := NewQuery(randID(), host, TypeA, false)
+		resp, err := exchangeUDP(ctx, net.JoinHostPort(s, "53"), q)
+		if err != nil {
+			continue
+		}
+		m, err := Parse(resp)
+		if err != nil {
+			continue
+		}
+		for _, a := range m.Answers {
+			if a.Type == TypeA && a.Data != "" {
+				return a.Data, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("bootstrap: cannot resolve %s", host)
+}
+
+func exchangeUDP(ctx context.Context, addr string, q []byte) ([]byte, error) {
+	d := net.Dialer{}
+	c, err := d.DialContext(ctx, "udp", addr)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	dl, ok := ctx.Deadline()
+	if !ok {
+		dl = time.Now().Add(2 * time.Second)
+	}
+	_ = c.SetDeadline(dl)
+	if _, err := c.Write(q); err != nil {
+		return nil, err
+	}
+	buf := make([]byte, 4096)
+	id := binary.BigEndian.Uint16(q)
+	for {
+		n, err := c.Read(buf)
+		if err != nil {
+			return nil, err
+		}
+		if n >= 12 && binary.BigEndian.Uint16(buf) == id {
+			return append([]byte{}, buf[:n]...), nil
+		}
+	}
+}
+
+func writeStream(c net.Conn, q []byte) error {
+	b := make([]byte, 2+len(q))
+	binary.BigEndian.PutUint16(b, uint16(len(q)))
+	copy(b[2:], q)
+	_, err := c.Write(b)
+	return err
+}
+
+func readStream(c net.Conn) ([]byte, error) {
+	var l [2]byte
+	if _, err := io.ReadFull(c, l[:]); err != nil {
+		return nil, err
+	}
+	b := make([]byte, binary.BigEndian.Uint16(l[:]))
+	_, err := io.ReadFull(c, b)
+	return b, err
+}
+
+func (u *Upstream) dialStream(ctx context.Context) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 3 * time.Second}
+	if u.kind == "tls" {
+		return (&tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: u.sni, MinVersion: tls.VersionTLS12}}).DialContext(ctx, "tcp", u.addr)
+	}
+	return d.DialContext(ctx, "tcp", u.addr)
+}
