@@ -352,3 +352,104 @@ func (v *validator) objects() {
 		}
 	}
 }
+
+func (v *validator) policies() {
+	ids := map[int]bool{}
+	for i, pol := range v.c.Policies {
+		p := fmt.Sprintf("policies[%d]", i)
+		if pol.ID <= 0 || ids[pol.ID] {
+			v.add(p+".id", "id must be unique and > 0")
+		}
+		ids[pol.ID] = true
+		if _, _, err := v.c.ResolveIntfs(pol.SrcIntf); err != nil {
+			v.add(p+".src_intf", "%v", err)
+		}
+		if _, _, err := v.c.ResolveIntfs(pol.DstIntf); err != nil {
+			v.add(p+".dst_intf", "%v", err)
+		}
+		if _, err := v.c.ResolveAddrs(pol.SrcAddr); err != nil {
+			v.add(p+".src_addr", "%v", err)
+		}
+		if _, err := v.c.ResolveAddrs(pol.DstAddr); err != nil {
+			v.add(p+".dst_addr", "%v", err)
+		}
+		if _, _, err := v.c.ResolveServices(pol.Service); err != nil {
+			v.add(p+".service", "%v", err)
+		}
+		if pol.Schedule != "" && pol.Schedule != "always" && v.c.Schedule(pol.Schedule) == nil {
+			v.add(p+".schedule", "unknown schedule %q", pol.Schedule)
+		}
+		if !set("accept", "deny", "reject")[pol.Action] {
+			v.add(p+".action", "must be accept, deny or reject")
+		}
+		if pol.NAT && pol.Action != "accept" {
+			v.add(p+".nat", "NAT only applies to accept policies")
+		}
+	}
+}
+
+func (v *validator) nat() {
+	ids := map[int]bool{}
+	for i, r := range v.c.NAT.SNAT {
+		p := fmt.Sprintf("nat.snat[%d]", i)
+		if r.ID <= 0 || ids[r.ID] {
+			v.add(p+".id", "id must be unique and > 0")
+		}
+		ids[r.ID] = true
+		if _, _, err := v.c.ResolveIntfs(r.OutIntf); err != nil {
+			v.add(p+".out_intf", "%v", err)
+		}
+		if _, err := v.c.ResolveAddrs(r.SrcAddr); err != nil {
+			v.add(p+".src_addr", "%v", err)
+		}
+		if _, err := v.c.ResolveAddrs(r.DstAddr); err != nil {
+			v.add(p+".dst_addr", "%v", err)
+		}
+		switch r.Translation {
+		case "masquerade", "none":
+		case "snat":
+			if a, err := netip.ParseAddr(r.ToAddress); err != nil || !a.Is4() {
+				v.add(p+".to_address", "SNAT needs an IPv4 address")
+			}
+		default:
+			v.add(p+".translation", "must be masquerade, snat or none")
+		}
+	}
+	ids = map[int]bool{}
+	for i, r := range v.c.NAT.DNAT {
+		p := fmt.Sprintf("nat.dnat[%d]", i)
+		if r.ID <= 0 || ids[r.ID] {
+			v.add(p+".id", "id must be unique and > 0")
+		}
+		ids[r.ID] = true
+		if _, _, err := v.c.ResolveIntfs(r.InIntf); err != nil {
+			v.add(p+".in_intf", "%v", err)
+		}
+		if !set("tcp", "udp", "tcp/udp")[r.Protocol] {
+			v.add(p+".protocol", "must be tcp, udp or tcp/udp")
+		}
+		ext, err := ParsePorts(r.ExtPort)
+		if err != nil || len(ext) != 1 {
+			v.add(p+".ext_port", "single port or range required")
+		}
+		if r.IntPort != "" {
+			in, err := ParsePorts(r.IntPort)
+			if err != nil || len(in) != 1 {
+				v.add(p+".int_port", "single port or range required")
+			} else if len(ext) == 1 && in[0].Lo != in[0].Hi && r.IntPort != r.ExtPort {
+				v.add(p+".int_port", "port ranges cannot be translated: leave internal port empty or use the same range")
+			}
+		}
+		if a, err := netip.ParseAddr(r.IntAddress); err != nil || !a.Is4() {
+			v.add(p+".int_address", "internal IPv4 address required")
+		}
+		if r.ExtAddress != "" {
+			if _, err := netip.ParseAddr(r.ExtAddress); err != nil {
+				v.add(p+".ext_address", "invalid address")
+			}
+		}
+		if _, err := v.c.ResolveAddrs(r.SrcAddr); err != nil {
+			v.add(p+".src_addr", "%v", err)
+		}
+	}
+}
