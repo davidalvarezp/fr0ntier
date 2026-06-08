@@ -86,3 +86,11 @@ func renderDHCP(c *config.Config, env Env, b *Bundle) error {
 	b.unit("dhcp", "vixia-dhcp.service", active, false)
 	return nil
 }
+
+func prefixMask(bits int) string {
+	m := uint32(0xffffffff) << (32 - bits)
+	if bits == 0 {
+		m = 0
+	}
+	return fmt.Sprintf("%d.%d.%d.%d", m>>24, m>>16&0xff, m>>8&0xff, m&0xff)
+}
