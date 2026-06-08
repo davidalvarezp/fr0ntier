@@ -94,3 +94,91 @@ func prefixMask(bits int) string {
 	}
 	return fmt.Sprintf("%d.%d.%d.%d", m>>24, m>>16&0xff, m>>8&0xff, m&0xff)
 }
+
+func renderDNS(c *config.Config, env Env, b *Bundle) error {
+	d := c.DNS
+	sc := dns.ServerConfig{
+		Listen:           []string{":53"},
+		Upstreams:        d.Upstreams,
+		Bootstrap:        d.Bootstrap,
+		Strategy:         d.Strategy,
+		CacheSize:        d.CacheSize,
+		MinTTL:           d.MinTTL,
+		MaxTTL:           d.MaxTTL,
+		LocalDomain:      c.System.Domain,
+		Hostname:         c.System.Hostname,
+		Forwarders:       map[string][]string{},
+		Blocking:         d.Blocking.Enabled,
+		BlockMode:        d.Blocking.Mode,
+		UpdateHours:      d.Blocking.UpdateHours,
+		Allow:            d.Blocking.Allow,
+		Deny:             d.Blocking.Deny,
+		Bypass:           d.BypassClients,
+		AllowNets:        []string{"127.0.0.0/8", "::1/128"},
+		LeasesFile:       LeasesFile,
+		RegisterDHCP:     d.RegisterDHCP,
+		RebindProtection: d.RebindProtection,
+		RateLimitQPS:     d.RateLimitQPS,
+		QueryLog:         d.QueryLog,
+		QueryLogDir:      "/var/lib/vixia/logs/dns",
+		QueryLogDays:     d.QueryLogDays,
+		Anonymize:        d.AnonymizeClients,
+		StatsSocket:      "/run/vixia-dns/dns.sock",
+		StateDir:         "/var/lib/vixia/dns",
+	}
+	for _, l := range d.Blocking.Lists {
+		if l.Enabled {
+			sc.Lists = append(sc.Lists, dns.List{Name: l.Name, URL: l.URL})
+		}
+	}
+	for _, f := range d.Forwarders {
+		sc.Forwarders[strings.TrimSuffix(strings.ToLower(f.Name), ".")] = f.Servers
+	}
+	for _, r := range d.Records {
+		sc.Records = append(sc.Records, dns.Record{Name: r.Name, Type: r.Type, Value: r.Value, TTL: r.TTL})
+	}
+	for _, l := range c.DHCP.StaticLeases {
+		sc.Records = append(sc.Records, dns.Record{Name: l.Name, Type: "A", Value: l.IP, TTL: 300})
+	}
+	nets := map[string]bool{}
+	for _, ii := range c.AllInterfaces() {
+		if !ii.Enabled {
+			continue
+		}
+		for _, p := range c.IfacePrefixes(ii.Name) {
+			if ii.Role != "wan" {
+				sc.HostIPs = append(sc.HostIPs, p.Addr().String())
+			}
+			if has(ii.Access, "dns") {
+				nets[p.Masked().String()] = true
+			}
+		}
+		if has(ii.Access, "dns") && ii.Kind == "openvpn" {
+			for _, o := range c.OpenVPN {
+				if o.Name == ii.Name && o.Network != "" {
+					nets[o.Network] = true
+				}
+			}
+		}
+	}
+	for _, w := range c.WireGuard {
+		if has(w.AllowAccess, "dns") {
+			for _, p := range w.Peers {
+				for _, a := range p.AllowedIPs {
+					if a != "0.0.0.0/0" && a != "::/0" {
+						nets[a] = true
+					}
+				}
+			}
+		}
+	}
+	for n := range nets {
+		sc.AllowNets = append(sc.AllowNets, n)
+	}
+	sort.Strings(sc.AllowNets)
+	sort.Strings(sc.HostIPs)
+	j, _ := json.MarshalIndent(sc, "", "  ")
+	b.addOwned("dns", "/etc/vixia/dns.json", 0o640, "root:vixia-dns", string(j)+"\n")
+	b.unit("dns", "vixia-dns.service", d.Enabled, true)
+	return nil
+}
