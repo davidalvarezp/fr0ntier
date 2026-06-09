@@ -218,3 +218,53 @@ func Parse(b []byte) (*Msg, error) {
 	}
 	return m, nil
 }
+
+// SetTTLs rewrites every TTL (except OPT) to ttl.
+func (m *Msg) SetTTLs(ttl uint32) {
+	for _, o := range m.ttlOffs {
+		binary.BigEndian.PutUint32(m.Raw[o:], ttl)
+	}
+}
+
+// AdjustTTLs subtracts age from all TTLs (floor 0).
+func (m *Msg) AdjustTTLs(age uint32) {
+	for _, o := range m.ttlOffs {
+		t := binary.BigEndian.Uint32(m.Raw[o:])
+		if t > age {
+			t -= age
+		} else {
+			t = 0
+		}
+		binary.BigEndian.PutUint32(m.Raw[o:], t)
+	}
+}
+
+func (m *Msg) SetID(id uint16) {
+	m.ID = id
+	binary.BigEndian.PutUint16(m.Raw[0:], id)
+}
+
+// ---------------------------------------------------------------- builder
+
+func appendName(b []byte, name string) []byte {
+	name = strings.TrimSuffix(name, ".")
+	if name == "" {
+		return append(b, 0)
+	}
+	for _, l := range strings.Split(name, ".") {
+		if len(l) > 63 {
+			l = l[:63]
+		}
+		b = append(b, byte(len(l)))
+		b = append(b, l...)
+	}
+	return append(b, 0)
+}
+
+// Answer is a record to synthesise.
+type Answer struct {
+	Name string
+	Type uint16
+	TTL  uint32
+	Data string // textual rdata
+}
