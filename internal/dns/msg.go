@@ -40,3 +40,96 @@ const (
 
 var typeNames = map[uint16]string{TypeA: "A", TypeNS: "NS", TypeCNAME: "CNAME", TypeSOA: "SOA", TypePTR: "PTR", TypeMX: "MX",
 	TypeTXT: "TXT", TypeAAAA: "AAAA", TypeSRV: "SRV", TypeOPT: "OPT", TypeHTTPS: "HTTPS", TypeANY: "ANY", 64: "SVCB", 43: "DS", 46: "RRSIG", 48: "DNSKEY"}
+
+func TypeString(t uint16) string {
+	if s, ok := typeNames[t]; ok {
+		return s
+	}
+	return "TYPE" + strconv.Itoa(int(t))
+}
+
+func TypeFromString(s string) uint16 {
+	for k, v := range typeNames {
+		if strings.EqualFold(v, s) {
+			return k
+		}
+	}
+	n, _ := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(s), "TYPE"))
+	return uint16(n)
+}
+
+var ErrShort = errors.New("dns: short message")
+
+// Msg is a lightly parsed DNS message. Raw keeps the wire format so that
+// forwarded answers are relayed byte-for-byte.
+type Msg struct {
+	Raw     []byte
+	ID      uint16
+	Flags   uint16
+	QD, AN  uint16
+	NS, AR  uint16
+	QName   string // lowercase, no trailing dot
+	QType   uint16
+	QClass  uint16
+	qEnd    int
+	EDNS    uint16 // advertised UDP size (0 = no EDNS)
+	DO      bool
+	ttlOffs []int
+	MinTTL  uint32
+	Answers []RR
+}
+
+// RR is a decoded answer record (only the data we need).
+type RR struct {
+	Name string
+	Type uint16
+	TTL  uint32
+	Data string
+}
+
+func (m *Msg) Rcode() int       { return int(m.Flags & 0xf) }
+func (m *Msg) IsResponse() bool { return m.Flags&0x8000 != 0 }
+func (m *Msg) Truncated() bool  { return m.Flags&0x0200 != 0 }
+
+func readName(b []byte, off int) (string, int, error) {
+	var labels []string
+	ptr := 0
+	end := -1
+	for jumps := 0; ; {
+		if off >= len(b) {
+			return "", 0, ErrShort
+		}
+		l := int(b[off])
+		switch {
+		case l == 0:
+			off++
+			if end < 0 {
+				end = off
+			}
+			return strings.ToLower(strings.Join(labels, ".")), end, nil
+		case l&0xc0 == 0xc0:
+			if off+1 >= len(b) {
+				return "", 0, ErrShort
+			}
+			if end < 0 {
+				end = off + 2
+			}
+			ptr = int(binary.BigEndian.Uint16(b[off:]) & 0x3fff)
+			off = ptr
+			jumps++
+			if jumps > 20 {
+				return "", 0, errors.New("dns: pointer loop")
+			}
+		default:
+			off++
+			if off+l > len(b) {
+				return "", 0, ErrShort
+			}
+			labels = append(labels, string(b[off:off+l]))
+			off += l
+			if len(labels) > 127 {
+				return "", 0, errors.New("dns: name too long")
+			}
+		}
+	}
+}
