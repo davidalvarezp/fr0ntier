@@ -133,3 +133,88 @@ func readName(b []byte, off int) (string, int, error) {
 		}
 	}
 }
+
+// Parse decodes the header, the first question, answers TTLs and EDNS.
+func Parse(b []byte) (*Msg, error) {
+	if len(b) < 12 {
+		return nil, ErrShort
+	}
+	m := &Msg{Raw: b}
+	m.ID = binary.BigEndian.Uint16(b[0:])
+	m.Flags = binary.BigEndian.Uint16(b[2:])
+	m.QD = binary.BigEndian.Uint16(b[4:])
+	m.AN = binary.BigEndian.Uint16(b[6:])
+	m.NS = binary.BigEndian.Uint16(b[8:])
+	m.AR = binary.BigEndian.Uint16(b[10:])
+	off := 12
+	if m.QD > 0 {
+		name, n, err := readName(b, off)
+		if err != nil {
+			return nil, err
+		}
+		if n+4 > len(b) {
+			return nil, ErrShort
+		}
+		m.QName = name
+		m.QType = binary.BigEndian.Uint16(b[n:])
+		m.QClass = binary.BigEndian.Uint16(b[n+2:])
+		off = n + 4
+		for i := 1; i < int(m.QD); i++ { // skip extra questions
+			_, n, err := readName(b, off)
+			if err != nil {
+				return nil, err
+			}
+			off = n + 4
+		}
+	}
+	m.qEnd = off
+	m.MinTTL = 1 << 31
+	total := int(m.AN) + int(m.NS) + int(m.AR)
+	for i := 0; i < total; i++ {
+		name, n, err := readName(b, off)
+		if err != nil {
+			return nil, err
+		}
+		if n+10 > len(b) {
+			return nil, ErrShort
+		}
+		t := binary.BigEndian.Uint16(b[n:])
+		class := binary.BigEndian.Uint16(b[n+2:])
+		ttl := binary.BigEndian.Uint32(b[n+4:])
+		rdl := int(binary.BigEndian.Uint16(b[n+8:]))
+		rd := n + 10
+		if rd+rdl > len(b) {
+			return nil, ErrShort
+		}
+		if t == TypeOPT {
+			m.EDNS = class
+			m.DO = ttl&0x8000 != 0
+		} else {
+			m.ttlOffs = append(m.ttlOffs, n+4)
+			if ttl < m.MinTTL {
+				m.MinTTL = ttl
+			}
+			if i < int(m.AN) {
+				rr := RR{Name: name, Type: t, TTL: ttl}
+				switch t {
+				case TypeA:
+					if rdl == 4 {
+						rr.Data = netip.AddrFrom4([4]byte(b[rd : rd+4])).String()
+					}
+				case TypeAAAA:
+					if rdl == 16 {
+						rr.Data = netip.AddrFrom16([16]byte(b[rd : rd+16])).String()
+					}
+				case TypeCNAME, TypePTR, TypeNS:
+					rr.Data, _, _ = readName(b, rd)
+				}
+				m.Answers = append(m.Answers, rr)
+			}
+		}
+		off = rd + rdl
+	}
+	if m.MinTTL == 1<<31 {
+		m.MinTTL = 0
+	}
+	return m, nil
+}
