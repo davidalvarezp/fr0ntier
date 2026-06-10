@@ -268,3 +268,72 @@ type Answer struct {
 	TTL  uint32
 	Data string // textual rdata
 }
+
+func encodeRData(a Answer) ([]byte, error) {
+	switch a.Type {
+	case TypeA:
+		ip, err := netip.ParseAddr(a.Data)
+		if err != nil || !ip.Is4() {
+			return nil, fmt.Errorf("bad A %q", a.Data)
+		}
+		v := ip.As4()
+		return v[:], nil
+	case TypeAAAA:
+		ip, err := netip.ParseAddr(a.Data)
+		if err != nil || !ip.Is6() {
+			return nil, fmt.Errorf("bad AAAA %q", a.Data)
+		}
+		v := ip.As16()
+		return v[:], nil
+	case TypeCNAME, TypePTR, TypeNS:
+		return appendName(nil, a.Data), nil
+	case TypeMX:
+		f := strings.Fields(a.Data)
+		if len(f) != 2 {
+			return nil, fmt.Errorf("bad MX")
+		}
+		p, _ := strconv.Atoi(f[0])
+		return appendName(binary.BigEndian.AppendUint16(nil, uint16(p)), f[1]), nil
+	case TypeSRV:
+		f := strings.Fields(a.Data)
+		if len(f) != 4 {
+			return nil, fmt.Errorf("bad SRV")
+		}
+		var b []byte
+		for _, x := range f[:3] {
+			n, _ := strconv.Atoi(x)
+			b = binary.BigEndian.AppendUint16(b, uint16(n))
+		}
+		return appendName(b, f[3]), nil
+	case TypeTXT:
+		var b []byte
+		s := a.Data
+		for len(s) > 0 {
+			n := len(s)
+			if n > 255 {
+				n = 255
+			}
+			b = append(b, byte(n))
+			b = append(b, s[:n]...)
+			s = s[n:]
+		}
+		if len(b) == 0 {
+			b = []byte{0}
+		}
+		return b, nil
+	case TypeSOA:
+		// Data: "mname rname serial refresh retry expire minimum"
+		f := strings.Fields(a.Data)
+		if len(f) != 7 {
+			return nil, fmt.Errorf("bad SOA")
+		}
+		b := appendName(nil, f[0])
+		b = appendName(b, f[1])
+		for _, x := range f[2:] {
+			n, _ := strconv.ParseUint(x, 10, 32)
+			b = binary.BigEndian.AppendUint32(b, uint32(n))
+		}
+		return b, nil
+	}
+	return nil, fmt.Errorf("unsupported type %d", a.Type)
+}
