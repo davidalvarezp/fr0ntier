@@ -337,3 +337,49 @@ func encodeRData(a Answer) ([]byte, error) {
 	}
 	return nil, fmt.Errorf("unsupported type %d", a.Type)
 }
+
+// Reply builds a response to q with the given rcode and records.
+func Reply(q *Msg, rcode int, answers []Answer, authority []Answer) []byte {
+	b := make([]byte, 12, 512)
+	binary.BigEndian.PutUint16(b[0:], q.ID)
+	flags := uint16(0x8000) | (q.Flags & 0x7800) | (q.Flags & 0x0100) | 0x0080 | uint16(rcode&0xf)
+	if len(answers) > 0 && rcode == RcodeSuccess {
+		flags |= 0x0400 // authoritative for local data
+	}
+	binary.BigEndian.PutUint16(b[2:], flags)
+	qd := uint16(0)
+	if q.QD > 0 && q.qEnd > 12 {
+		b = append(b, q.Raw[12:q.qEnd]...)
+		qd = 1
+	}
+	var an, ns uint16
+	for li, list := range [][]Answer{answers, authority} {
+		for _, a := range list {
+			rd, err := encodeRData(a)
+			if err != nil {
+				continue
+			}
+			b = appendName(b, a.Name)
+			b = binary.BigEndian.AppendUint16(b, a.Type)
+			b = binary.BigEndian.AppendUint16(b, ClassIN)
+			b = binary.BigEndian.AppendUint32(b, a.TTL)
+			b = binary.BigEndian.AppendUint16(b, uint16(len(rd)))
+			b = append(b, rd...)
+			if li == 1 {
+				ns++
+			} else {
+				an++
+			}
+		}
+	}
+	var ar uint16
+	if q.EDNS > 0 {
+		b = append(b, 0, 0, TypeOPT, 0x04, 0xd0, 0, 0, 0, 0, 0, 0) // OPT, udp 1232
+		ar = 1
+	}
+	binary.BigEndian.PutUint16(b[4:], qd)
+	binary.BigEndian.PutUint16(b[6:], an)
+	binary.BigEndian.PutUint16(b[8:], ns)
+	binary.BigEndian.PutUint16(b[10:], ar)
+	return b
+}
