@@ -12,3 +12,58 @@ import (
 
 	"github.com/davidalvarezp/vixia/internal/config"
 )
+
+func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
+	for _, o := range c.OpenVPN {
+		var s strings.Builder
+		fmt.Fprintf(&s, "# %s\n", header)
+		status := fmt.Sprintf("/run/vixia/openvpn/%s.status", o.Name)
+		if o.Mode == "client" {
+			for _, l := range strings.Split(o.ClientConfig, "\n") {
+				t := strings.TrimSpace(l)
+				if strings.HasPrefix(t, "dev ") || strings.HasPrefix(t, "dev-type ") || strings.HasPrefix(t, "status ") {
+					continue
+				}
+				s.WriteString(strings.TrimRight(l, "\r") + "\n")
+			}
+			fmt.Fprintf(&s, "\ndev %s\ndev-type tun\nstatus %s 10\nstatus-version 2\n", o.Name, status)
+		} else {
+			if o.Enabled && env.PKI != nil {
+				if err := env.PKI.EnsureOpenVPN(o); err != nil {
+					return fmt.Errorf("openvpn %s pki: %w", o.Name, err)
+				}
+			}
+			pk := filepath.Join("/var/lib/vixia/pki/openvpn", o.Name)
+			p, err := netip.ParsePrefix(o.Network)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&s, "dev %s\ndev-type tun\nproto %s\nport %d\ntopology subnet\n", o.Name, o.Proto, o.Port)
+			fmt.Fprintf(&s, "server %s %s\n", p.Masked().Addr(), prefixMask(p.Bits()))
+			fmt.Fprintf(&s, "ca %s/ca.crt\ncert %s/server.crt\nkey %s/server.key\ndh none\ntls-crypt %s/tc.key\ncrl-verify %s/crl.pem\n", pk, pk, pk, pk, pk)
+			fmt.Fprintf(&s, "data-ciphers %s:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305\nauth SHA256\ntls-version-min 1.2\n", nzs(o.Cipher, "AES-256-GCM"))
+			s.WriteString("keepalive 10 60\npersist-key\npersist-tun\nuser nobody\ngroup nogroup\nverb 3\n")
+			fmt.Fprintf(&s, "status %s 10\nstatus-version 2\nmax-clients %d\n", status, nz(o.MaxClients, 32))
+			if o.Proto == "udp" {
+				s.WriteString("explicit-exit-notify 1\n")
+			}
+			for _, r := range o.PushRoutes {
+				if rp, err := netip.ParsePrefix(r); err == nil && rp.Addr().Is4() {
+					fmt.Fprintf(&s, "push \"route %s %s\"\n", rp.Masked().Addr(), prefixMask(rp.Bits()))
+				}
+			}
+			if o.PushDNS {
+				fmt.Fprintf(&s, "push \"dhcp-option DNS %s\"\n", p.Masked().Addr().Next())
+				if c.System.Domain != "" {
+					fmt.Fprintf(&s, "push \"dhcp-option DOMAIN %s\"\n", c.System.Domain)
+				}
+			}
+			if o.RedirectGateway {
+				s.WriteString("push \"redirect-gateway def1 bypass-dhcp\"\n")
+			}
+		}
+		b.add("openvpn:"+o.Name, "/etc/vixia/openvpn/"+o.Name+".conf", 0o600, s.String())
+		b.unit("openvpn:"+o.Name, "vixia-openvpn@"+o.Name+".service", o.Enabled, false)
+	}
+	return nil
+}
