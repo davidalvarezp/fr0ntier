@@ -191,3 +191,41 @@ func NewStats() *Stats {
 	}()
 	return s
 }
+
+func (s *Stats) Record(name, qtype, client, status string) {
+	s.Total.Add(1)
+	s.qps.Add(1)
+	h := time.Now().Unix() / 3600
+	s.mu.Lock()
+	b := s.buckets[h%24]
+	if b == nil || b.hour != h {
+		b = newBucket(h)
+		s.buckets[h%24] = b
+	}
+	b.queries++
+	inc(b.types, qtype)
+	inc(b.clients, client)
+	switch status {
+	case "blocked":
+		b.blocked++
+		inc(b.bdomains, name)
+	case "cached":
+		b.cached++
+		inc(b.domains, name)
+	default:
+		inc(b.domains, name)
+	}
+	s.mu.Unlock()
+}
+
+type Count struct {
+	Key   string `json:"key"`
+	Count uint64 `json:"count"`
+}
+
+type HourPoint struct {
+	Time    int64  `json:"time"`
+	Queries uint64 `json:"queries"`
+	Blocked uint64 `json:"blocked"`
+	Cached  uint64 `json:"cached"`
+}
