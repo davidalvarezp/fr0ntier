@@ -383,3 +383,47 @@ func Reply(q *Msg, rcode int, answers []Answer, authority []Answer) []byte {
 	binary.BigEndian.PutUint16(b[10:], ar)
 	return b
 }
+
+// Truncate returns a header+question response with TC set.
+func Truncate(resp []byte, q *Msg) []byte {
+	m, err := Parse(resp)
+	if err != nil {
+		return Reply(q, RcodeServFail, nil, nil)
+	}
+	out := append([]byte{}, resp[:m.qEnd]...)
+	binary.BigEndian.PutUint16(out[2:], m.Flags|0x0200)
+	binary.BigEndian.PutUint16(out[6:], 0)
+	binary.BigEndian.PutUint16(out[8:], 0)
+	binary.BigEndian.PutUint16(out[10:], 0)
+	return out
+}
+
+// NewQuery builds a recursive query.
+func NewQuery(id uint16, name string, qtype uint16, edns bool) []byte {
+	b := make([]byte, 12, 64)
+	binary.BigEndian.PutUint16(b[0:], id)
+	binary.BigEndian.PutUint16(b[2:], 0x0100)
+	binary.BigEndian.PutUint16(b[4:], 1)
+	b = appendName(b, name)
+	b = binary.BigEndian.AppendUint16(b, qtype)
+	b = binary.BigEndian.AppendUint16(b, ClassIN)
+	if edns {
+		binary.BigEndian.PutUint16(b[10:], 1)
+		b = append(b, 0, 0, TypeOPT, 0x04, 0xd0, 0, 0, 0, 0, 0, 0)
+	}
+	return b
+}
+
+// ReverseName converts an IP into its in-addr.arpa / ip6.arpa name.
+func ReverseName(ip netip.Addr) string {
+	if ip.Is4() {
+		v := ip.As4()
+		return fmt.Sprintf("%d.%d.%d.%d.in-addr.arpa", v[3], v[2], v[1], v[0])
+	}
+	v := ip.As16()
+	var s []string
+	for i := 15; i >= 0; i-- {
+		s = append(s, fmt.Sprintf("%x", v[i]&0xf), fmt.Sprintf("%x", v[i]>>4))
+	}
+	return strings.Join(s, ".") + ".ip6.arpa"
+}
