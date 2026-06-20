@@ -27,3 +27,36 @@ build-amd64: ## cross-compile for x86-64 (development VMs)
 
 test: ## run unit tests
 	go test ./...
+
+vet: ## go vet (host and arm64)
+	go vet ./...
+	GOARCH=arm64 go vet ./...
+
+fmt: ## format Go code
+	gofmt -s -w cmd internal
+
+lint: vet check-js ## static checks (Go, JS, shell)
+	@command -v shellcheck >/dev/null && shellcheck -x install.sh uninstall.sh scripts/lib/*.sh scripts/install.d/*.sh || echo "shellcheck not installed - skipped"
+
+check-js: ## syntax-check the web UI modules
+	@for f in internal/web/static/js/*.js internal/web/static/js/pages/*.js; do cp $$f /tmp/vixia-check.mjs; node --check /tmp/vixia-check.mjs || exit 1; done; echo "JS OK"
+
+dev: ## run the daemon in dry-run development mode on https://127.0.0.1:8443
+	go run ./cmd/vixia serve --dev --listen 127.0.0.1:8443
+
+docs: ## build the documentation site
+	mkdocs build --strict
+
+docs-serve: ## serve the documentation locally
+	mkdocs serve
+
+release: ## build release tarballs + checksums into dist/
+	rm -rf $(DIST) && mkdir -p $(DIST)
+	for arch in arm64 amd64; do \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/vixia ./cmd/vixia && \
+		tar -C $(DIST) -czf $(DIST)/vixia_$(VERSION)_linux_$$arch.tar.gz vixia && rm $(DIST)/vixia; \
+	done
+	cd $(DIST) && sha256sum *.tar.gz > checksums.txt
+
+clean: ## remove build output
+	rm -rf bin $(DIST) site .vixia-dev
