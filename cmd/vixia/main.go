@@ -205,3 +205,51 @@ func cmdInit(args []string) error {
 	fmt.Printf("Vixia initialised (preset %s)\n  administrator: %s\n  password:      %s  (change it at first login)\n", *preset, *user, pw)
 	return nil
 }
+
+func cmdRender(args []string) error {
+	fs := flag.NewFlagSet("render", flag.ExitOnError)
+	root := fs.String("root", "", "filesystem root")
+	out := fs.String("out", "./vixia-render", "output directory")
+	src := fs.String("config", "", "configuration file (default: running)")
+	fs.Parse(args)
+	p := paths.New(*root)
+	var c *config.Config
+	if *src != "" {
+		b, err := os.ReadFile(*src)
+		if err != nil {
+			return err
+		}
+		if c, err = config.Parse(b); err != nil {
+			return err
+		}
+	} else {
+		st, err := config.Open(p)
+		if err != nil {
+			return err
+		}
+		c = st.Running()
+	}
+	if errs := config.Validate(c); len(errs) > 0 {
+		return errs
+	}
+	b, err := render.All(c, render.Env{P: p})
+	if err != nil {
+		return err
+	}
+	for _, f := range b.Files {
+		dst := filepath.Join(*out, f.Path)
+		_ = os.MkdirAll(filepath.Dir(dst), 0o755)
+		if err := os.WriteFile(dst, f.Content, 0o644); err != nil {
+			return err
+		}
+		fmt.Println(dst)
+	}
+	for _, n := range b.Notes {
+		fmt.Println("note:", n)
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- local socket clients
+
+const cliSock = "/run/vixia/cli.sock"
