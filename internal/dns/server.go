@@ -155,3 +155,81 @@ func fqdn(name, domain string) string {
 	}
 	return name
 }
+
+// Reload reads the configuration file and rebuilds all state.
+func (s *Server) Reload() error {
+	b, err := os.ReadFile(s.cfgPath)
+	if err != nil {
+		return err
+	}
+	var c ServerConfig
+	if err := json.Unmarshal(b, &c); err != nil {
+		return err
+	}
+	pool := &Pool{Strategy: c.Strategy}
+	for _, u := range c.Upstreams {
+		up, err := NewUpstream(u, c.Bootstrap)
+		if err != nil {
+			s.log.Warn("bad upstream", "spec", u, "err", err)
+			continue
+		}
+		pool.Ups = append(pool.Ups, up)
+	}
+	fwd := map[string]*Pool{}
+	for dom, servers := range c.Forwarders {
+		p := &Pool{Strategy: "failover"}
+		for _, sv := range servers {
+			if up, err := NewUpstream(sv, c.Bootstrap); err == nil {
+				p.Ups = append(p.Ups, up)
+			}
+		}
+		fwd[dom] = p
+	}
+	z := &zone{exact: map[string][]localRR{}, wild: map[string][]localRR{}}
+	dom := strings.ToLower(c.LocalDomain)
+	for _, ip := range c.HostIPs {
+		if a, err := netip.ParseAddr(ip); err == nil {
+			t := uint16(TypeA)
+			if a.Is6() {
+				t = TypeAAAA
+			}
+			for _, n := range []string{fqdn(c.Hostname, dom), fqdn("vixia", dom)} {
+				z.add(n, localRR{t, ip, 60})
+			}
+			z.add(ReverseName(a), localRR{TypePTR, fqdn(c.Hostname, dom), 60})
+		}
+	}
+	for _, r := range c.Records {
+		t := TypeFromString(r.Type)
+		ttl := uint32(r.TTL)
+		if ttl == 0 {
+			ttl = 300
+		}
+		name := fqdn(r.Name, dom)
+		z.add(name, localRR{t, r.Value, ttl})
+		if t == TypeA || t == TypeAAAA {
+			if a, err := netip.ParseAddr(r.Value); err == nil {
+				z.add(ReverseName(a), localRR{TypePTR, name, ttl})
+			}
+		}
+	}
+	s.filter.SetCustom(c.Allow, c.Deny)
+	s.mu.Lock()
+	old := s.pool
+	oldF := s.fwd
+	s.cfg, s.pool, s.fwd, s.zone = c, pool, fwd, z
+	s.allowNets, s.bypass = parsePrefixes(c.AllowNets), parsePrefixes(c.Bypass)
+	s.cache = NewCache(c.CacheSize, c.MinTTL, c.MaxTTL)
+	s.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	for _, p := range oldF {
+		p.Close()
+	}
+	s.leaseMtime = time.Time{}
+	s.loadLeases()
+	go s.filter.Load(context.Background(), c.Lists, filepath.Join(c.StateDir, "lists"), false, s.httpClient(), s.log)
+	s.log.Info("configuration loaded", "upstreams", len(pool.Ups), "records", len(c.Records), "forwarders", len(fwd))
+	return nil
+}
