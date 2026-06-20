@@ -162,3 +162,23 @@ func DefaultAlerts() []Alert {
 		a("gateway-loss", "vixia_gateway_loss_percent", ">", 20, 120, "warning"),
 	}
 }
+
+// NIC describes a detected network adapter passed to Init.
+type NIC struct {
+	Name string // vixia port name (port1, wifi1)
+	MAC  string
+	WiFi bool
+}
+
+// InitOptions describe the first-boot configuration produced by the installer.
+type InitOptions struct {
+	Hostname string
+	Preset   string // mgmt, router, wifi-lan, wg-wan
+	NICs     []NIC
+	MgmtIf   string
+	MgmtMode string // dhcp, static
+	MgmtAddr string
+	MgmtGW   string
+	LANAddr  string // e.g. 192.168.10.1/24
+	Timezone string
+}
