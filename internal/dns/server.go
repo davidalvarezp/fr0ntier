@@ -82,3 +82,76 @@ func (z *zone) lookup(name string) ([]localRR, bool) {
 		}
 	}
 }
+
+type Server struct {
+	cfgPath string
+	log     *slog.Logger
+
+	mu        sync.RWMutex
+	cfg       ServerConfig
+	pool      *Pool
+	fwd       map[string]*Pool
+	zone      *zone
+	allowNets []netip.Prefix
+	bypass    []netip.Prefix
+
+	leaseMu    sync.RWMutex
+	leaseZone  *zone
+	leaseMtime time.Time
+
+	filter *Filter
+	cache  *Cache
+	stats  *Stats
+
+	ring    []LogEntry
+	ringPos int
+	ringMu  sync.Mutex
+	logCh   chan LogEntry
+	dropped atomic.Uint64
+
+	rlMu sync.Mutex
+	rl   map[netip.Addr]*bucketRL
+
+	listsUpdated time.Time
+	updateNow    chan struct{}
+}
+
+type bucketRL struct {
+	tokens float64
+	last   time.Time
+}
+
+func NewServer(cfgPath string, log *slog.Logger) *Server {
+	return &Server{cfgPath: cfgPath, log: log, filter: NewFilter(), stats: NewStats(), cache: NewCache(0, 0, 0),
+		ring: make([]LogEntry, 2000), logCh: make(chan LogEntry, 8192), rl: map[netip.Addr]*bucketRL{}, updateNow: make(chan struct{}, 1),
+		leaseZone: &zone{exact: map[string][]localRR{}, wild: map[string][]localRR{}}}
+}
+
+func parsePrefixes(xs []string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, x := range xs {
+		if p, err := netip.ParsePrefix(x); err == nil {
+			out = append(out, p.Masked())
+		} else if a, err := netip.ParseAddr(x); err == nil {
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	return out
+}
+
+func inPrefixes(ps []netip.Prefix, ip netip.Addr) bool {
+	for _, p := range ps {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func fqdn(name, domain string) string {
+	name = strings.TrimSuffix(strings.ToLower(name), ".")
+	if !strings.Contains(name, ".") && domain != "" {
+		return name + "." + domain
+	}
+	return name
+}
