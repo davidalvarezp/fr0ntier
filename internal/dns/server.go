@@ -233,3 +233,27 @@ func (s *Server) Reload() error {
 	s.log.Info("configuration loaded", "upstreams", len(pool.Ups), "records", len(c.Records), "forwarders", len(fwd))
 	return nil
 }
+
+// httpClient downloads blocklists using our own upstreams (no system resolver).
+func (s *Server) httpClient() *http.Client {
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	tr := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := netip.ParseAddr(host); err == nil {
+				return d.DialContext(ctx, network, addr)
+			}
+			ips := s.resolveA(ctx, host)
+			if len(ips) == 0 {
+				return nil, fmt.Errorf("cannot resolve %s", host)
+			}
+			return d.DialContext(ctx, network, net.JoinHostPort(ips[0], port))
+		},
+		TLSHandshakeTimeout: 15 * time.Second,
+	}
+	return &http.Client{Transport: tr, Timeout: 120 * time.Second}
+}
