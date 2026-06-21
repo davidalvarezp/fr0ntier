@@ -229,3 +229,54 @@ type HourPoint struct {
 	Blocked uint64 `json:"blocked"`
 	Cached  uint64 `json:"cached"`
 }
+
+type Report struct {
+	Since       time.Time   `json:"since"`
+	Total       uint64      `json:"total"`
+	Blocked     uint64      `json:"blocked"`
+	Cached      uint64      `json:"cached"`
+	Local       uint64      `json:"local"`
+	Forwarded   uint64      `json:"forwarded"`
+	Failed      uint64      `json:"failed"`
+	Refused     uint64      `json:"refused"`
+	QPS         uint64      `json:"qps"`
+	Queries24h  uint64      `json:"queries_24h"`
+	Blocked24h  uint64      `json:"blocked_24h"`
+	BlockedPct  float64     `json:"blocked_percent_24h"`
+	TopDomains  []Count     `json:"top_domains"`
+	TopBlocked  []Count     `json:"top_blocked"`
+	TopClients  []Count     `json:"top_clients"`
+	Types       []Count     `json:"types"`
+	Hours       []HourPoint `json:"hours"`
+	CacheSize   int         `json:"cache_size"`
+	CacheHitPct float64     `json:"cache_hit_percent"`
+	ListDomains int         `json:"blocklist_domains"`
+	Lists       []ListInfo  `json:"lists"`
+	Upstreams   []UpStat    `json:"upstreams"`
+	LogDropped  uint64      `json:"log_dropped"`
+}
+
+type UpStat struct {
+	Spec      string  `json:"spec"`
+	Queries   uint64  `json:"queries"`
+	Errors    uint64  `json:"errors"`
+	LatencyMs float64 `json:"latency_ms"`
+	Healthy   bool    `json:"healthy"`
+}
+
+func top(m map[string]uint64, n int) []Count {
+	out := make([]Count, 0, len(m))
+	for k, v := range m {
+		out = append(out, Count{k, v})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count == out[j].Count {
+			return out[i].Key < out[j].Key
+		}
+		return out[i].Count > out[j].Count
+	})
+	if len(out) > n {
+		out = out[:n]
+	}
+	return out
+}
