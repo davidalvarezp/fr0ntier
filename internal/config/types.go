@@ -208,3 +208,47 @@ type SNATRule struct {
 	ToAddress   string   `json:"to_address"`
 	Comment     string   `json:"comment"`
 }
+
+type DNATRule struct {
+	ID         int      `json:"id"`
+	Name       string   `json:"name"`
+	Enabled    bool     `json:"enabled"`
+	InIntf     []string `json:"in_intf"`
+	Protocol   string   `json:"protocol"` // tcp, udp, tcp/udp
+	ExtAddress string   `json:"ext_address"`
+	ExtPort    string   `json:"ext_port"`
+	IntAddress string   `json:"int_address"`
+	IntPort    string   `json:"int_port"`
+	SrcAddr    []string `json:"src_addr"`
+	AutoPolicy bool     `json:"auto_policy"`
+	Log        bool     `json:"log"`
+	Comment    string   `json:"comment"`
+}
+
+// ---------------------------------------------------------------- services
+
+type DHCP struct {
+	Servers      []DHCPServer  `json:"servers"`
+	StaticLeases []StaticLease `json:"static_leases"`
+}
+
+type DHCPServer struct {
+	Interface  string   `json:"interface"`
+	Enabled    bool     `json:"enabled"`
+	RangeStart string   `json:"range_start"`
+	RangeEnd   string   `json:"range_end"`
+	LeaseTime  string   `json:"lease_time"`
+	Gateway    string   `json:"gateway"`
+	DNSServers []string `json:"dns_servers"`
+	Domain     string   `json:"domain"`
+	NTPServers []string `json:"ntp_servers"`
+	IPv6RA     bool     `json:"ipv6_ra"`
+	Options    []string `json:"options"`
+}
+
+type StaticLease struct {
+	Name      string `json:"name"`
+	MAC       string `json:"mac"`
+	IP        string `json:"ip"`
+	Interface string `json:"interface"`
+}
