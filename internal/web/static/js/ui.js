@@ -119,3 +119,103 @@ function fmtCell(v) {
   if (v === '' || v === null || v === undefined) return h('span', { class: 'muted' }, '–');
   return String(v);
 }
+
+// buildForm renders a schema into inputs. value() returns the edited object.
+export function buildForm(fields, obj, opts = {}) {
+  const data = JSON.parse(JSON.stringify(obj || {}));
+  const wrappers = [];
+  const inputs = {};
+  const groups = new Map();
+  const root = h('div');
+  const top = h('div', { class: 'errhost' });
+  root.appendChild(top);
+  for (const f of fields) {
+    const g = f.group || '';
+    if (!groups.has(g)) {
+      const grid = h('div', { class: 'form-grid' });
+      const container = g ? h('fieldset', null, h('legend', null, g), grid) : h('div', { class: 'mt' }, grid);
+      groups.set(g, { grid, container });
+      root.appendChild(container);
+    }
+    const v = getPath(data, f.k);
+    let input;
+    const disabled = (f.keyField && opts.editing) || f.readonly;
+    switch (f.type) {
+      case 'number': input = h('input', { type: 'number', value: v ?? '', min: f.min, max: f.max, step: f.step || 'any', placeholder: f.placeholder, disabled }); break;
+      case 'toggle': input = toggleInput(v, f.toggleLabel); break;
+      case 'select': {
+        const opts2 = typeof f.options === 'function' ? f.options(data) : f.options;
+        input = h('select', { disabled }, opts2.map((o) => { const [val, lab] = Array.isArray(o) ? o : [o, o]; return h('option', { value: val, selected: String(val) === String(v ?? '') }, lab); }));
+        break;
+      }
+      case 'tags': input = tagsInput(v, f); break;
+      case 'checks': input = checksInput(v, typeof f.options === 'function' ? f.options(data) : f.options); break;
+      case 'textarea': input = h('textarea', { placeholder: f.placeholder, rows: f.rows || 5 }, v ?? ''); break;
+      case 'password': input = h('input', { type: 'password', value: v ?? '', autocomplete: 'new-password', placeholder: f.placeholder }); break;
+      case 'subtable': input = subtableInput(v, f); break;
+      case 'custom': input = f.render(data, (nv) => setPath(data, f.k, nv)); break;
+      default: input = h('input', { type: 'text', value: v ?? '', placeholder: f.placeholder, disabled, spellcheck: 'false' });
+    }
+    if (f.type === 'password') {
+      const pw = input;
+      const eye = h('button', { type: 'button', class: 'btn sm ghost', title: 'Show', onclick: () => { pw.type = pw.type === 'password' ? 'text' : 'password'; } }, icon('eye'));
+      input = h('div', { style: { display: 'flex', gap: '6px', flex: '1', minWidth: '0' } }, pw, eye);
+      input.getValue = () => pw.value;
+      input.setVal = (x) => { pw.value = x; };
+    }
+    if (f.button) {
+      const inner = input;
+      input = h('div', { style: { display: 'flex', gap: '6px' } }, inner, h('button', { type: 'button', class: 'btn sm', onclick: () => f.button.onclick(api2) }, f.button.label));
+      input.getValue = inner.getValue ? () => inner.getValue() : () => inner.value;
+      input.setVal = inner.setVal || ((x) => { inner.value = x; });
+    }
+    inputs[f.k] = input;
+    const err = h('div', { class: 'field-err' });
+    const wrap = h('label', { class: 'field' + (f.full || ['tags', 'textarea', 'subtable', 'checks'].includes(f.type) && f.full !== false ? ' full' : '') },
+      f.type === 'subtable' ? null : h('span', { class: 'field-label' }, f.label, f.required ? h('span', { style: { color: 'var(--accent)' } }, '*') : null),
+      input, f.help ? h('span', { class: 'field-help' }, f.help) : null, err);
+    if (f.type === 'subtable' || f.type === 'checks' || f.type === 'tags' || f.type === 'toggle') wrap.addEventListener('click', (e) => { if (e.target.tagName === 'LABEL' && e.currentTarget === e.target) e.preventDefault(); });
+    wrappers.push({ f, wrap, err, group: g });
+    groups.get(g).grid.appendChild(wrap);
+  }
+  const read = (f) => {
+    const el = inputs[f.k];
+    if (f.type === 'custom') return getPath(data, f.k);
+    if (el.getValue) return el.getValue();
+    if (f.type === 'number') return el.value === '' ? 0 : Number(el.value);
+    return el.value;
+  };
+  const value = () => {
+    const out = JSON.parse(JSON.stringify(data));
+    for (const f of fields) if (!f.virtual) setPath(out, f.k, read(f));
+    return out;
+  };
+  const refresh = () => {
+    const cur = value();
+    for (const w of wrappers) w.wrap.style.display = w.f.show && !w.f.show(cur) ? 'none' : '';
+    for (const [, g] of groups) g.container.style.display = [...g.grid.children].every((c) => c.style.display === 'none') ? 'none' : '';
+  };
+  root.addEventListener('change', refresh);
+  root.addEventListener('input', (e) => { if (e.target.tagName === 'SELECT') refresh(); });
+  refresh();
+  const api2 = {
+    el: root, value, refresh,
+    set(k, v) { const el = inputs[k]; const f = fields.find((x) => x.k === k); if (el.setVal) el.setVal(v); else if (f.type === 'toggle') el.querySelector('input').checked = !!v; else el.value = v; setPath(data, k, v); refresh(); },
+    setErrors(err) {
+      clear(top);
+      wrappers.forEach((w) => { w.err.textContent = ''; });
+      const det = err?.details || [];
+      const unmatched = [];
+      for (const d of det) {
+        const p = d.path.replace(/^.*\]\./, '').replace(/^[a-z_.]+\[\d+\]$/, '');
+        const w = wrappers.find((x) => x.f.k === p || p.endsWith('.' + x.f.k) || x.f.k.endsWith('.' + p));
+        if (w) w.err.textContent = d.message; else unmatched.push(d);
+      }
+      if (!det.length || unmatched.length) top.appendChild(errBox({ message: err.message, details: unmatched }));
+      root.closest('.drawer-body')?.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+  };
+  return api2;
+}
+
+// ---------------------------------------------------------------- tables
