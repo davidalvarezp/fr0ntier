@@ -206,3 +206,44 @@ func protoMatches(specs []config.SvcSpec, any bool) []protoMatch {
 	}
 	return out
 }
+
+func scheduleMatch(s *config.Schedule) string {
+	if s == nil {
+		return ""
+	}
+	var out string
+	if len(s.Days) > 0 && len(s.Days) < 7 {
+		var d []string
+		for _, x := range s.Days {
+			d = append(d, q(dayNames[x]))
+		}
+		out += "meta day { " + strings.Join(d, ", ") + " } "
+	}
+	if s.Start != "" && s.End != "" && !(s.Start == "00:00" && s.End == "23:59") {
+		out += fmt.Sprintf("meta hour %q-%q ", s.Start, s.End)
+	}
+	return out
+}
+
+func (n *nftCtx) logStmt(prefix string) string {
+	if n.c.Firewall.LogBackend == "kmsg" {
+		return fmt.Sprintf("log prefix %q level info ", prefix+" ")
+	}
+	return fmt.Sprintf("log prefix %q group %d ", prefix, NFLogGroup)
+}
+
+func (n *nftCtx) limit() string {
+	r := n.c.Firewall.LogRate
+	return fmt.Sprintf("limit rate %d/second burst %d packets ", r, r*2)
+}
+
+func verdict(a string) string {
+	switch a {
+	case "accept":
+		return "accept"
+	case "reject":
+		return "reject"
+	default:
+		return "drop"
+	}
+}
