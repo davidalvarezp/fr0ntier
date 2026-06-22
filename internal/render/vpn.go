@@ -134,3 +134,125 @@ func renderWireGuardKeys(c *config.Config, env Env, b *Bundle) error {
 	}
 	return nil
 }
+
+// WGClientConfig renders a wg-quick style configuration for a remote peer.
+func WGClientConfig(c *config.Config, tunnel, peer string, fullTunnel bool) (string, error) {
+	var t *config.WGTunnel
+	for i := range c.WireGuard {
+		if c.WireGuard[i].Name == tunnel {
+			t = &c.WireGuard[i]
+		}
+	}
+	if t == nil {
+		return "", fmt.Errorf("tunnel %q not found", tunnel)
+	}
+	var p *config.WGPeer
+	for i := range t.Peers {
+		if t.Peers[i].Name == peer {
+			p = &t.Peers[i]
+		}
+	}
+	if p == nil {
+		return "", fmt.Errorf("peer %q not found", peer)
+	}
+	pub, err := WGPublicKey(t.PrivateKey)
+	if err != nil {
+		return "", err
+	}
+	priv := p.PrivateKey
+	if priv == "" {
+		priv = "<PEER-PRIVATE-KEY>"
+	}
+	var s strings.Builder
+	fmt.Fprintf(&s, "# Vixia WireGuard client - %s / %s\n[Interface]\nPrivateKey = %s\nAddress = %s\n", tunnel, peer, priv, strings.Join(p.AllowedIPs, ", "))
+	dnsS := t.ClientDNS
+	if len(dnsS) == 0 {
+		for _, a := range t.Addresses {
+			if pr, err := netip.ParsePrefix(a); err == nil {
+				dnsS = append(dnsS, pr.Addr().String())
+				break
+			}
+		}
+	}
+	if len(dnsS) > 0 {
+		fmt.Fprintf(&s, "DNS = %s\n", strings.Join(dnsS, ", "))
+	}
+	fmt.Fprintf(&s, "\n[Peer]\nPublicKey = %s\n", pub)
+	if p.PresharedKey != "" {
+		fmt.Fprintf(&s, "PresharedKey = %s\n", p.PresharedKey)
+	}
+	host := t.PublicHost
+	if host == "" {
+		host = "<FIREWALL-PUBLIC-ADDRESS>"
+	}
+	fmt.Fprintf(&s, "Endpoint = %s:%d\n", host, t.ListenPort)
+	if fullTunnel {
+		s.WriteString("AllowedIPs = 0.0.0.0/0, ::/0\n")
+	} else {
+		var nets []string
+		for _, a := range t.Addresses {
+			if pr, err := netip.ParsePrefix(a); err == nil {
+				nets = append(nets, pr.Masked().String())
+			}
+		}
+		for _, it := range c.Interfaces {
+			if it.Role == "lan" && it.Enabled {
+				for _, a := range it.Addresses {
+					if pr, err := netip.ParsePrefix(a); err == nil {
+						nets = append(nets, pr.Masked().String())
+					}
+				}
+			}
+		}
+		fmt.Fprintf(&s, "AllowedIPs = %s\n", strings.Join(nets, ", "))
+	}
+	s.WriteString("PersistentKeepalive = 25\n")
+	return s.String(), nil
+}
+
+// ---------------------------------------------------------------- IPsec
+
+func renderIPsec(c *config.Config, env Env, b *Bundle) error {
+	var s strings.Builder
+	fmt.Fprintf(&s, "# %s\nconnections {\n", header)
+	any := false
+	for _, x := range c.IPsec {
+		if !x.Enabled {
+			continue
+		}
+		any = true
+		fmt.Fprintf(&s, "\t%s {\n\t\tversion = 2\n\t\tlocal_addrs = %s\n\t\tremote_addrs = %s\n\t\tproposals = %s\n", x.Name, nzs(x.LocalAddress, "%any"), x.RemoteAddress, x.IKEProposals)
+		fmt.Fprintf(&s, "\t\tdpd_delay = %ds\n\t\trekey_time = 4h\n\t\tif_id_in = %d\n\t\tif_id_out = %d\n", nz(x.DPDDelay, 30), x.IfID, x.IfID)
+		fmt.Fprintf(&s, "\t\tlocal {\n\t\t\tauth = psk\n")
+		if x.LocalID != "" {
+			fmt.Fprintf(&s, "\t\t\tid = %s\n", x.LocalID)
+		}
+		fmt.Fprintf(&s, "\t\t}\n\t\tremote {\n\t\t\tauth = psk\n")
+		if x.RemoteID != "" {
+			fmt.Fprintf(&s, "\t\t\tid = %s\n", x.RemoteID)
+		}
+		fmt.Fprintf(&s, "\t\t}\n\t\tchildren {\n\t\t\t%s {\n", x.Name)
+		fmt.Fprintf(&s, "\t\t\t\tlocal_ts = %s\n\t\t\t\tremote_ts = %s\n\t\t\t\tesp_proposals = %s\n", strings.Join(x.LocalSubnets, ","), strings.Join(x.RemoteSubnets, ","), x.ESPProposals)
+		fmt.Fprintf(&s, "\t\t\t\tif_id_in = %d\n\t\t\t\tif_id_out = %d\n\t\t\t\trekey_time = 1h\n", x.IfID, x.IfID)
+		sa := nzs(x.StartAction, "start")
+		if sa != "none" {
+			fmt.Fprintf(&s, "\t\t\t\tstart_action = %s\n", sa)
+		}
+		s.WriteString("\t\t\t\tdpd_action = restart\n\t\t\t\tclose_action = start\n\t\t\t}\n\t\t}\n\t}\n")
+	}
+	s.WriteString("}\n\nsecrets {\n")
+	for _, x := range c.IPsec {
+		if !x.Enabled {
+			continue
+		}
+		fmt.Fprintf(&s, "\tike-%s {\n", x.Name)
+		if x.RemoteID != "" {
+			fmt.Fprintf(&s, "\t\tid-remote = %s\n", x.RemoteID)
+		}
+		fmt.Fprintf(&s, "\t\tsecret = %q\n\t}\n", x.PSK)
+	}
+	s.WriteString("}\n")
+	b.add("ipsec", "/etc/swanctl/conf.d/vixia.conf", 0o600, s.String())
+	b.unit("ipsec", "strongswan.service", any, false)
+	return nil
+}
