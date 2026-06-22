@@ -139,3 +139,70 @@ type protoMatch struct {
 	fam  int // 0 any, 4 or 6 only
 	expr string
 }
+
+func protoMatches(specs []config.SvcSpec, any bool) []protoMatch {
+	if any {
+		return []protoMatch{{0, ""}}
+	}
+	var tcp, udp []config.PortRange
+	tcpAll, udpAll := false, false
+	var out []protoMatch
+	nums := map[int]bool{}
+	icmp4, icmp6 := map[string]bool{}, map[string]bool{}
+	for _, s := range specs {
+		switch s.Proto {
+		case "tcp":
+			if len(s.Ports) == 0 {
+				tcpAll = true
+			}
+			tcp = append(tcp, s.Ports...)
+		case "udp":
+			if len(s.Ports) == 0 {
+				udpAll = true
+			}
+			udp = append(udp, s.Ports...)
+		case "icmp":
+			icmp4[s.ICMPType] = true
+		case "icmpv6":
+			icmp6[s.ICMPType] = true
+		case "num":
+			nums[s.ProtoNum] = true
+		}
+	}
+	if tcpAll {
+		out = append(out, protoMatch{0, "meta l4proto tcp "})
+	} else if len(tcp) > 0 {
+		out = append(out, protoMatch{0, "tcp dport " + setExpr(mergePorts(tcp)) + " "})
+	}
+	if udpAll {
+		out = append(out, protoMatch{0, "meta l4proto udp "})
+	} else if len(udp) > 0 {
+		out = append(out, protoMatch{0, "udp dport " + setExpr(mergePorts(udp)) + " "})
+	}
+	icmpExpr := func(kind, l4 string, types map[string]bool) string {
+		if types[""] || len(types) == 0 {
+			return "meta l4proto " + l4 + " "
+		}
+		var t []string
+		for k := range types {
+			t = append(t, k)
+		}
+		sort.Strings(t)
+		return kind + " type " + setExpr(t) + " "
+	}
+	if len(icmp4) > 0 {
+		out = append(out, protoMatch{4, icmpExpr("icmp", "icmp", icmp4)})
+	}
+	if len(icmp6) > 0 {
+		out = append(out, protoMatch{6, icmpExpr("icmpv6", "ipv6-icmp", icmp6)})
+	}
+	if len(nums) > 0 {
+		var ns []string
+		for k := range nums {
+			ns = append(ns, strconv.Itoa(k))
+		}
+		sort.Strings(ns)
+		out = append(out, protoMatch{0, "meta l4proto " + setExpr(ns) + " "})
+	}
+	return out
+}

@@ -280,3 +280,40 @@ func top(m map[string]uint64, n int) []Count {
 	}
 	return out
 }
+
+func (s *Stats) Report(n int) Report {
+	r := Report{Since: s.start, Total: s.Total.Load(), Blocked: s.Blocked.Load(), Cached: s.Cached.Load(), Local: s.Local.Load(),
+		Forwarded: s.Forward.Load(), Failed: s.Failed.Load(), Refused: s.Refused.Load(), QPS: s.lastQPS.Load()}
+	d, bd, cl, ty := map[string]uint64{}, map[string]uint64{}, map[string]uint64{}, map[string]uint64{}
+	now := time.Now().Unix() / 3600
+	s.mu.Lock()
+	for i := int64(23); i >= 0; i-- {
+		h := now - i
+		b := s.buckets[h%24]
+		p := HourPoint{Time: h * 3600}
+		if b != nil && b.hour == h {
+			p.Queries, p.Blocked, p.Cached = b.queries, b.blocked, b.cached
+			r.Queries24h += b.queries
+			r.Blocked24h += b.blocked
+			for k, v := range b.domains {
+				d[k] += v
+			}
+			for k, v := range b.bdomains {
+				bd[k] += v
+			}
+			for k, v := range b.clients {
+				cl[k] += v
+			}
+			for k, v := range b.types {
+				ty[k] += v
+			}
+		}
+		r.Hours = append(r.Hours, p)
+	}
+	s.mu.Unlock()
+	if r.Queries24h > 0 {
+		r.BlockedPct = float64(r.Blocked24h) * 100 / float64(r.Queries24h)
+	}
+	r.TopDomains, r.TopBlocked, r.TopClients, r.Types = top(d, n), top(bd, n), top(cl, n), top(ty, 12)
+	return r
+}
