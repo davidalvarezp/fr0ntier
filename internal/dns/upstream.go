@@ -329,3 +329,68 @@ type Pool struct {
 	Strategy string
 	rr       atomic.Uint32
 }
+
+func (p *Pool) Exchange(ctx context.Context, q []byte) ([]byte, *Upstream, error) {
+	if len(p.Ups) == 0 {
+		return nil, nil, errors.New("no upstreams")
+	}
+	switch p.Strategy {
+	case "parallel":
+		type res struct {
+			b []byte
+			u *Upstream
+			e error
+		}
+		ch := make(chan res, len(p.Ups))
+		cctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		for _, u := range p.Ups {
+			go func(u *Upstream) {
+				b, e := u.Exchange(cctx, q)
+				ch <- res{b, u, e}
+			}(u)
+		}
+		var last error
+		for range p.Ups {
+			r := <-ch
+			if r.e == nil {
+				return r.b, r.u, nil
+			}
+			last = r.e
+		}
+		return nil, nil, last
+	default:
+		order := make([]*Upstream, 0, len(p.Ups))
+		start := 0
+		if p.Strategy == "round-robin" {
+			start = int(p.rr.Add(1)) % len(p.Ups)
+		}
+		for i := range p.Ups {
+			order = append(order, p.Ups[(start+i)%len(p.Ups)])
+		}
+		// healthy first, keep order
+		var healthy, sick []*Upstream
+		for _, u := range order {
+			if u.Healthy() {
+				healthy = append(healthy, u)
+			} else {
+				sick = append(sick, u)
+			}
+		}
+		var last error
+		for _, u := range append(healthy, sick...) {
+			b, err := u.Exchange(ctx, q)
+			if err == nil {
+				return b, u, nil
+			}
+			last = err
+		}
+		return nil, nil, last
+	}
+}
+
+func (p *Pool) Close() {
+	for _, u := range p.Ups {
+		u.Close()
+	}
+}
