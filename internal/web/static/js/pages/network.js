@@ -90,3 +90,27 @@ export async function interfaces(page) {
   nicsCard.appendChild(h('div', { class: 'mt' }, card('Detected network hardware', tbl, h('span', { class: 'muted' }, 'Port renames take effect after a reboot'))));
   every(10000, () => c.reload());
 }
+
+export async function zones(page) {
+  await crudPage(page, {
+    title: 'Zones', sub: 'Group interfaces and write policies between zones (LAN, WAN, DMZ, VPN…)', section: 'zones', itemLabel: 'Zone', newLabel: 'Create zone',
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Interfaces', render: (r) => chips(r.interfaces) },
+      { label: 'Intra-zone traffic', render: (r) => badge(r.intrazone, r.intrazone === 'allow' ? 'ok' : 'crit') }, { label: 'Description', k: 'description' }],
+    fields: [{ k: 'name', label: 'Name', keyField: true, required: true }, { k: 'intrazone', label: 'Intra-zone traffic', type: 'select', options: [['allow', 'Allow'], ['deny', 'Deny']] },
+      { k: 'interfaces', label: 'Interfaces', type: 'tags', suggest: 'interfaces' }, { k: 'description', label: 'Description', full: true }],
+  });
+}
+
+export async function routes(page) {
+  await crudPage(page, {
+    title: 'Static Routes', sub: 'Additional IPv4/IPv6 routes. Default routes come from WAN interfaces and WireGuard tunnels.', section: 'routes', itemLabel: 'Route', newLabel: 'Create route',
+    columns: [{ label: 'Name', k: 'name' }, { label: 'Destination', k: 'destination', render: (r) => h('span', { class: 'mono' }, r.destination) },
+      { label: 'Gateway', k: 'gateway', render: (r) => h('span', { class: 'mono' }, r.gateway || '–') }, { label: 'Interface', k: 'interface' },
+      { label: 'Type', k: 'type' }, { label: 'Metric', k: 'metric', num: true }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
+    fields: [{ k: 'name', label: 'Name', keyField: true, required: true }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled' },
+      { k: 'destination', label: 'Destination (CIDR)', placeholder: '10.20.0.0/16' }, { k: 'type', label: 'Type', type: 'select', options: ['unicast', 'blackhole', 'unreachable'] },
+      { k: 'interface', label: 'Interface', type: 'select', options: () => ['', ...(window.__allifs || [])], show: (o) => o.type === 'unicast' }, { k: 'gateway', label: 'Gateway', show: (o) => o.type === 'unicast', placeholder: 'optional for point-to-point links' },
+      { k: 'metric', label: 'Metric', type: 'number' }, { k: 'description', label: 'Description' }],
+    afterLoad: async () => { const o = await GET('/meta/options'); window.__allifs = o.interfaces.map((i) => i.name); },
+  });
+}
