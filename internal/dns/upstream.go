@@ -203,3 +203,129 @@ func (u *Upstream) dialStream(ctx context.Context) (net.Conn, error) {
 	}
 	return d.DialContext(ctx, "tcp", u.addr)
 }
+
+func (u *Upstream) exchangeStream(ctx context.Context, q []byte) ([]byte, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		var c net.Conn
+		u.mu.Lock()
+		if n := len(u.idle); n > 0 {
+			c = u.idle[n-1]
+			u.idle = u.idle[:n-1]
+		}
+		u.mu.Unlock()
+		fresh := false
+		if c == nil {
+			var err error
+			if c, err = u.dialStream(ctx); err != nil {
+				return nil, err
+			}
+			fresh = true
+		}
+		dl, ok := ctx.Deadline()
+		if !ok {
+			dl = time.Now().Add(4 * time.Second)
+		}
+		_ = c.SetDeadline(dl)
+		err := writeStream(c, q)
+		var resp []byte
+		if err == nil {
+			resp, err = readStream(c)
+		}
+		if err != nil {
+			c.Close()
+			if fresh {
+				return nil, err
+			}
+			continue // stale pooled connection, retry with a fresh one
+		}
+		_ = c.SetDeadline(time.Time{})
+		u.mu.Lock()
+		if len(u.idle) < 4 {
+			u.idle = append(u.idle, c)
+		} else {
+			c.Close()
+		}
+		u.mu.Unlock()
+		return resp, nil
+	}
+	return nil, errors.New("upstream connection failed")
+}
+
+func (u *Upstream) exchangeHTTPS(ctx context.Context, q []byte) ([]byte, error) {
+	// RFC 8484 recommends ID 0 for cache friendliness
+	qq := append([]byte{}, q...)
+	binary.BigEndian.PutUint16(qq, 0)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.url, bytes.NewReader(qq))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/dns-message")
+	req.Header.Set("Accept", "application/dns-message")
+	resp, err := u.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("doh status %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 65535))
+	if err != nil || len(b) < 12 {
+		return nil, fmt.Errorf("doh: bad response")
+	}
+	binary.BigEndian.PutUint16(b, binary.BigEndian.Uint16(q))
+	return b, nil
+}
+
+// Exchange forwards a query and returns the raw response.
+func (u *Upstream) Exchange(ctx context.Context, q []byte) ([]byte, error) {
+	u.Queries.Add(1)
+	start := time.Now()
+	var resp []byte
+	var err error
+	switch u.kind {
+	case "https":
+		resp, err = u.exchangeHTTPS(ctx, q)
+	case "tls", "tcp":
+		resp, err = u.exchangeStream(ctx, q)
+	default:
+		resp, err = exchangeUDP(ctx, u.addr, q)
+		if err == nil && len(resp) > 3 && resp[2]&0x02 != 0 { // truncated: retry over TCP
+			resp, err = u.exchangeStream(ctx, q)
+		}
+	}
+	if err != nil {
+		u.Errors.Add(1)
+		u.downTil.Store(time.Now().Add(10 * time.Second).UnixNano())
+		return nil, err
+	}
+	us := time.Since(start).Microseconds()
+	old := u.latency.Load()
+	if old == 0 {
+		u.latency.Store(us)
+	} else {
+		u.latency.Store((old*7 + us) / 8)
+	}
+	u.downTil.Store(0)
+	return resp, nil
+}
+
+func (u *Upstream) Healthy() bool { return time.Now().UnixNano() > u.downTil.Load() }
+
+func (u *Upstream) LatencyMs() float64 { return float64(u.latency.Load()) / 1000 }
+
+func (u *Upstream) Close() {
+	u.mu.Lock()
+	for _, c := range u.idle {
+		c.Close()
+	}
+	u.idle = nil
+	u.mu.Unlock()
+}
+
+// Pool applies the forwarding strategy across upstreams.
+type Pool struct {
+	Ups      []*Upstream
+	Strategy string
+	rr       atomic.Uint32
+}
