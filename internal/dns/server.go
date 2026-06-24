@@ -719,3 +719,46 @@ func (s *Server) housekeeping(ctx context.Context) {
 		}
 	}
 }
+
+func (s *Server) updateLists(ctx context.Context) {
+	s.mu.RLock()
+	cfg := s.cfg
+	s.mu.RUnlock()
+	s.listsUpdated = time.Now()
+	s.filter.Load(ctx, cfg.Lists, filepath.Join(cfg.StateDir, "lists"), true, s.httpClient(), s.log)
+}
+
+func cleanOld(dir string, days int) {
+	if days <= 0 || dir == "" {
+		return
+	}
+	cut := time.Now().AddDate(0, 0, -days).Format("2006-01-02")
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		n := strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".gz"), ".jsonl")
+		if len(n) == 10 && n < cut {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+// ---------------------------------------------------------------- listeners
+
+func (s *Server) serveUDP(ctx context.Context, c *net.UDPConn) {
+	buf := make([]byte, 65535)
+	for {
+		n, addr, err := c.ReadFromUDPAddrPort(buf)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			continue
+		}
+		req := append([]byte{}, buf[:n]...)
+		go func() {
+			if resp := s.Handle(ctx, req, addr.Addr().Unmap(), "udp"); resp != nil {
+				_, _ = c.WriteToUDPAddrPort(resp, addr)
+			}
+		}()
+	}
+}
