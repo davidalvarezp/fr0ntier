@@ -384,3 +384,208 @@ func (s *Server) anon(ip netip.Addr) string {
 	h := sha256.Sum256(ip.AsSlice())
 	return "anon-" + hex.EncodeToString(h[:4])
 }
+
+// Handle processes one query. Exported for tests and the /resolve endpoint.
+func (s *Server) Handle(ctx context.Context, req []byte, client netip.Addr, proto string) []byte {
+	start := time.Now()
+	q, err := Parse(req)
+	if err != nil {
+		if len(req) >= 12 {
+			return Reply(&Msg{ID: binary.BigEndian.Uint16(req)}, RcodeFormErr, nil, nil)
+		}
+		return nil
+	}
+	if q.IsResponse() {
+		return nil
+	}
+	s.mu.RLock()
+	cfg := s.cfg
+	pool, fwd, z, cache := s.pool, s.fwd, s.zone, s.cache
+	allowNets, bypass := s.allowNets, s.bypass
+	s.mu.RUnlock()
+
+	entry := LogEntry{TS: start.UTC(), Stream: "dns", Client: s.anon(client), Name: q.QName, Type: TypeString(q.QType), Proto: proto}
+	finish := func(resp []byte, status, reason string) []byte {
+		entry.Status, entry.Reason = status, reason
+		entry.Ms = float64(time.Since(start).Microseconds()) / 1000
+		if m, err := Parse(resp); err == nil {
+			entry.Rcode = rcodeNames[m.Rcode()]
+			for _, a := range m.Answers {
+				if a.Data != "" {
+					entry.Answer = a.Data
+					break
+				}
+			}
+		}
+		s.record(entry, cfg.QueryLog)
+		if proto == "udp" {
+			limit := 512
+			if q.EDNS > 512 {
+				limit = int(q.EDNS)
+			}
+			if len(resp) > limit {
+				return Truncate(resp, q)
+			}
+		}
+		return resp
+	}
+	if len(allowNets) > 0 && !inPrefixes(allowNets, client) {
+		s.stats.Refused.Add(1)
+		return finish(Reply(q, RcodeRefused, nil, nil), "refused", "acl")
+	}
+	if !s.allowRate(client, cfg.RateLimitQPS) {
+		s.stats.Refused.Add(1)
+		return finish(Reply(q, RcodeRefused, nil, nil), "refused", "rate-limit")
+	}
+	if (q.Flags>>11)&0xf != 0 {
+		return finish(Reply(q, RcodeNotImpl, nil, nil), "refused", "opcode")
+	}
+	if q.QD != 1 {
+		return finish(Reply(q, RcodeFormErr, nil, nil), "refused", "qdcount")
+	}
+	name := q.QName
+	// --- local data
+	if name == "use-application-dns.net" {
+		s.stats.Local.Add(1)
+		return finish(Reply(q, RcodeNXDomain, nil, nil), "local", "doh-canary")
+	}
+	s.leaseMu.RLock()
+	lz := s.leaseZone
+	s.leaseMu.RUnlock()
+	for _, zz := range []*zone{z, lz} {
+		if zz == nil {
+			continue
+		}
+		if rrs, ok := zz.lookup(name); ok {
+			s.stats.Local.Add(1)
+			return finish(Reply(q, RcodeSuccess, localAnswers(name, q.QType, rrs, []*zone{z, lz}), nil), "local", "")
+		}
+	}
+	dom := strings.ToLower(cfg.LocalDomain)
+	if dom != "" && (name == dom || strings.HasSuffix(name, "."+dom)) && !hasForwarder(fwd, name) {
+		s.stats.Local.Add(1)
+		return finish(Reply(q, RcodeNXDomain, nil, []Answer{soa(dom)}), "local", "local-domain")
+	}
+	if isPrivateReverse(name) && !hasForwarder(fwd, name) {
+		s.stats.Local.Add(1)
+		return finish(Reply(q, RcodeNXDomain, nil, nil), "local", "private-reverse")
+	}
+	if !strings.Contains(name, ".") && name != "" {
+		s.stats.Local.Add(1)
+		return finish(Reply(q, RcodeNXDomain, nil, nil), "local", "single-label")
+	}
+	filtering := cfg.Blocking && !inPrefixes(bypass, client)
+	if filtering {
+		if blocked, reason := s.filter.Check(name); blocked {
+			s.stats.Blocked.Add(1)
+			return finish(s.blockReply(q, cfg.BlockMode), "blocked", reason)
+		}
+	}
+	// --- cache
+	if r := cache.Get(q); r != nil {
+		s.stats.Cached.Add(1)
+		return finish(r, "cached", "")
+	}
+	// --- forward
+	p := pool
+	conditional := false
+	best := -1
+	for d, fp := range fwd {
+		if (name == d || strings.HasSuffix(name, "."+d)) && len(d) > best {
+			p, best, conditional = fp, len(d), true
+		}
+	}
+	out := append([]byte{}, req...)
+	id := randID()
+	binary.BigEndian.PutUint16(out, id)
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	resp, up, err := p.Exchange(cctx, out)
+	cancel()
+	if err != nil {
+		s.stats.Failed.Add(1)
+		entry.Reason = err.Error()
+		return finish(Reply(q, RcodeServFail, nil, nil), "failed", trimErr(err))
+	}
+	rm, err := Parse(resp)
+	if err != nil {
+		s.stats.Failed.Add(1)
+		return finish(Reply(q, RcodeServFail, nil, nil), "failed", "bad upstream response")
+	}
+	rm.SetID(q.ID)
+	entry.Upstream = up.Spec
+	if filtering {
+		for _, a := range rm.Answers {
+			if a.Type == TypeCNAME && a.Data != "" {
+				if blocked, reason := s.filter.Check(a.Data); blocked {
+					s.stats.Blocked.Add(1)
+					return finish(s.blockReply(q, cfg.BlockMode), "blocked", "cname:"+a.Data+" "+reason)
+				}
+			}
+		}
+	}
+	if cfg.RebindProtection && !conditional {
+		for _, a := range rm.Answers {
+			if a.Type == TypeA || a.Type == TypeAAAA {
+				if ip, err := netip.ParseAddr(a.Data); err == nil && inPrefixes(privateNets, ip) {
+					s.stats.Blocked.Add(1)
+					return finish(Reply(q, RcodeNXDomain, nil, nil), "blocked", "rebind-protection")
+				}
+			}
+		}
+	}
+	cache.Put(q, rm)
+	s.stats.Forward.Add(1)
+	return finish(rm.Raw, "forwarded", "")
+}
+
+func trimErr(err error) string {
+	s := err.Error()
+	if len(s) > 120 {
+		s = s[:120]
+	}
+	return s
+}
+
+func hasForwarder(f map[string]*Pool, name string) bool {
+	for d := range f {
+		if name == d || strings.HasSuffix(name, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+func soa(dom string) Answer {
+	return Answer{Name: dom, Type: TypeSOA, TTL: 60, Data: fmt.Sprintf("ns.%s hostmaster.%s 1 3600 600 86400 60", dom, dom)}
+}
+
+func localAnswers(name string, qtype uint16, rrs []localRR, zones []*zone) []Answer {
+	var out []Answer
+	for _, r := range rrs {
+		if r.typ == qtype || qtype == TypeANY {
+			out = append(out, Answer{Name: name, Type: r.typ, TTL: r.ttl, Data: r.data})
+		}
+	}
+	if len(out) == 0 {
+		for _, r := range rrs {
+			if r.typ == TypeCNAME {
+				out = append(out, Answer{Name: name, Type: TypeCNAME, TTL: r.ttl, Data: r.data})
+				target := strings.ToLower(strings.TrimSuffix(r.data, "."))
+				for _, z := range zones {
+					if z == nil {
+						continue
+					}
+					if t, ok := z.lookup(target); ok {
+						for _, tr := range t {
+							if tr.typ == qtype {
+								out = append(out, Answer{Name: target, Type: tr.typ, TTL: tr.ttl, Data: tr.data})
+							}
+						}
+					}
+				}
+				break
+			}
+		}
+	}
+	return out
+}
