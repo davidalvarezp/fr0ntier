@@ -82,3 +82,51 @@ func suffixMatch(name string, suffixes []string) bool {
 	}
 	return false
 }
+
+// Check returns (blocked, reason).
+func (f *Filter) Check(name string) (bool, string) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	if f.allow[name] || suffixMatch(name, f.allowW) {
+		return false, ""
+	}
+	for _, re := range f.allowRe {
+		if re.MatchString(name) {
+			return false, ""
+		}
+	}
+	if f.deny[name] || suffixMatch(name, f.denyW) {
+		return true, "custom deny"
+	}
+	for _, re := range f.denyRe {
+		if re.MatchString(name) {
+			return true, "custom regex"
+		}
+	}
+	n := name
+	for {
+		if idx, ok := f.blocked[n]; ok {
+			if int(idx) <= len(f.names) && idx > 0 {
+				return true, "list:" + f.names[idx-1]
+			}
+			return true, "list"
+		}
+		i := strings.IndexByte(n, '.')
+		if i < 0 {
+			return false, ""
+		}
+		n = n[i+1:]
+	}
+}
+
+func (f *Filter) Info() []ListInfo {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return append([]ListInfo(nil), f.info...)
+}
+
+func (f *Filter) Size() int {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return len(f.blocked)
+}
