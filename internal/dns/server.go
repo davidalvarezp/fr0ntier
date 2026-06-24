@@ -589,3 +589,56 @@ func localAnswers(name string, qtype uint16, rrs []localRR, zones []*zone) []Ans
 	}
 	return out
 }
+
+func (s *Server) blockReply(q *Msg, mode string) []byte {
+	switch mode {
+	case "nxdomain":
+		return Reply(q, RcodeNXDomain, nil, nil)
+	case "refused":
+		return Reply(q, RcodeRefused, nil, nil)
+	}
+	switch q.QType {
+	case TypeA:
+		return Reply(q, RcodeSuccess, []Answer{{Name: q.QName, Type: TypeA, TTL: 10, Data: "0.0.0.0"}}, nil)
+	case TypeAAAA:
+		return Reply(q, RcodeSuccess, []Answer{{Name: q.QName, Type: TypeAAAA, TTL: 10, Data: "::"}}, nil)
+	}
+	return Reply(q, RcodeSuccess, nil, nil)
+}
+
+func (s *Server) record(e LogEntry, persist bool) {
+	s.stats.Record(e.Name, e.Type, e.Client, e.Status)
+	s.ringMu.Lock()
+	s.ring[s.ringPos%len(s.ring)] = e
+	s.ringPos++
+	s.ringMu.Unlock()
+	if persist {
+		select {
+		case s.logCh <- e:
+		default:
+			s.dropped.Add(1)
+		}
+	}
+}
+
+// Recent returns the newest entries matching a filter.
+func (s *Server) Recent(limit int, match func(LogEntry) bool) []LogEntry {
+	s.ringMu.Lock()
+	defer s.ringMu.Unlock()
+	var out []LogEntry
+	n := len(s.ring)
+	for i := 1; i <= n && len(out) < limit; i++ {
+		idx := s.ringPos - i
+		if idx < 0 {
+			break
+		}
+		e := s.ring[idx%n]
+		if e.TS.IsZero() {
+			continue
+		}
+		if match == nil || match(e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
