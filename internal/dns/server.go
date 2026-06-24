@@ -257,3 +257,130 @@ func (s *Server) httpClient() *http.Client {
 	}
 	return &http.Client{Transport: tr, Timeout: 120 * time.Second}
 }
+
+func (s *Server) resolveA(ctx context.Context, host string) []string {
+	q := NewQuery(randID(), host, TypeA, true)
+	s.mu.RLock()
+	pool := s.pool
+	s.mu.RUnlock()
+	resp, _, err := pool.Exchange(ctx, q)
+	if err != nil {
+		return nil
+	}
+	m, err := Parse(resp)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, a := range m.Answers {
+		if a.Type == TypeA && a.Data != "" {
+			out = append(out, a.Data)
+		}
+	}
+	return out
+}
+
+func (s *Server) loadLeases() {
+	s.mu.RLock()
+	path, reg, dom := s.cfg.LeasesFile, s.cfg.RegisterDHCP, strings.ToLower(s.cfg.LocalDomain)
+	s.mu.RUnlock()
+	z := &zone{exact: map[string][]localRR{}, wild: map[string][]localRR{}}
+	if reg && path != "" {
+		st, err := os.Stat(path)
+		if err == nil && st.ModTime().Equal(s.leaseMtime) {
+			return
+		}
+		if fh, err := os.Open(path); err == nil {
+			sc := bufio.NewScanner(fh)
+			for sc.Scan() {
+				f := strings.Fields(sc.Text())
+				// expiry mac ip hostname clientid
+				if len(f) < 4 || f[3] == "*" {
+					continue
+				}
+				a, err := netip.ParseAddr(f[2])
+				if err != nil {
+					continue
+				}
+				t := uint16(TypeA)
+				if a.Is6() {
+					t = TypeAAAA
+				}
+				name := fqdn(f[3], dom)
+				z.add(name, localRR{t, a.String(), 60})
+				z.add(ReverseName(a), localRR{TypePTR, name, 60})
+			}
+			fh.Close()
+			if st != nil {
+				s.leaseMtime = st.ModTime()
+			}
+		}
+	}
+	s.leaseMu.Lock()
+	s.leaseZone = z
+	s.leaseMu.Unlock()
+}
+
+func (s *Server) allowRate(ip netip.Addr, qps int) bool {
+	if qps <= 0 {
+		return true
+	}
+	now := time.Now()
+	s.rlMu.Lock()
+	defer s.rlMu.Unlock()
+	b, ok := s.rl[ip]
+	if !ok {
+		if len(s.rl) > 50000 {
+			s.rl = map[netip.Addr]*bucketRL{}
+		}
+		b = &bucketRL{tokens: float64(qps * 2), last: now}
+		s.rl[ip] = b
+	}
+	b.tokens += now.Sub(b.last).Seconds() * float64(qps)
+	if b.tokens > float64(qps*2) {
+		b.tokens = float64(qps * 2)
+	}
+	b.last = now
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
+}
+
+var privateNets = parsePrefixes([]string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10", "0.0.0.0/8", "fc00::/7", "fe80::/10", "::1/128", "::/128"})
+
+func isPrivateReverse(name string) bool {
+	if strings.HasSuffix(name, ".ip6.arpa") {
+		return strings.HasSuffix(name, ".d.f.ip6.arpa") || strings.HasSuffix(name, ".c.f.ip6.arpa") || strings.HasSuffix(name, ".8.e.f.ip6.arpa")
+	}
+	if !strings.HasSuffix(name, ".in-addr.arpa") {
+		return false
+	}
+	p := strings.Split(strings.TrimSuffix(name, ".in-addr.arpa"), ".")
+	if len(p) == 0 {
+		return false
+	}
+	first := p[len(p)-1]
+	if first == "10" || first == "127" {
+		return true
+	}
+	if len(p) >= 2 {
+		second, _ := strconv.Atoi(p[len(p)-2])
+		if first == "192" && second == 168 || first == "172" && second >= 16 && second <= 31 || first == "169" && second == 254 {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) anon(ip netip.Addr) string {
+	s.mu.RLock()
+	a := s.cfg.Anonymize
+	s.mu.RUnlock()
+	if !a {
+		return ip.String()
+	}
+	h := sha256.Sum256(ip.AsSlice())
+	return "anon-" + hex.EncodeToString(h[:4])
+}
