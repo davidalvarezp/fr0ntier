@@ -642,3 +642,80 @@ func (s *Server) Recent(limit int, match func(LogEntry) bool) []LogEntry {
 	}
 	return out
 }
+
+func (s *Server) logWriter(ctx context.Context) {
+	var fh *os.File
+	var w *bufio.Writer
+	day := ""
+	flush := time.NewTicker(2 * time.Second)
+	defer flush.Stop()
+	closeF := func() {
+		if w != nil {
+			w.Flush()
+			fh.Close()
+			w, fh = nil, nil
+		}
+	}
+	defer closeF()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-flush.C:
+			if w != nil {
+				w.Flush()
+			}
+		case e := <-s.logCh:
+			s.mu.RLock()
+			dir := s.cfg.QueryLogDir
+			s.mu.RUnlock()
+			d := e.TS.Format("2006-01-02")
+			if d != day || w == nil {
+				closeF()
+				_ = os.MkdirAll(dir, 0o750)
+				f, err := os.OpenFile(filepath.Join(dir, d+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+				if err != nil {
+					continue
+				}
+				fh, w, day = f, bufio.NewWriterSize(f, 64*1024), d
+			}
+			b, _ := json.Marshal(e)
+			w.Write(b)
+			w.WriteByte('\n')
+		}
+	}
+}
+
+func (s *Server) housekeeping(ctx context.Context) {
+	t := time.NewTicker(10 * time.Second)
+	defer t.Stop()
+	lastClean := time.Time{}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.updateNow:
+			s.updateLists(ctx)
+		case <-t.C:
+			s.loadLeases()
+			s.mu.RLock()
+			cfg := s.cfg
+			s.mu.RUnlock()
+			if cfg.Blocking && len(cfg.Lists) > 0 && cfg.UpdateHours > 0 {
+				missing := false
+				for _, li := range s.filter.Info() {
+					if li.Updated.IsZero() {
+						missing = true
+					}
+				}
+				if (missing && time.Since(s.listsUpdated) > 10*time.Minute) || time.Since(s.listsUpdated) > time.Duration(cfg.UpdateHours)*time.Hour {
+					s.updateLists(ctx)
+				}
+			}
+			if time.Since(lastClean) > time.Hour {
+				lastClean = time.Now()
+				cleanOld(cfg.QueryLogDir, cfg.QueryLogDays)
+			}
+		}
+	}
+}
