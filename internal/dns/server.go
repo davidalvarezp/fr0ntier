@@ -762,3 +762,173 @@ func (s *Server) serveUDP(ctx context.Context, c *net.UDPConn) {
 		}()
 	}
 }
+
+func (s *Server) serveTCP(ctx context.Context, l net.Listener) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
+		go func() {
+			defer c.Close()
+			ap, _ := netip.ParseAddrPort(c.RemoteAddr().String())
+			for i := 0; i < 100; i++ {
+				_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+				req, err := readStream(c)
+				if err != nil {
+					return
+				}
+				resp := s.Handle(ctx, req, ap.Addr().Unmap(), "tcp")
+				if resp == nil || writeStream(c, resp) != nil {
+					return
+				}
+			}
+		}()
+	}
+}
+
+// Run starts the server and blocks until ctx is cancelled.
+func (s *Server) Run(ctx context.Context) error {
+	if err := s.Reload(); err != nil {
+		return err
+	}
+	s.mu.RLock()
+	cfg := s.cfg
+	s.mu.RUnlock()
+	var closers []func()
+	for _, addr := range cfg.Listen {
+		ua, err := net.ResolveUDPAddr("udp", addr)
+		if err != nil {
+			return err
+		}
+		uc, err := net.ListenUDP("udp", ua)
+		if err != nil {
+			return fmt.Errorf("listen udp %s: %w", addr, err)
+		}
+		tl, err := net.Listen("tcp", addr)
+		if err != nil {
+			return fmt.Errorf("listen tcp %s: %w", addr, err)
+		}
+		closers = append(closers, func() { uc.Close(); tl.Close() })
+		go s.serveUDP(ctx, uc)
+		go s.serveTCP(ctx, tl)
+	}
+	go s.logWriter(ctx)
+	go s.housekeeping(ctx)
+	if cfg.StatsSocket != "" {
+		_ = os.MkdirAll(filepath.Dir(cfg.StatsSocket), 0o750)
+		_ = os.Remove(cfg.StatsSocket)
+		ul, err := net.Listen("unix", cfg.StatsSocket)
+		if err == nil {
+			_ = os.Chmod(cfg.StatsSocket, 0o660)
+			srv := &http.Server{Handler: s.apiHandler(), ReadHeaderTimeout: 5 * time.Second}
+			go srv.Serve(ul)
+			closers = append(closers, func() { srv.Close() })
+		} else {
+			s.log.Warn("stats socket", "err", err)
+		}
+	}
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	s.log.Info("vixia-dns listening", "addrs", cfg.Listen)
+	for {
+		select {
+		case <-ctx.Done():
+			for _, c := range closers {
+				c()
+			}
+			return nil
+		case <-hup:
+			if err := s.Reload(); err != nil {
+				s.log.Error("reload failed", "err", err)
+			}
+		}
+	}
+}
+
+func (s *Server) apiHandler() http.Handler {
+	mux := http.NewServeMux()
+	j := func(w http.ResponseWriter, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { j(w, map[string]string{"status": "ok"}) })
+	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.Atoi(r.URL.Query().Get("top"))
+		if n <= 0 {
+			n = 10
+		}
+		rep := s.stats.Report(n)
+		s.mu.RLock()
+		cache, pool := s.cache, s.pool
+		s.mu.RUnlock()
+		rep.CacheSize = cache.Len()
+		h, m := cache.Hits.Load(), cache.Misses.Load()
+		if h+m > 0 {
+			rep.CacheHitPct = float64(h) * 100 / float64(h+m)
+		}
+		rep.ListDomains = s.filter.Size()
+		rep.Lists = s.filter.Info()
+		rep.LogDropped = s.dropped.Load()
+		for _, u := range pool.Ups {
+			rep.Upstreams = append(rep.Upstreams, UpStat{u.Spec, u.Queries.Load(), u.Errors.Load(), u.LatencyMs(), u.Healthy()})
+		}
+		j(w, rep)
+	})
+	mux.HandleFunc("GET /querylog", func(w http.ResponseWriter, r *http.Request) {
+		qv := r.URL.Query()
+		limit, _ := strconv.Atoi(qv.Get("limit"))
+		if limit <= 0 || limit > 2000 {
+			limit = 200
+		}
+		text, client, status := strings.ToLower(qv.Get("q")), qv.Get("client"), qv.Get("status")
+		j(w, s.Recent(limit, func(e LogEntry) bool {
+			return (text == "" || strings.Contains(e.Name, text)) && (client == "" || e.Client == client) && (status == "" || e.Status == status)
+		}))
+	})
+	mux.HandleFunc("POST /cache/flush", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.RLock()
+		s.cache.Flush()
+		s.mu.RUnlock()
+		j(w, map[string]string{"status": "flushed"})
+	})
+	mux.HandleFunc("POST /lists/update", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case s.updateNow <- struct{}{}:
+		default:
+		}
+		j(w, map[string]string{"status": "scheduled"})
+	})
+	mux.HandleFunc("GET /lists", func(w http.ResponseWriter, r *http.Request) { j(w, s.filter.Info()) })
+	mux.HandleFunc("GET /check", func(w http.ResponseWriter, r *http.Request) {
+		b, reason := s.filter.Check(strings.ToLower(strings.TrimSuffix(r.URL.Query().Get("name"), ".")))
+		j(w, map[string]any{"blocked": b, "reason": reason})
+	})
+	mux.HandleFunc("GET /resolve", func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		t := TypeFromString(r.URL.Query().Get("type"))
+		if t == 0 {
+			t = TypeA
+		}
+		resp := s.Handle(r.Context(), NewQuery(randID(), name, t, true), netip.MustParseAddr("127.0.0.1"), "api")
+		m, err := Parse(resp)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		j(w, map[string]any{"rcode": rcodeNames[m.Rcode()], "answers": m.Answers})
+	})
+	return mux
+}
+
+// Main is the entry point of `vixia dns`.
+func Main(ctx context.Context, cfgPath string, log *slog.Logger) error {
+	if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("config %s not found", cfgPath)
+	}
+	return NewServer(cfgPath, log).Run(ctx)
+}
