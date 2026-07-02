@@ -453,3 +453,38 @@ func (v *validator) nat() {
 		}
 	}
 }
+
+func (v *validator) routes() {
+	names := map[string]bool{}
+	for i, r := range v.c.Routes {
+		p := fmt.Sprintf("routes[%d]", i)
+		if !reObjName.MatchString(r.Name) || names[r.Name] {
+			v.add(p+".name", "invalid or duplicate name")
+		}
+		names[r.Name] = true
+		dst, err := netip.ParsePrefix(r.Destination)
+		if err != nil {
+			v.add(p+".destination", "CIDR required")
+		}
+		switch r.Type {
+		case "", "unicast":
+			if r.Interface == "" {
+				v.add(p+".interface", "outgoing interface required")
+			} else if v.c.Iface(r.Interface) == nil {
+				v.add(p+".interface", "unknown interface %q", r.Interface)
+			}
+			if r.Gateway != "" {
+				gw, err := netip.ParseAddr(r.Gateway)
+				if err != nil || (dst.IsValid() && gw.Is4() != dst.Addr().Is4()) {
+					v.add(p+".gateway", "gateway must be an IP of the same family")
+				}
+			}
+		case "blackhole", "unreachable":
+		default:
+			v.add(p+".type", "must be unicast, blackhole or unreachable")
+		}
+		if r.Metric < 0 {
+			v.add(p+".metric", "must be >= 0")
+		}
+	}
+}
