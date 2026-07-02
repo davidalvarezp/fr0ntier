@@ -35,3 +35,48 @@ type Sample struct {
 	Value   float64
 	Counter bool
 }
+
+type Collector struct {
+	mu       sync.Mutex
+	prev     map[string]prevVal
+	cpuPrev  [][2]uint64
+	cfg      *config.Config
+	gw       *GatewayMonitor
+	dnsSock  string
+	smartAt  time.Time
+	smart    []Sample
+	hits     map[int]analyze.HitInfo
+	started  time.Time
+	ovpn     map[string][]VPNClient
+	wgPeers  []WGPeerStat
+	ipsecSAs map[string]string
+}
+
+type prevVal struct {
+	v float64
+	t time.Time
+}
+
+func NewCollector(gw *GatewayMonitor, dnsSock string) *Collector {
+	return &Collector{prev: map[string]prevVal{}, gw: gw, dnsSock: dnsSock, hits: map[int]analyze.HitInfo{}, started: time.Now(), ipsecSAs: map[string]string{}}
+}
+
+func (c *Collector) SetConfig(cfg *config.Config) {
+	c.mu.Lock()
+	c.cfg = cfg
+	c.mu.Unlock()
+}
+
+// rate converts a monotonically increasing counter to a per-second rate.
+func (c *Collector) rate(key string, v float64, now time.Time) (float64, bool) {
+	p, ok := c.prev[key]
+	c.prev[key] = prevVal{v, now}
+	if !ok || v < p.v {
+		return 0, false
+	}
+	dt := now.Sub(p.t).Seconds()
+	if dt <= 0 {
+		return 0, false
+	}
+	return (v - p.v) / dt, true
+}
