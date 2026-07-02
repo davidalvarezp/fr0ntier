@@ -117,3 +117,48 @@ function navEl() {
   });
   return side;
 }
+
+// Attribution required by the additional terms of the license (AGPL-3.0 section 7(b), see NOTICE).
+// It is also the interface's "Appropriate Legal Notices" (copyright, no warranty, license, source).
+export function attribution(cls) {
+  return h('footer', { class: cls },
+    h('span', { class: 'attrib' }, h('b', null, 'Vixia'), h('span', { class: 'sep' }, '|'), 'By ',
+      h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'dap')),
+    h('span', { class: 'legal' }, 'Free software under the AGPL-3.0 with no warranty · ',
+      h('a', { href: '#/system/about' }, 'License & source')));
+}
+
+function shell() {
+  const root = $('#root');
+  clear(root);
+  const commitBtn = h('button', { class: 'commitbtn', id: 'commitbtn', onclick: openCommit, title: 'Review and commit the candidate configuration' }, icon('check'), h('span', null, 'Commit'), h('span', { class: 'count hidden' }));
+  const userBtn = h('button', { class: 'userbtn', 'aria-haspopup': 'menu' }, h('span', { class: 'avatar' }, state.me.user.slice(0, 2)), h('span', null, state.me.user));
+  let menu = null;
+  userBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (menu) { menu.remove(); menu = null; return; }
+    menu = h('div', { class: 'menu', role: 'menu' },
+      h('div', { class: 'meta' }, `${state.me.user} · ${state.me.role}`),
+      h('button', { onclick: () => { navigate('/system/admins'); } }, icon('user'), 'My account & 2FA'),
+      h('button', { onclick: () => passwordDialog(false) }, icon('key'), 'Change password'),
+      h('hr'),
+      h('button', { onclick: logout }, icon('logout'), 'Log out'));
+    userBtn.parentElement.appendChild(menu);
+  });
+  document.addEventListener('click', () => { if (menu) { menu.remove(); menu = null; } });
+  const app = h('div', { id: 'app', class: storage('vixia-collapsed') === '1' ? 'collapsed' : '' },
+    h('header', { class: 'topbar' },
+      h('div', { class: 'brand' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'VIXIA'), h('small', null, 'Firewall'))),
+      h('button', { class: 'iconbtn', title: 'Toggle menu', onclick: () => { const a = $('#app'); a.classList.toggle('collapsed'); storage('vixia-collapsed', a.classList.contains('collapsed') ? '1' : '0'); } }, icon('menu')),
+      h('div', { class: 'top-host' }, h('span', { class: 'dot' }), h('b', null, state.me.hostname), h('span', { class: 'muted' }, 'v' + state.me.version)),
+      h('div', { class: 'top-spacer' }),
+      h('span', { id: 'lockpill' }),
+      h('div', { class: 'top-actions' }, commitBtn,
+        h('button', { class: 'iconbtn', title: 'CLI console', onclick: () => navigate('/terminal') }, icon('terminal')),
+        h('button', { class: 'iconbtn', id: 'themebtn', onclick: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }),
+        h('div', { class: 'usermenu' }, userBtn))),
+    navEl(),
+    h('main', { id: 'mainwrap' }, h('div', { id: 'banner' }), h('div', { id: 'main' }), attribution('app-foot')));
+  root.appendChild(app);
+  applyTheme(document.documentElement.dataset.theme);
+}
