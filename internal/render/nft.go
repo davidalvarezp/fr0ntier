@@ -247,3 +247,61 @@ func verdict(a string) string {
 		return "drop"
 	}
 }
+
+// policyRules expands one policy into nft rules.
+func (n *nftCtx) policyRules(p config.Policy) ([]string, error) {
+	c := n.c
+	src, srcAny, err := c.ResolveIntfs(p.SrcIntf)
+	if err != nil {
+		return nil, err
+	}
+	dst, dstAny, err := c.ResolveIntfs(p.DstIntf)
+	if err != nil {
+		return nil, err
+	}
+	sa, err := c.ResolveAddrs(p.SrcAddr)
+	if err != nil {
+		return nil, err
+	}
+	da, err := c.ResolveAddrs(p.DstAddr)
+	if err != nil {
+		return nil, err
+	}
+	specs, svcAny, err := c.ResolveServices(p.Service)
+	if err != nil {
+		return nil, err
+	}
+	if (!srcAny && len(src) == 0) || (!dstAny && len(dst) == 0) {
+		return nil, nil // empty zone: nothing to match
+	}
+	ifm := ifaceMatch("iif", src, srcAny) + ifaceMatch("oif", dst, dstAny)
+	sched := scheduleMatch(c.Schedule(p.Schedule))
+	comment := fmt.Sprintf("comment %q", fmt.Sprintf("vx:pol:%d", p.ID))
+	fams := []int{0}
+	if !sa.Any || !da.Any {
+		fams = []int{4, 6}
+	}
+	var rules []string
+	for _, fam := range fams {
+		var am string
+		if fam != 0 {
+			s1, ok1 := n.addrMatch(fam, "saddr", sa, fmt.Sprintf("fq_p%d_s", p.ID))
+			d1, ok2 := n.addrMatch(fam, "daddr", da, fmt.Sprintf("fq_p%d_d", p.ID))
+			if !ok1 || !ok2 {
+				continue
+			}
+			am = s1 + d1
+		}
+		for _, pm := range protoMatches(specs, svcAny) {
+			if pm.fam != 0 && fam != 0 && pm.fam != fam {
+				continue
+			}
+			match := ifm + am + pm.expr + sched
+			if p.Log {
+				rules = append(rules, match+n.limit()+n.logStmt(fmt.Sprintf("vx:fwd:%d:%s", p.ID, p.Action)))
+			}
+			rules = append(rules, match+"counter "+verdict(p.Action)+" "+comment)
+		}
+	}
+	return rules, nil
+}
