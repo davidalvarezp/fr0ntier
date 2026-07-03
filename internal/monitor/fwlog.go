@@ -74,3 +74,30 @@ func nlAttr(typ uint16, data []byte) []byte {
 	copy(b[4:], data)
 	return b
 }
+
+func nfulCfgMsg(group uint16, family uint8, attrs ...[]byte) []byte {
+	body := []byte{family, 0, 0, 0}
+	binary.BigEndian.PutUint16(body[2:], group)
+	for _, a := range attrs {
+		body = append(body, a...)
+	}
+	h := make([]byte, 16)
+	binary.LittleEndian.PutUint32(h[0:], uint32(16+len(body)))
+	binary.LittleEndian.PutUint16(h[4:], nfnlSubsysULOG<<8|nfulnlMsgConfig)
+	binary.LittleEndian.PutUint16(h[6:], syscall.NLM_F_REQUEST|syscall.NLM_F_ACK)
+	binary.LittleEndian.PutUint32(h[8:], uint32(time.Now().UnixNano()))
+	return append(h, body...)
+}
+
+// ParsePrefix decodes "vx:<chain>:<id>:<action>".
+func ParsePrefix(p string) (chain, id, action string, ok bool) {
+	p = strings.TrimSpace(p)
+	if !strings.HasPrefix(p, "vx:") {
+		return "", "", "", false
+	}
+	f := strings.Split(p[3:], ":")
+	if len(f) != 3 {
+		return "", "", "", false
+	}
+	return f[0], f[1], f[2], true
+}
