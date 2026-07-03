@@ -252,3 +252,45 @@ type StaticLease struct {
 	IP        string `json:"ip"`
 	Interface string `json:"interface"`
 }
+
+type DNS struct {
+	Enabled          bool         `json:"enabled"`
+	Upstreams        []string     `json:"upstreams"`
+	Bootstrap        []string     `json:"bootstrap"`
+	Strategy         string       `json:"strategy"` // failover, parallel, round-robin
+	CacheSize        int          `json:"cache_size"`
+	MinTTL           int          `json:"min_ttl"`
+	MaxTTL           int          `json:"max_ttl"`
+	RegisterDHCP     bool         `json:"register_dhcp"`
+	RebindProtection bool         `json:"rebind_protection"`
+	RateLimitQPS     int          `json:"rate_limit_qps"`
+	QueryLog         bool         `json:"query_log"`
+	QueryLogDays     int          `json:"query_log_days"`
+	AnonymizeClients bool         `json:"anonymize_clients"`
+	Records          []DNSRecord  `json:"records"`
+	Forwarders       []DNSForward `json:"forwarders"`
+	Blocking         DNSBlocking  `json:"blocking"`
+	BypassClients    []string     `json:"bypass_clients"`
+}
+
+type DNSRecord struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Type  string `json:"type"` // A AAAA CNAME TXT MX PTR SRV
+	Value string `json:"value"`
+	TTL   int    `json:"ttl"`
+}
+
+type DNSForward struct {
+	Name    string   `json:"name"` // domain
+	Servers []string `json:"servers"`
+}
+
+type DNSBlocking struct {
+	Enabled     bool        `json:"enabled"`
+	Mode        string      `json:"mode"` // null, nxdomain, refused
+	UpdateHours int         `json:"update_hours"`
+	Lists       []Blocklist `json:"lists"`
+	Allow       []string    `json:"allow"`
+	Deny        []string    `json:"deny"`
+}
