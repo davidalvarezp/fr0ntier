@@ -588,3 +588,48 @@ func stripANSI(s string) string {
 	}
 	return b.String()
 }
+
+// capture streams a pcap file from tcpdump.
+func (s *Server) capture(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	iface := q.Get("iface")
+	if iface == "" || strings.ContainsAny(iface, " ;|&$`") {
+		fail(w, 400, errors.New("interface required"))
+		return
+	}
+	count, _ := strconv.Atoi(q.Get("count"))
+	if count <= 0 || count > 100000 {
+		count = 1000
+	}
+	secs, _ := strconv.Atoi(q.Get("seconds"))
+	if secs <= 0 || secs > 300 {
+		secs = 30
+	}
+	if _, err := exec.LookPath("tcpdump"); err != nil {
+		fail(w, 500, errors.New("tcpdump is not installed"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(secs)*time.Second)
+	defer cancel()
+	args := []string{"-n", "-i", iface, "-c", strconv.Itoa(count), "-s", "0", "-w", "-"}
+	if f := strings.TrimSpace(q.Get("filter")); f != "" {
+		args = append(args, strings.Fields(f)...)
+	}
+	cmd := exec.CommandContext(ctx, "tcpdump", args...)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		fail(w, 500, err)
+		return
+	}
+	if err := cmd.Start(); err != nil {
+		fail(w, 500, err)
+		return
+	}
+	s.audit(r, "packet-capture", map[string]any{"iface": iface, "filter": q.Get("filter")})
+	w.Header().Set("Content-Type", "application/vnd.tcpdump.pcap")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="vixia-%s-%s.pcap"`, iface, time.Now().Format("20060102-150405")))
+	io.Copy(w, out)
+	_ = cmd.Wait()
+}
+
+// ---------------------------------------------------------------- system
