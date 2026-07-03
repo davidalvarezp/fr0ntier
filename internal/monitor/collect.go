@@ -80,3 +80,12 @@ func (c *Collector) rate(key string, v float64, now time.Time) (float64, bool) {
 	}
 	return (v - p.v) / dt, true
 }
+
+func readUint(p string) (uint64, bool) {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
+	return n, err == nil
+}
