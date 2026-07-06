@@ -39,3 +39,9 @@ type Session struct {
 	DNAT    bool   `json:"dnat"`
 	Mark    string `json:"mark,omitempty"`
 }
+
+func (s Session) key() string {
+	return s.Proto + "|" + s.Src + "|" + strconv.Itoa(s.SPort) + "|" + s.Dst + "|" + strconv.Itoa(s.DPort)
+}
+
+var l4names = map[string]bool{"tcp": true, "udp": true, "icmp": true, "icmpv6": true, "sctp": true, "gre": true, "udplite": true, "dccp": true, "unknown": true}
