@@ -43,3 +43,40 @@ func (l Labels) String() string {
 	}
 	return strings.Join(p, ",")
 }
+
+// SeriesKey identifies a series: name{k=v,...}
+func SeriesKey(name string, l Labels) string {
+	if len(l) == 0 {
+		return name
+	}
+	return name + "{" + l.String() + "}"
+}
+
+// ParseLabels parses "k=v,k2=v2".
+func ParseLabels(s string) Labels {
+	l := Labels{}
+	for _, p := range strings.Split(s, ",") {
+		if kv := strings.SplitN(strings.TrimSpace(p), "=", 2); len(kv) == 2 {
+			l[kv[0]] = kv[1]
+		}
+	}
+	return l
+}
+
+// tier is a fixed-resolution ring buffer. Gaps are stored as NaN.
+type tier struct {
+	Res  int64 // seconds per point
+	Size int
+	Last int64 // last slot written
+	vals []float32
+	acc  float64
+	cnt  int
+}
+
+func newTier(res int64, size int) *tier {
+	t := &tier{Res: res, Size: size, vals: make([]float32, size)}
+	for i := range t.vals {
+		t.vals[i] = float32(math.NaN())
+	}
+	return t
+}
