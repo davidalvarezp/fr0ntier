@@ -171,3 +171,66 @@ func (ls *LogStore) Write(e Event) {
 	f.w.Write(b)
 	f.w.WriteByte('\n')
 }
+
+func (ls *LogStore) Flush() {
+	ls.mu.Lock()
+	for _, f := range ls.files {
+		f.w.Flush()
+	}
+	ls.mu.Unlock()
+}
+
+// maintain compresses past days and enforces retention.
+func (ls *LogStore) maintain() {
+	ls.mu.Lock()
+	days, maxMB := ls.days, ls.maxMB
+	ls.mu.Unlock()
+	today := time.Now().UTC().Format("2006-01-02")
+	cut := time.Now().AddDate(0, 0, -days).Format("2006-01-02")
+	type fi struct {
+		path string
+		day  string
+		size int64
+	}
+	var all []fi
+	streams, _ := os.ReadDir(ls.dir)
+	for _, s := range streams {
+		if !s.IsDir() {
+			continue
+		}
+		d := filepath.Join(ls.dir, s.Name())
+		ents, _ := os.ReadDir(d)
+		for _, e := range ents {
+			name := e.Name()
+			day := strings.TrimSuffix(strings.TrimSuffix(name, ".gz"), ".jsonl")
+			p := filepath.Join(d, name)
+			if days > 0 && day < cut {
+				os.Remove(p)
+				continue
+			}
+			if strings.HasSuffix(name, ".jsonl") && day < today && s.Name() != "dns" {
+				if gzipFile(p) == nil {
+					p += ".gz"
+				}
+			}
+			if st, err := os.Stat(p); err == nil {
+				all = append(all, fi{p, day, st.Size()})
+			}
+		}
+	}
+	if maxMB <= 0 {
+		return
+	}
+	var total int64
+	for _, f := range all {
+		total += f.size
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].day < all[j].day })
+	for _, f := range all {
+		if total <= int64(maxMB)<<20 || f.day == today {
+			break
+		}
+		os.Remove(f.path)
+		total -= f.size
+	}
+}
