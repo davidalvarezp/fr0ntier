@@ -82,3 +82,36 @@ func (b *Bus) Subscribe(streams []string, buf int) (<-chan Event, func()) {
 		b.mu.Unlock()
 	}
 }
+
+func (b *Bus) Publish(e Event) {
+	st := e.Stream()
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	for s := range b.subs {
+		if len(s.streams) > 0 && !s.streams[st] && !(s.streams["events"] && st != "metrics") {
+			continue
+		}
+		select {
+		case s.ch <- e:
+		default:
+			s.dropped.Add(1)
+		}
+	}
+}
+
+// ---------------------------------------------------------------- store
+
+// LogStore writes one JSONL file per stream per day; older days are gzipped.
+type LogStore struct {
+	dir   string
+	mu    sync.Mutex
+	files map[string]*logFile
+	days  int
+	maxMB int
+}
+
+type logFile struct {
+	day string
+	fh  *os.File
+	w   *bufio.Writer
+}
