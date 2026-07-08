@@ -115,3 +115,59 @@ type logFile struct {
 	fh  *os.File
 	w   *bufio.Writer
 }
+
+func NewLogStore(dir string, days, maxMB int) *LogStore {
+	_ = os.MkdirAll(dir, 0o750)
+	ls := &LogStore{dir: dir, files: map[string]*logFile{}, days: days, maxMB: maxMB}
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		h := time.NewTicker(time.Hour)
+		ls.maintain()
+		for {
+			select {
+			case <-t.C:
+				ls.Flush()
+			case <-h.C:
+				ls.maintain()
+			}
+		}
+	}()
+	return ls
+}
+
+func (ls *LogStore) SetRetention(days, maxMB int) {
+	ls.mu.Lock()
+	ls.days, ls.maxMB = days, maxMB
+	ls.mu.Unlock()
+}
+
+func (ls *LogStore) Write(e Event) {
+	st := e.Stream()
+	if st == "" || st == "dns" || st == "metrics" { // dns is written by vixia-dns itself
+		return
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		return
+	}
+	day := e.Time().Format("2006-01-02")
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	f := ls.files[st]
+	if f == nil || f.day != day {
+		if f != nil {
+			f.w.Flush()
+			f.fh.Close()
+		}
+		d := filepath.Join(ls.dir, st)
+		_ = os.MkdirAll(d, 0o750)
+		fh, err := os.OpenFile(filepath.Join(d, day+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+		if err != nil {
+			return
+		}
+		f = &logFile{day: day, fh: fh, w: bufio.NewWriterSize(fh, 32*1024)}
+		ls.files[st] = f
+	}
+	f.w.Write(b)
+	f.w.WriteByte('\n')
+}
