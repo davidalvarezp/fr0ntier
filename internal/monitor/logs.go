@@ -234,3 +234,105 @@ func (ls *LogStore) maintain() {
 		total -= f.size
 	}
 }
+
+func gzipFile(p string) error {
+	in, err := os.Open(p)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(p + ".gz.tmp")
+	if err != nil {
+		return err
+	}
+	zw := gzip.NewWriter(out)
+	if _, err := io.Copy(zw, in); err != nil {
+		out.Close()
+		os.Remove(p + ".gz.tmp")
+		return err
+	}
+	zw.Close()
+	out.Close()
+	if err := os.Rename(p+".gz.tmp", p+".gz"); err != nil {
+		return err
+	}
+	return os.Remove(p)
+}
+
+// Query filters log events.
+type Query struct {
+	Stream string            `json:"stream"`
+	From   time.Time         `json:"from"`
+	To     time.Time         `json:"to"`
+	Text   string            `json:"q"`
+	Fields map[string]string `json:"fields"`
+	Limit  int               `json:"limit"`
+}
+
+// Search scans newest files first and returns at most Limit events, newest first.
+func (ls *LogStore) Search(q Query) ([]Event, error) {
+	ls.Flush()
+	if q.Limit <= 0 || q.Limit > 5000 {
+		q.Limit = 500
+	}
+	if q.To.IsZero() {
+		q.To = time.Now()
+	}
+	if q.From.IsZero() {
+		q.From = q.To.Add(-24 * time.Hour)
+	}
+	d := filepath.Join(ls.dir, filepath.Base(q.Stream))
+	ents, err := os.ReadDir(d)
+	if err != nil {
+		return []Event{}, nil
+	}
+	var files []string
+	for _, e := range ents {
+		day := strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".gz"), ".jsonl")
+		if day >= q.From.UTC().Format("2006-01-02") && day <= q.To.UTC().Format("2006-01-02") {
+			files = append(files, filepath.Join(d, e.Name()))
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(files)))
+	text := strings.ToLower(q.Text)
+	out := []Event{}
+	for _, f := range files {
+		ring := make([]Event, 0, q.Limit)
+		err := scanFile(f, func(line []byte) {
+			if text != "" && !strings.Contains(strings.ToLower(string(line)), text) {
+				return
+			}
+			var e Event
+			if json.Unmarshal(line, &e) != nil {
+				return
+			}
+			t := e.Time()
+			if t.Before(q.From) || t.After(q.To) {
+				return
+			}
+			for k, v := range q.Fields {
+				if v != "" && e.Str(k) != v {
+					return
+				}
+			}
+			if len(ring) == q.Limit {
+				copy(ring, ring[1:])
+				ring = ring[:q.Limit-1]
+			}
+			ring = append(ring, e)
+		})
+		if err != nil {
+			continue
+		}
+		for i := len(ring) - 1; i >= 0 && len(out) < q.Limit; i-- {
+			out = append(out, ring[i])
+		}
+		if len(out) >= q.Limit {
+			break
+		}
+	}
+	if out == nil {
+		out = []Event{}
+	}
+	return out, nil
+}
