@@ -76,3 +76,47 @@ export async function dnat(page) {
       { k: 'comment', label: 'Comment', full: true }],
   });
 }
+
+export async function snat(page) {
+  await crudPage(page, {
+    title: 'Source NAT', sub: 'Explicit outbound NAT rules, evaluated before the per-policy NAT option.', section: 'nat.snat', key: 'id', itemLabel: 'SNAT rule', newLabel: 'Create SNAT rule',
+    columns: [{ label: 'ID', k: 'id', num: true }, { label: 'Outgoing', render: (r) => chips(r.out_intf) }, { label: 'Source', render: (r) => chips(r.src_addr) },
+      { label: 'Destination', render: (r) => chips(r.dst_addr) }, { label: 'Translation', render: (r) => (r.translation === 'snat' ? h('span', { class: 'mono' }, '→ ' + r.to_address) : badge(r.translation, r.translation === 'none' ? 'muted' : 'info')) },
+      { label: 'Comment', k: 'comment' }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
+    defaults: () => ({ id: 0, src_addr: ['all'], dst_addr: ['all'] }),
+    fields: [{ k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled' }, { k: 'out_intf', label: 'Outgoing interface / zone', type: 'tags', suggest: 'intf' },
+      { k: 'src_addr', label: 'Source', type: 'tags', suggest: 'addresses' }, { k: 'dst_addr', label: 'Destination', type: 'tags', suggest: 'addresses' },
+      { k: 'translation', label: 'Translation', type: 'select', options: [['masquerade', 'Masquerade (interface address)'], ['snat', 'Static SNAT'], ['none', 'No NAT (exempt)']] },
+      { k: 'to_address', label: 'Translate to', show: (o) => o.translation === 'snat' }, { k: 'comment', label: 'Comment', full: true }],
+  });
+}
+
+export async function addresses(page) {
+  await crudPage(page, {
+    title: 'Addresses', sub: 'Hosts, subnets, ranges and FQDN objects (FQDNs are re-resolved every minute).', section: 'addresses', itemLabel: 'Address', newLabel: 'Create address',
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Type', k: 'type', render: (r) => badge(r.type, r.type === 'fqdn' ? 'info' : 'muted') },
+      { label: 'Value', k: 'value', render: (r) => h('span', { class: 'mono' }, r.value) }, { label: 'Description', k: 'description' }],
+    fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'type', label: 'Type', type: 'select', options: [['subnet', 'IP / subnet'], ['range', 'IP range'], ['fqdn', 'FQDN']] },
+      { k: 'value', label: 'Value', placeholder: '192.168.10.0/24 · 10.0.0.5-10.0.0.9 · host.example.com' }, { k: 'description', label: 'Description' }],
+  });
+}
+
+export async function addressGroups(page) {
+  await crudPage(page, {
+    title: 'Address Groups', section: 'address_groups', itemLabel: 'Address group', newLabel: 'Create group',
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Members', render: (r) => chips(r.members) }, { label: 'Description', k: 'description' }],
+    fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'description', label: 'Description' }, { k: 'members', label: 'Members', type: 'tags', suggest: 'addresses' }],
+  });
+}
+
+export async function services(page) {
+  await crudPage(page, {
+    title: 'Services', sub: 'Predefined and custom protocol/port definitions', section: 'services', itemLabel: 'Service', newLabel: 'Create service',
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Protocol', k: 'protocol', render: (r) => badge(r.protocol.toUpperCase(), 'muted') },
+      { label: 'Ports / type', render: (r) => h('span', { class: 'mono' }, r.ports || r.icmp_type || (r.proto_number ? 'proto ' + r.proto_number : 'any')) }, { label: 'Description', k: 'description' }],
+    fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'protocol', label: 'Protocol', type: 'select', options: ['tcp', 'udp', 'tcp/udp', 'icmp', 'icmpv6', 'ip'] },
+      { k: 'ports', label: 'Destination ports', placeholder: '80,443,8000-8100', show: (o) => ['tcp', 'udp', 'tcp/udp'].includes(o.protocol) },
+      { k: 'icmp_type', label: 'ICMP type', placeholder: 'echo-request (empty = all)', show: (o) => o.protocol.startsWith('icmp') },
+      { k: 'proto_number', label: 'IP protocol number (0 = any)', type: 'number', show: (o) => o.protocol === 'ip' }, { k: 'description', label: 'Description', full: true }],
+  });
+}
