@@ -294,3 +294,41 @@ type DNSBlocking struct {
 	Allow       []string    `json:"allow"`
 	Deny        []string    `json:"deny"`
 }
+
+type Blocklist struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	Enabled bool   `json:"enabled"`
+}
+
+// ---------------------------------------------------------------- VPN
+
+type WGTunnel struct {
+	Name         string   `json:"name"`
+	Enabled      bool     `json:"enabled"`
+	Description  string   `json:"description"`
+	PrivateKey   string   `json:"private_key"`
+	ListenPort   int      `json:"listen_port"`
+	Addresses    []string `json:"addresses"`
+	MTU          int      `json:"mtu"`
+	Role         string   `json:"role"`
+	DefaultRoute bool     `json:"default_route"`
+	Metric       int      `json:"metric"`
+	Underlay     string   `json:"underlay"`
+	AllowAccess  []string `json:"allow_access"`
+	PublicHost   string   `json:"public_host"`
+	ClientDNS    []string `json:"client_dns"`
+	Peers        []WGPeer `json:"peers"`
+}
+
+type WGPeer struct {
+	Name            string   `json:"name"`
+	Enabled         bool     `json:"enabled"`
+	PublicKey       string   `json:"public_key"`
+	PrivateKey      string   `json:"private_key"` // optional, kept only for client config export
+	PresharedKey    string   `json:"preshared_key"`
+	Endpoint        string   `json:"endpoint"`
+	AllowedIPs      []string `json:"allowed_ips"`
+	Keepalive       int      `json:"keepalive"`
+	RouteAllowedIPs bool     `json:"route_allowed_ips"`
+}
