@@ -80,3 +80,50 @@ func newTier(res int64, size int) *tier {
 	}
 	return t
 }
+
+func (t *tier) add(ts int64, v float64) {
+	slot := ts / t.Res
+	switch {
+	case slot == t.Last:
+		t.acc += v
+		t.cnt++
+	case slot > t.Last:
+		gap := slot - t.Last
+		if t.Last > 0 && gap > 1 {
+			n := gap - 1
+			if n > int64(t.Size) {
+				n = int64(t.Size)
+			}
+			for i := int64(1); i <= n; i++ {
+				t.vals[(t.Last+i)%int64(t.Size)] = float32(math.NaN())
+			}
+		}
+		t.Last, t.acc, t.cnt = slot, v, 1
+	default:
+		return // out of order, ignore
+	}
+	t.vals[slot%int64(t.Size)] = float32(t.acc / float64(t.cnt))
+}
+
+func (t *tier) span() int64 { return t.Res * int64(t.Size) }
+
+type Point struct {
+	T int64    `json:"t"`
+	V *float64 `json:"v"`
+}
+
+func (t *tier) query(from, to int64) []Point {
+	out := []Point{}
+	first := t.Last - int64(t.Size) + 1
+	for slot := from / t.Res; slot <= to/t.Res; slot++ {
+		p := Point{T: slot * t.Res}
+		if slot >= first && slot <= t.Last {
+			v := float64(t.vals[slot%int64(t.Size)])
+			if !math.IsNaN(v) {
+				p.V = &v
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
