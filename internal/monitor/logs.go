@@ -336,3 +336,44 @@ func (ls *LogStore) Search(q Query) ([]Event, error) {
 	}
 	return out, nil
 }
+
+func scanFile(path string, fn func([]byte)) error {
+	fh, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer fh.Close()
+	var r io.Reader = fh
+	if strings.HasSuffix(path, ".gz") {
+		zr, err := gzip.NewReader(fh)
+		if err != nil {
+			return err
+		}
+		defer zr.Close()
+		r = zr
+	}
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		fn(sc.Bytes())
+	}
+	return sc.Err()
+}
+
+// Streams returns the streams with stored logs and their disk usage.
+func (ls *LogStore) Streams() map[string]int64 {
+	out := map[string]int64{}
+	streams, _ := os.ReadDir(ls.dir)
+	for _, s := range streams {
+		if !s.IsDir() {
+			continue
+		}
+		ents, _ := os.ReadDir(filepath.Join(ls.dir, s.Name()))
+		for _, e := range ents {
+			if i, err := e.Info(); err == nil {
+				out[s.Name()] += i.Size()
+			}
+		}
+	}
+	return out
+}
