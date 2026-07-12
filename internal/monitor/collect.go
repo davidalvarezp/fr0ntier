@@ -549,3 +549,35 @@ func nftCounters(js string) (packets, bytes map[string]float64) {
 	}
 	return
 }
+
+// PolicyHits returns per-policy hit information for the analyzer.
+func (c *Collector) PolicyHits() map[int]analyze.HitInfo {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[int]analyze.HitInfo{}
+	for k, v := range c.hits {
+		out[k] = v
+	}
+	return out
+}
+
+// VPNClient is a connected OpenVPN client.
+type VPNClient struct {
+	Name    string `json:"name"`
+	Real    string `json:"real_address"`
+	Virtual string `json:"virtual_address"`
+	RxBytes uint64 `json:"rx_bytes"`
+	TxBytes uint64 `json:"tx_bytes"`
+	Since   int64  `json:"since"`
+}
+
+type WGPeerStat struct {
+	Tunnel     string `json:"tunnel"`
+	Peer       string `json:"peer"`
+	Endpoint   string `json:"endpoint"`
+	AllowedIPs string `json:"allowed_ips"`
+	Handshake  int64  `json:"latest_handshake"`
+	RxBytes    uint64 `json:"rx_bytes"`
+	TxBytes    uint64 `json:"tx_bytes"`
+	Up         bool   `json:"up"`
+}
