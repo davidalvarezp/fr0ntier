@@ -496,3 +496,56 @@ func labelsOf(kv []string) Labels {
 	}
 	return l
 }
+
+func readStr(p string) string {
+	b, _ := os.ReadFile(p)
+	return strings.TrimSpace(string(b))
+}
+
+func cmdOut(ctx context.Context, name string, args ...string) (string, error) {
+	if _, err := exec.LookPath(name); err != nil {
+		return "", err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	b, err := exec.CommandContext(cctx, name, args...).Output()
+	return string(b), err
+}
+
+// nftCounters sums rule counters by their "vx:" comment.
+func nftCounters(js string) (packets, bytes map[string]float64) {
+	packets, bytes = map[string]float64{}, map[string]float64{}
+	var doc struct {
+		Nftables []map[string]json.RawMessage `json:"nftables"`
+	}
+	if json.Unmarshal([]byte(js), &doc) != nil {
+		return
+	}
+	for _, o := range doc.Nftables {
+		raw, ok := o["rule"]
+		if !ok {
+			continue
+		}
+		var r struct {
+			Comment string            `json:"comment"`
+			Expr    []json.RawMessage `json:"expr"`
+		}
+		if json.Unmarshal(raw, &r) != nil || !strings.HasPrefix(r.Comment, "vx:") {
+			continue
+		}
+		key := strings.TrimPrefix(r.Comment, "vx:")
+		for _, e := range r.Expr {
+			var ce struct {
+				Counter *struct {
+					Packets float64 `json:"packets"`
+					Bytes   float64 `json:"bytes"`
+				} `json:"counter"`
+			}
+			if json.Unmarshal(e, &ce) == nil && ce.Counter != nil {
+				packets[key] += ce.Counter.Packets
+				bytes[key] += ce.Counter.Bytes
+			}
+		}
+	}
+	return
+}
