@@ -85,3 +85,93 @@ func demoConfig(p *paths.Paths, log *slog.Logger) error {
 	log.Warn("development mode: demo configuration created", "user", "admin", "password", "VixiaDemo!2026")
 	return nil
 }
+
+func cmdServe(args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	root := fs.String("root", "", "filesystem root prefix (dry-run sandbox)")
+	dev := fs.Bool("dev", false, "development mode: dry-run, sandbox root, demo configuration")
+	listen := fs.String("listen", "", "override HTTPS listen address")
+	lv := fs.String("log-level", "info", "debug | info | warn")
+	fs.Parse(args)
+	log := logger(*lv)
+	if *dev && *root == "" {
+		*root = "./.vixia-dev"
+	}
+	p := paths.New(*root)
+	if err := p.Ensure(); err != nil {
+		return err
+	}
+	var run sysx.Runner = sysx.Exec{}
+	if *dev || *root != "" {
+		f, _ := os.OpenFile(p.RunFile("dryrun.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		run = &sysx.Dry{Log: f}
+		log.Warn("DRY-RUN: no system command is executed, files are rendered under " + *root)
+	}
+	if !config.Exists(p) {
+		if !*dev {
+			return errors.New("no configuration found: run `vixia init` (install.sh does it for you)")
+		}
+		if err := demoConfig(p, log); err != nil {
+			return err
+		}
+	}
+	store, err := config.Open(p)
+	if err != nil {
+		return err
+	}
+	am, err := auth.Open(p.EtcFile("users.json"))
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	mon := monitor.New(p, log, run.DryRun())
+	eng := engine.New(store, p, run, log)
+	srv := &api.Server{P: p, Store: store, Engine: eng, Auth: am, Mon: mon, Log: log, Run: run, Listen: *listen}
+	srv.Backup = func() (string, error) { return writeBackup(p, srv) }
+	srv.Factory = func(user string) error { return factoryReset(p, store, eng, user) }
+	eng.OnEvent(func(kind string, f map[string]any) {
+		f["action"] = kind
+		if _, ok := f["severity"]; !ok {
+			f["severity"] = "info"
+			if strings.Contains(kind, "rollback") || strings.Contains(kind, "failed") {
+				f["severity"] = "warning"
+			}
+		}
+		mon.Publish(monitor.NewEvent("audit", f))
+	})
+	eng.OnApply(mon.Configure)
+	eng.OnApply(srv.Configure)
+
+	running := store.Running()
+	mon.Configure(running)
+	if err := eng.Boot(); err != nil {
+		log.Error("applying the running configuration at boot failed - the web interface stays available to fix it", "err", err)
+	}
+	mon.Start(ctx)
+	eng.StartFQDN(ctx)
+	if err := srv.Start(store.Running()); err != nil {
+		return err
+	}
+	go cliSocket(ctx, p, srv, log)
+	mon.Publish(monitor.NewEvent("system", map[string]any{"event": "started", "version": version.Version, "severity": "info"}))
+	sdNotify("READY=1\nSTATUS=Vixia " + version.Version + " running")
+	wd := time.NewTicker(20 * time.Second)
+	defer wd.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			log.Info("shutting down")
+			sdNotify("STOPPING=1")
+			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			srv.Shutdown(sctx)
+			cancel()
+			_ = mon.DB.Save()
+			mon.Logs.Flush()
+			return nil
+		case <-wd.C:
+			sdNotify("WATCHDOG=1")
+		}
+	}
+}
