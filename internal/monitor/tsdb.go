@@ -127,3 +127,47 @@ func (t *tier) query(from, to int64) []Point {
 	}
 	return out
 }
+
+type Series struct {
+	Name   string `json:"name"`
+	Labels Labels `json:"labels"`
+	tiers  []*tier
+	lastV  float64
+	lastT  int64
+	dirty  bool
+}
+
+// Retention defines the tiers.
+type Retention struct {
+	RawRes      int64
+	RawHours    int
+	MinuteDays  int
+	FiveMinDays int
+	HourDays    int
+}
+
+func (r Retention) tiers() []*tier {
+	if r.RawRes <= 0 {
+		r.RawRes = 10
+	}
+	return []*tier{
+		newTier(r.RawRes, int(int64(r.RawHours)*3600/r.RawRes)),
+		newTier(60, r.MinuteDays*1440),
+		newTier(300, r.FiveMinDays*288),
+		newTier(3600, r.HourDays*24),
+	}
+}
+
+type DB struct {
+	mu     sync.RWMutex
+	dir    string
+	ret    Retention
+	series map[string]*Series
+}
+
+func OpenDB(dir string, ret Retention) *DB {
+	db := &DB{dir: dir, ret: ret, series: map[string]*Series{}}
+	_ = os.MkdirAll(dir, 0o750)
+	db.load()
+	return db
+}

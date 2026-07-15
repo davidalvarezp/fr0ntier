@@ -670,3 +670,38 @@ func collectSMART(ctx context.Context) []Sample {
 	}
 	return out
 }
+
+// DNSStats queries vixia-dns over its unix socket.
+func DNSStats(ctx context.Context, sock string) (*dns.Report, error) {
+	var r dns.Report
+	err := DNSGet(ctx, sock, "/stats?top=15", &r)
+	return &r, err
+}
+
+// DNSGet performs a GET on the vixia-dns control socket.
+func DNSGet(ctx context.Context, sock, path string, v any) error {
+	return dnsDo(ctx, sock, http.MethodGet, path, v)
+}
+
+// DNSPost performs a POST on the vixia-dns control socket.
+func DNSPost(ctx context.Context, sock, path string, v any) error {
+	return dnsDo(ctx, sock, http.MethodPost, path, v)
+}
+
+func dnsDo(ctx context.Context, sock, method, path string, v any) error {
+	cl := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", sock)
+		}}}
+	req, err := http.NewRequestWithContext(ctx, method, "http://dns"+path, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := cl.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return json.NewDecoder(resp.Body).Decode(v)
+}
