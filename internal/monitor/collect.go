@@ -581,3 +581,92 @@ type WGPeerStat struct {
 	TxBytes    uint64 `json:"tx_bytes"`
 	Up         bool   `json:"up"`
 }
+
+// VPNStatus returns the last collected VPN state.
+func (c *Collector) VPNStatus() (wg []WGPeerStat, ovpn map[string][]VPNClient, ipsec map[string]string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	o := map[string][]VPNClient{}
+	for k, v := range c.ovpn {
+		o[k] = append([]VPNClient(nil), v...)
+	}
+	is := map[string]string{}
+	for k, v := range c.ipsecSAs {
+		is[k] = v
+	}
+	return append([]WGPeerStat{}, c.wgPeers...), o, is
+}
+
+func readOVPNStatus(p string) []VPNClient {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil
+	}
+	out := []VPNClient{}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Split(l, ",")
+		if len(f) >= 9 && f[0] == "CLIENT_LIST" {
+			rx, _ := strconv.ParseUint(f[5], 10, 64)
+			tx, _ := strconv.ParseUint(f[6], 10, 64)
+			since, _ := strconv.ParseInt(f[8], 10, 64)
+			out = append(out, VPNClient{Name: f[1], Real: f[2], Virtual: f[3], RxBytes: rx, TxBytes: tx, Since: since})
+		}
+	}
+	return out
+}
+
+func collectSMART(ctx context.Context) []Sample {
+	out := []Sample{}
+	if _, err := exec.LookPath("smartctl"); err != nil {
+		return nil
+	}
+	ents, _ := os.ReadDir("/sys/block")
+	for _, e := range ents {
+		d := e.Name()
+		if !(strings.HasPrefix(d, "nvme") || strings.HasPrefix(d, "sd")) {
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		b, _ := exec.CommandContext(cctx, "smartctl", "-j", "-a", "/dev/"+d).Output()
+		cancel()
+		var s struct {
+			Temperature struct {
+				Current float64 `json:"current"`
+			} `json:"temperature"`
+			PowerOn struct {
+				Hours float64 `json:"hours"`
+			} `json:"power_on_time"`
+			Status struct {
+				Passed *bool `json:"passed"`
+			} `json:"smart_status"`
+			NVMe struct {
+				PercentageUsed float64 `json:"percentage_used"`
+				MediaErrors    float64 `json:"media_errors"`
+				DataWritten    float64 `json:"data_units_written"`
+			} `json:"nvme_smart_health_information_log"`
+		}
+		if json.Unmarshal(b, &s) != nil {
+			continue
+		}
+		l := Labels{"device": d}
+		if s.Temperature.Current > 0 {
+			out = append(out, Sample{Name: "vixia_disk_temperature_celsius", Labels: l, Value: s.Temperature.Current})
+		}
+		if s.PowerOn.Hours > 0 {
+			out = append(out, Sample{Name: "vixia_disk_power_on_hours", Labels: l, Value: s.PowerOn.Hours})
+		}
+		if s.Status.Passed != nil {
+			v := 0.0
+			if *s.Status.Passed {
+				v = 1
+			}
+			out = append(out, Sample{Name: "vixia_disk_smart_passed", Labels: l, Value: v})
+		}
+		if strings.HasPrefix(d, "nvme") {
+			out = append(out, Sample{Name: "vixia_disk_wear_percent", Labels: l, Value: s.NVMe.PercentageUsed},
+				Sample{Name: "vixia_disk_media_errors", Labels: l, Value: s.NVMe.MediaErrors},
+				Sample{Name: "vixia_disk_written_tb", Labels: l, Value: s.NVMe.DataWritten * 512000 / 1e12})
+		}
+	}
+	return out
+}
