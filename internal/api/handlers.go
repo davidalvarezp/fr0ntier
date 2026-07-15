@@ -633,3 +633,15 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------- system
+
+type nicInfo struct {
+	Name     string `json:"name"`
+	MAC      string `json:"mac"`
+	Driver   string `json:"driver"`
+	Speed    int    `json:"speed"`
+	State    string `json:"state"`
+	WiFi     bool   `json:"wifi"`
+	Virtual  bool   `json:"virtual"`
+	Bus      string `json:"bus"`
+	Assigned string `json:"assigned"`
+}
