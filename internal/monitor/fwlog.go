@@ -101,3 +101,70 @@ func ParsePrefix(p string) (chain, id, action string, ok bool) {
 	}
 	return f[0], f[1], f[2], true
 }
+
+// PacketFields decodes the L3/L4 header of a logged packet.
+func PacketFields(pkt []byte, ev Event) {
+	if len(pkt) < 1 {
+		return
+	}
+	var proto int
+	var l4 []byte
+	switch pkt[0] >> 4 {
+	case 4:
+		if len(pkt) < 20 {
+			return
+		}
+		ihl := int(pkt[0]&0xf) * 4
+		ev["src"] = netip.AddrFrom4([4]byte(pkt[12:16])).String()
+		ev["dst"] = netip.AddrFrom4([4]byte(pkt[16:20])).String()
+		ev["len"] = int(binary.BigEndian.Uint16(pkt[2:]))
+		ev["ttl"] = int(pkt[8])
+		ev["family"] = "ipv4"
+		proto = int(pkt[9])
+		if len(pkt) > ihl {
+			l4 = pkt[ihl:]
+		}
+	case 6:
+		if len(pkt) < 40 {
+			return
+		}
+		ev["src"] = netip.AddrFrom16([16]byte(pkt[8:24])).String()
+		ev["dst"] = netip.AddrFrom16([16]byte(pkt[24:40])).String()
+		ev["len"] = int(binary.BigEndian.Uint16(pkt[4:])) + 40
+		ev["family"] = "ipv6"
+		proto = int(pkt[6])
+		l4 = pkt[40:]
+	default:
+		return
+	}
+	switch proto {
+	case 6:
+		ev["proto"] = "tcp"
+		if len(l4) >= 14 {
+			ev["sport"] = int(binary.BigEndian.Uint16(l4[0:]))
+			ev["dport"] = int(binary.BigEndian.Uint16(l4[2:]))
+			fl := l4[13]
+			var s []string
+			for i, n := range []string{"FIN", "SYN", "RST", "PSH", "ACK", "URG"} {
+				if fl&(1<<i) != 0 {
+					s = append(s, n)
+				}
+			}
+			ev["tcp_flags"] = strings.Join(s, ",")
+		}
+	case 17:
+		ev["proto"] = "udp"
+		if len(l4) >= 4 {
+			ev["sport"] = int(binary.BigEndian.Uint16(l4[0:]))
+			ev["dport"] = int(binary.BigEndian.Uint16(l4[2:]))
+		}
+	case 1, 58:
+		ev["proto"] = map[int]string{1: "icmp", 58: "icmpv6"}[proto]
+		if len(l4) >= 2 {
+			ev["icmp_type"] = int(l4[0])
+			ev["icmp_code"] = int(l4[1])
+		}
+	default:
+		ev["proto"] = strconv.Itoa(proto)
+	}
+}
