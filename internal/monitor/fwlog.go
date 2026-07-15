@@ -168,3 +168,29 @@ func PacketFields(pkt []byte, ev Event) {
 		ev["proto"] = strconv.Itoa(proto)
 	}
 }
+
+func firewallEvent(prefix string) Event {
+	chain, id, action, ok := ParsePrefix(prefix)
+	if !ok {
+		return nil
+	}
+	ev := NewEvent("firewall", map[string]any{"chain": chain, "action": action})
+	switch chain {
+	case "fwd":
+		if id == "default" {
+			ev["policy"] = "implicit-deny"
+		} else {
+			ev["policy_id"], _ = strconv.Atoi(id)
+		}
+	case "in":
+		ev["policy"] = "local-in-" + id
+	case "dnat":
+		ev["dnat_id"], _ = strconv.Atoi(id)
+	}
+	if action == "deny" || action == "reject" {
+		ev["severity"] = "warning"
+	} else {
+		ev["severity"] = "info"
+	}
+	return ev
+}
