@@ -37,3 +37,84 @@ func fullConfig(t *testing.T) *config.Config {
 	}
 	return c
 }
+
+func TestNftablesRulesetIsAcceptedByKernel(t *testing.T) {
+	c := fullConfig(t)
+	b, err := All(c, Env{PKI: &PKI{Dir: t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nft string
+	for _, f := range b.Files {
+		if f.Path == "/etc/vixia/nftables.nft" {
+			nft = string(f.Content)
+		}
+	}
+	for _, want := range []string{"dnat ip to 192.168.10.5:80", "snat ip to 203.0.113.9", `meta hour "22:00"-"06:00"`, "192.168.10.0-192.168.10.200", "@fq_p2_d4", "reject", "vx:pol:2"} {
+		if !strings.Contains(nft, want) {
+			t.Errorf("ruleset missing %q", want)
+		}
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("nft -c needs root")
+	}
+	if _, err := exec.LookPath("nft"); err != nil {
+		t.Skip("nft not installed")
+	}
+	p := filepath.Join(t.TempDir(), "r.nft")
+	os.WriteFile(p, []byte(nft), 0o600)
+	if out, err := exec.Command("nft", "-c", "-f", p).CombinedOutput(); err != nil {
+		if strings.Contains(string(out), "Operation not permitted") {
+			t.Skip("netlink not permitted")
+		}
+		t.Fatalf("kernel rejected ruleset: %s\n%s", out, nft)
+	}
+}
+
+func TestMergeAddrs(t *testing.T) {
+	items := []config.AddrItem{}
+	for _, v := range []string{"10.0.0.0/24", "10.0.1.0/24", "10.0.0.5", "10.0.3.1-10.0.3.9"} {
+		it, _ := config.ParseAddrValue(v)
+		items = append(items, it)
+	}
+	got := strings.Join(MergeAddrs(items), ",")
+	if got != "10.0.0.0/23,10.0.3.1-10.0.3.9" {
+		t.Fatalf("got %s", got)
+	}
+}
+
+func TestWireGuardKeysAndClient(t *testing.T) {
+	c := fullConfig(t)
+	c.WireGuard[0].PublicHost = "vpn.example.org"
+	priv, pub, _ := GenerateWGKey()
+	c.WireGuard[0].Peers[0].PrivateKey, c.WireGuard[0].Peers[0].PublicKey = priv, pub
+	if p2, _ := WGPublicKey(priv); p2 != pub {
+		t.Fatal("public key derivation mismatch")
+	}
+	conf, err := WGClientConfig(c, "wg0", "p", true)
+	if err != nil || !strings.Contains(conf, "Endpoint = vpn.example.org:51820") || !strings.Contains(conf, priv) {
+		t.Fatalf("client config: %v\n%s", err, conf)
+	}
+}
+
+func TestOpenVPNPKI(t *testing.T) {
+	c := fullConfig(t)
+	c.OpenVPN = append(c.OpenVPN, config.OpenVPN{Name: "ovpn1", Enabled: true, Mode: "server", Proto: "udp", Port: 1194, Network: "10.8.0.0/24", Cipher: "AES-256-GCM",
+		Clients: []config.OpenVPNClient{{Name: "laptop", Enabled: true}}})
+	pki := &PKI{Dir: t.TempDir()}
+	if _, err := All(c, Env{PKI: pki}); err != nil {
+		t.Fatal(err)
+	}
+	prof, err := pki.ClientProfile(c, "ovpn1", "laptop")
+	if err != nil || !strings.Contains(prof, "<tls-crypt>") || !strings.Contains(prof, "BEGIN CERTIFICATE") {
+		t.Fatalf("profile: %v", err)
+	}
+	c.OpenVPN[0].Clients[0].Enabled = false
+	if _, err := All(c, Env{PKI: pki}); err != nil {
+		t.Fatal(err)
+	}
+	idx, _ := os.ReadFile(filepath.Join(pki.Dir, "openvpn", "ovpn1", "index.json"))
+	if !strings.Contains(string(idx), `"revoked": true`) {
+		t.Fatalf("client not revoked: %s", idx)
+	}
+}
