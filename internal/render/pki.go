@@ -221,3 +221,68 @@ func (p *PKI) EnsureOpenVPN(o config.OpenVPN) error {
 	ib, _ := json.MarshalIndent(idx, "", "  ")
 	return sysx.WriteAtomic(filepath.Join(dir, "index.json"), ib, 0o600)
 }
+
+// ClientProfile builds an inline .ovpn profile for a client.
+func (p *PKI) ClientProfile(c *config.Config, inst, client string) (string, error) {
+	var o *config.OpenVPN
+	for i := range c.OpenVPN {
+		if c.OpenVPN[i].Name == inst {
+			o = &c.OpenVPN[i]
+		}
+	}
+	if o == nil || o.Mode != "server" {
+		return "", fmt.Errorf("openvpn server %q not found", inst)
+	}
+	dir := p.dir(inst)
+	rd := func(n string) (string, error) {
+		b, err := os.ReadFile(filepath.Join(dir, n))
+		if err != nil {
+			return "", fmt.Errorf("%s not issued yet - commit the configuration first", n)
+		}
+		return strings.TrimSpace(string(b)), nil
+	}
+	ca, err := rd("ca.crt")
+	if err != nil {
+		return "", err
+	}
+	crt, err := rd("clients/" + client + ".crt")
+	if err != nil {
+		return "", err
+	}
+	key, err := rd("clients/" + client + ".key")
+	if err != nil {
+		return "", err
+	}
+	tc, err := rd("tc.key")
+	if err != nil {
+		return "", err
+	}
+	host := nzs(o.PublicHost, "<FIREWALL-PUBLIC-ADDRESS>")
+	return fmt.Sprintf(`# Vixia OpenVPN profile - %s / %s
+client
+dev tun
+proto %s
+remote %s %d
+resolv-retry infinite
+nobind
+persist-key
+persist-tun
+remote-cert-tls server
+data-ciphers %s:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+auth SHA256
+tls-version-min 1.2
+verb 3
+<ca>
+%s
+</ca>
+<cert>
+%s
+</cert>
+<key>
+%s
+</key>
+<tls-crypt>
+%s
+</tls-crypt>
+`, inst, client, o.Proto, host, o.Port, o.Cipher, ca, crt, key, tc), nil
+}

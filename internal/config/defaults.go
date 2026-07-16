@@ -182,3 +182,124 @@ type InitOptions struct {
 	LANAddr  string // e.g. 192.168.10.1/24
 	Timezone string
 }
+
+// Init builds an initial configuration. The management interface keeps
+// HTTPS/SSH/ping access so the installer never locks the administrator out.
+func Init(o InitOptions) (*Config, error) {
+	c := Default()
+	if o.Hostname != "" {
+		c.System.Hostname = o.Hostname
+	}
+	if o.Timezone != "" {
+		c.System.Timezone = o.Timezone
+	}
+	if o.LANAddr == "" {
+		o.LANAddr = "192.168.10.1/24"
+	}
+	if o.MgmtMode == "" {
+		o.MgmtMode = "dhcp"
+	}
+	for _, n := range o.NICs {
+		it := Interface{Name: n.Name, Type: IfPhysical, MAC: strings.ToLower(n.MAC), Enabled: true, Role: "undefined", Mode: "none",
+			Addresses: []string{}, AllowAccess: []string{}, Members: []string{}, IPv6Mode: "none",
+			Monitor: GatewayMonitor{IntervalSec: 5, FailCount: 3}}
+		if n.WiFi {
+			it.Type = IfWiFi
+			it.WiFi = WiFi{Mode: "ap", Security: "wpa2", Country: "ES", Band: "2.4", Channel: 6}
+			it.Enabled = false
+		}
+		c.Interfaces = append(c.Interfaces, it)
+	}
+	find := func(name string) *Interface {
+		for i := range c.Interfaces {
+			if c.Interfaces[i].Name == name {
+				return &c.Interfaces[i]
+			}
+		}
+		return nil
+	}
+	firstOf := func(wifi bool, skip string) *Interface {
+		for i := range c.Interfaces {
+			if (c.Interfaces[i].Type == IfWiFi) == wifi && c.Interfaces[i].Name != skip {
+				return &c.Interfaces[i]
+			}
+		}
+		return nil
+	}
+	setMgmt := func(it *Interface, role string) {
+		it.Role = role
+		it.Enabled = true
+		it.Mode = o.MgmtMode
+		if o.MgmtMode == "static" {
+			it.Addresses = []string{o.MgmtAddr}
+			it.Gateway = o.MgmtGW
+		}
+		it.AllowAccess = []string{"https", "ssh", "ping"}
+	}
+	lan := func(it *Interface) {
+		it.Role = "lan"
+		it.Enabled = true
+		it.Mode = "static"
+		it.Addresses = []string{o.LANAddr}
+		it.AllowAccess = []string{"https", "ssh", "ping", "dns", "dhcp", "ntp"}
+		start, end, gw, err := dhcpRange(o.LANAddr)
+		if err == nil {
+			c.DHCP.Servers = append(c.DHCP.Servers, DHCPServer{Interface: it.Name, Enabled: true, RangeStart: start, RangeEnd: end,
+				LeaseTime: "12h", Gateway: gw, DNSServers: []string{gw}, Domain: c.System.Domain, NTPServers: []string{gw}, Options: []string{}})
+		}
+	}
+	mgmt := find(o.MgmtIf)
+	if mgmt == nil && len(c.Interfaces) > 0 {
+		mgmt = firstOf(false, "")
+	}
+	switch o.Preset {
+	case "router": // mgmt NIC = WAN (DHCP from upstream), second NIC = LAN
+		if mgmt == nil {
+			return nil, fmt.Errorf("preset router needs at least one ethernet port")
+		}
+		setMgmt(mgmt, "wan")
+		mgmt.Monitor = GatewayMonitor{Enabled: true, Target: "9.9.9.9", IntervalSec: 5, FailCount: 3}
+		l := firstOf(false, mgmt.Name)
+		if l == nil {
+			return nil, fmt.Errorf("preset router needs a second ethernet port")
+		}
+		lan(l)
+		c.Zones = append(c.Zones, Zone{Name: "WAN", Interfaces: []string{mgmt.Name}, IntraZone: "deny"}, Zone{Name: "LAN", Interfaces: []string{l.Name}, IntraZone: "allow"})
+		c.Policies = append(c.Policies, Policy{ID: 1, Name: "LAN-to-Internet", Enabled: true, SrcIntf: []string{"LAN"}, DstIntf: []string{"WAN"},
+			SrcAddr: []string{"all"}, DstAddr: []string{"all"}, Service: []string{"ALL"}, Schedule: "always", Action: "accept", Log: true, NAT: true})
+	case "wifi-lan": // ethernet = WAN, onboard Wi-Fi = LAN access point
+		if mgmt == nil {
+			return nil, fmt.Errorf("preset wifi-lan needs an ethernet port")
+		}
+		setMgmt(mgmt, "wan")
+		mgmt.Monitor = GatewayMonitor{Enabled: true, Target: "9.9.9.9", IntervalSec: 5, FailCount: 3}
+		w := firstOf(true, "")
+		if w == nil {
+			return nil, fmt.Errorf("preset wifi-lan needs a Wi-Fi adapter")
+		}
+		lan(w)
+		w.WiFi.SSID = "vixia"
+		w.WiFi.PSK = "change-me-now"
+		c.Zones = append(c.Zones, Zone{Name: "WAN", Interfaces: []string{mgmt.Name}, IntraZone: "deny"}, Zone{Name: "LAN", Interfaces: []string{w.Name}, IntraZone: "allow"})
+		c.Policies = append(c.Policies, Policy{ID: 1, Name: "LAN-to-Internet", Enabled: true, SrcIntf: []string{"LAN"}, DstIntf: []string{"WAN"},
+			SrcAddr: []string{"all"}, DstAddr: []string{"all"}, Service: []string{"ALL"}, Schedule: "always", Action: "accept", Log: true, NAT: true})
+	case "wg-wan": // single NIC is LAN; WireGuard tunnel to a VPS becomes the WAN
+		if mgmt == nil {
+			return nil, fmt.Errorf("preset wg-wan needs an ethernet port")
+		}
+		setMgmt(mgmt, "lan")
+		mgmt.AllowAccess = []string{"https", "ssh", "ping", "dns", "ntp"}
+		c.WireGuard = append(c.WireGuard, WGTunnel{Name: "wgwan", Enabled: false, Description: "WAN tunnel to VPS (fill peer and enable)",
+			ListenPort: 51820, Addresses: []string{"10.200.0.2/24"}, MTU: 1420, Role: "wan", DefaultRoute: true, Metric: 10,
+			Underlay: mgmt.Name, AllowAccess: []string{"ping"}, ClientDNS: []string{},
+			Peers: []WGPeer{{Name: "vps", Enabled: true, Endpoint: "vps.example.com:51820", AllowedIPs: []string{"0.0.0.0/0"}, Keepalive: 25}}})
+		c.Zones = append(c.Zones, Zone{Name: "LAN", Interfaces: []string{mgmt.Name}, IntraZone: "allow"}, Zone{Name: "WAN", Interfaces: []string{"wgwan"}, IntraZone: "deny"})
+		c.Policies = append(c.Policies, Policy{ID: 1, Name: "LAN-to-Internet-via-WG", Enabled: true, SrcIntf: []string{"LAN"}, DstIntf: []string{"WAN"},
+			SrcAddr: []string{"all"}, DstAddr: []string{"all"}, Service: []string{"ALL"}, Schedule: "always", Action: "accept", Log: true, NAT: true})
+	default: // "mgmt": keep current addressing, no forwarding yet
+		if mgmt != nil {
+			setMgmt(mgmt, "mgmt")
+		}
+	}
+	return c, nil
+}
