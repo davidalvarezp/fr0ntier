@@ -142,3 +142,49 @@ export function lineChart(el, opts) {
 }
 
 /** fetch series from the TSDB and convert to chart series */
+export async function querySeries(defs, range = '1h', points = 360) {
+  const qs = new URLSearchParams({ range, points: String(points) });
+  defs.forEach((d) => { if (d.key) qs.append('key', d.key); });
+  const res = await GET('/monitor/query?' + qs.toString());
+  return defs.map((d, i) => {
+    const s = res.series.find((x) => x.key === d.key);
+    return { name: d.name, color: d.color, points: s && s.points ? s.points.map((p) => [p.t, p.v === null ? null : p.v * (d.scale || 1)]) : [] };
+  });
+}
+
+/** metric chart: auto-refreshing chart card body */
+export function metricChart(el, defs, { unit, range = '1h', height = 200, min, max } = {}) {
+  const ch = lineChart(el, { series: [], unit, height, min, max });
+  let r = range;
+  const load = async () => ch.update(await querySeries(defs, r));
+  load();
+  return { reload: load, setRange(x) { r = x; load(); }, setDefs(d) { defs = d; load(); } };
+}
+
+/** gauge: semicircle meter (value 0-100) with status colour */
+export function gauge(label, value, text, thresholds = [70, 90]) {
+  const v = Math.max(0, Math.min(100, value || 0));
+  const col = v >= thresholds[1] ? 'var(--crit)' : v >= thresholds[0] ? 'var(--warn)' : 'var(--accent)';
+  const a = Math.PI * (1 - v / 100);
+  const x = 60 + 46 * Math.cos(a), y = 62 - 46 * Math.sin(a);
+  const svg = `<svg viewBox="0 0 120 72" aria-hidden="true"><path d="M14 62a46 46 0 0 1 92 0" fill="none" stroke="var(--panel-3)" stroke-width="9" stroke-linecap="round"/>` +
+    (v > 0 ? `<path d="M14 62A46 46 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round"/>` : '') +
+    `<text x="60" y="58" text-anchor="middle" font-size="17" font-weight="650" fill="var(--text)">${text}</text></svg>`;
+  return h('div', { class: 'gauge', role: 'meter', 'aria-valuenow': v.toFixed(0), 'aria-label': label }, h('div', { html: svg, style: { width: '100%', display: 'grid', justifyItems: 'center' } }), h('div', { class: 'gl' }, label));
+}
+
+/** horizontal bar list (top-N) */
+export function barList(items, { unit, max } = {}) {
+  const m = max || Math.max(1, ...items.map((i) => i.value));
+  if (!items.length) return h('div', { class: 'empty' }, 'No data');
+  return h('div', null, items.map((i) => h('div', { class: 'list-row', title: i.title || i.label },
+    h('div', { class: 'grow' }, h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' } },
+      h('span', { class: 'ellipsis', style: { maxWidth: '75%' } }, i.label), h('b', { style: { fontVariantNumeric: 'tabular-nums' } }, fmtUnit(i.value, unit))),
+    h('div', { class: 'bar' }, h('i', { style: { width: (i.value / m * 100).toFixed(1) + '%' } }))))));
+}
+
+/** vertical bars for hourly data (two series side by side) */
+export function hourBars(el, hours, keys, names, height = 180) {
+  const series = keys.map((k, i) => ({ name: names[i], points: hours.map((p) => [p.time, p[k]]) }));
+  return lineChart(el, { series, unit: '', height, area: true, forceLegend: true });
+}
