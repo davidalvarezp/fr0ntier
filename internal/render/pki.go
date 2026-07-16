@@ -81,3 +81,143 @@ func serial() *big.Int {
 	n, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	return n
 }
+
+func (p *PKI) issue(dir, name string, ca *x509.Certificate, caKey *ecdsa.PrivateKey, server bool) (*x509.Certificate, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	tpl := &x509.Certificate{
+		SerialNumber: serial(),
+		Subject:      pkix.Name{CommonName: name, Organization: []string{"Vixia"}},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().AddDate(5, 0, 0),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyAgreement,
+	}
+	if server {
+		tpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	} else {
+		tpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, ca, &key.PublicKey, caKey)
+	if err != nil {
+		return nil, err
+	}
+	kd, _ := x509.MarshalPKCS8PrivateKey(key)
+	if err := writePEM(filepath.Join(dir, name+".key"), "PRIVATE KEY", kd, 0o600); err != nil {
+		return nil, err
+	}
+	if err := writePEM(filepath.Join(dir, name+".crt"), "CERTIFICATE", der, 0o644); err != nil {
+		return nil, err
+	}
+	return x509.ParseCertificate(der)
+}
+
+// EnsureOpenVPN creates or updates the CA, server cert, client certs, the
+// tls-crypt key and the CRL of an OpenVPN server instance.
+func (p *PKI) EnsureOpenVPN(o config.OpenVPN) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	dir := p.dir(o.Name)
+	cdir := filepath.Join(dir, "clients")
+	if err := os.MkdirAll(cdir, 0o700); err != nil {
+		return err
+	}
+	ca, err := readCert(filepath.Join(dir, "ca.crt"))
+	caKey, err2 := readKey(filepath.Join(dir, "ca.key"))
+	if err != nil || err2 != nil {
+		caKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return err
+		}
+		tpl := &x509.Certificate{
+			SerialNumber:          serial(),
+			Subject:               pkix.Name{CommonName: "Vixia OpenVPN CA " + o.Name, Organization: []string{"Vixia"}},
+			NotBefore:             time.Now().Add(-time.Hour),
+			NotAfter:              time.Now().AddDate(10, 0, 0),
+			IsCA:                  true,
+			BasicConstraintsValid: true,
+			KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &caKey.PublicKey, caKey)
+		if err != nil {
+			return err
+		}
+		kd, _ := x509.MarshalPKCS8PrivateKey(caKey)
+		if err := writePEM(filepath.Join(dir, "ca.key"), "PRIVATE KEY", kd, 0o600); err != nil {
+			return err
+		}
+		if err := writePEM(filepath.Join(dir, "ca.crt"), "CERTIFICATE", der, 0o644); err != nil {
+			return err
+		}
+		ca, _ = x509.ParseCertificate(der)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "server.crt")); err != nil {
+		if _, err := p.issue(dir, "server", ca, caKey, true); err != nil {
+			return err
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tc.key")); err != nil {
+		k := make([]byte, 256)
+		_, _ = rand.Read(k)
+		h := hex.EncodeToString(k)
+		var s strings.Builder
+		s.WriteString("-----BEGIN OpenVPN Static key V1-----\n")
+		for i := 0; i < len(h); i += 32 {
+			s.WriteString(h[i:i+32] + "\n")
+		}
+		s.WriteString("-----END OpenVPN Static key V1-----\n")
+		if err := sysx.WriteAtomic(filepath.Join(dir, "tc.key"), []byte(s.String()), 0o600); err != nil {
+			return err
+		}
+	}
+	var idx []issued
+	if b, err := os.ReadFile(filepath.Join(dir, "index.json")); err == nil {
+		_ = json.Unmarshal(b, &idx)
+	}
+	want := map[string]bool{}
+	for _, c := range o.Clients {
+		if c.Enabled {
+			want[c.Name] = true
+		}
+	}
+	active := map[string]bool{}
+	for i := range idx {
+		if !idx[i].Revoked {
+			if want[idx[i].Name] {
+				active[idx[i].Name] = true
+			} else {
+				idx[i].Revoked, idx[i].RevokedAt = true, time.Now().UTC()
+			}
+		}
+	}
+	for name := range want {
+		if active[name] {
+			continue
+		}
+		crt, err := p.issue(cdir, name, ca, caKey, false)
+		if err != nil {
+			return err
+		}
+		idx = append(idx, issued{Name: name, Serial: crt.SerialNumber.Text(16)})
+	}
+	var rev []x509.RevocationListEntry
+	for _, e := range idx {
+		if e.Revoked {
+			n, _ := new(big.Int).SetString(e.Serial, 16)
+			rev = append(rev, x509.RevocationListEntry{SerialNumber: n, RevocationTime: e.RevokedAt})
+		}
+	}
+	crl, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
+		Number: big.NewInt(time.Now().Unix()), ThisUpdate: time.Now().Add(-time.Hour), NextUpdate: time.Now().AddDate(1, 0, 0),
+		RevokedCertificateEntries: rev,
+	}, ca, caKey)
+	if err != nil {
+		return err
+	}
+	if err := writePEM(filepath.Join(dir, "crl.pem"), "X509 CRL", crl, 0o644); err != nil {
+		return err
+	}
+	ib, _ := json.MarshalIndent(idx, "", "  ")
+	return sysx.WriteAtomic(filepath.Join(dir, "index.json"), ib, 0o600)
+}
