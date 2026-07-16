@@ -171,3 +171,95 @@ func OpenDB(dir string, ret Retention) *DB {
 	db.load()
 	return db
 }
+
+func (db *DB) Add(name string, l Labels, ts time.Time, v float64) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return
+	}
+	k := SeriesKey(name, l)
+	db.mu.Lock()
+	s, ok := db.series[k]
+	if !ok {
+		cp := Labels{}
+		for a, b := range l {
+			cp[a] = b
+		}
+		s = &Series{Name: name, Labels: cp, tiers: db.ret.tiers()}
+		db.series[k] = s
+	}
+	t := ts.Unix()
+	for _, tr := range s.tiers {
+		tr.add(t, v)
+	}
+	s.lastV, s.lastT, s.dirty = v, t, true
+	db.mu.Unlock()
+}
+
+// SeriesInfo describes a stored series.
+type SeriesInfo struct {
+	Key    string  `json:"key"`
+	Name   string  `json:"name"`
+	Labels Labels  `json:"labels"`
+	Last   float64 `json:"last"`
+	LastT  int64   `json:"last_t"`
+}
+
+// List returns series whose name has the given prefix.
+func (db *DB) List(prefix string) []SeriesInfo {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+	out := []SeriesInfo{}
+	for k, s := range db.series {
+		if strings.HasPrefix(s.Name, prefix) {
+			out = append(out, SeriesInfo{k, s.Name, s.Labels, s.lastV, s.lastT})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// Query returns points between from and to using the finest tier that both
+// covers the range and keeps the result under maxPoints.
+func (db *DB) Query(key string, from, to time.Time, maxPoints int) (int64, []Point) {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+	s, ok := db.series[key]
+	if !ok {
+		return 0, nil
+	}
+	if maxPoints <= 0 {
+		maxPoints = 600
+	}
+	now := time.Now().Unix()
+	f, t := from.Unix(), to.Unix()
+	for i, tr := range s.tiers {
+		last := i == len(s.tiers)-1
+		if (now-f <= tr.span() && (t-f)/tr.Res <= int64(maxPoints)) || last {
+			return tr.Res, tr.query(f, t)
+		}
+	}
+	return 0, nil
+}
+
+// Matching returns series keys for a name and label filter (subset match).
+func (db *DB) Matching(name string, filter Labels) []string {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+	out := []string{}
+	for k, s := range db.series {
+		if s.Name != name {
+			continue
+		}
+		ok := true
+		for a, b := range filter {
+			if s.Labels[a] != b {
+				ok = false
+			}
+		}
+		if ok {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
