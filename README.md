@@ -87,3 +87,54 @@ Presets: `mgmt` (keep current addressing — safest), `router` (WAN + LAN with D
 tunnel to a VPS as WAN). Run `./install.sh --help` for all options.
 
 Upgrade: `cd vixia && git pull && sudo ./install.sh --upgrade` · Remove: `sudo ./uninstall.sh [--purge]`
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[Web UI / REST API / CLI] --> D[vixia serve]
+  D -->|candidate → commit| E[Commit engine]
+  E --> R[Renderers]
+  R --> NFT[nftables]
+  R --> NET[systemd-networkd]
+  R --> DHCP[dnsmasq DHCP]
+  R --> DNSJ[dns.json]
+  R --> VPN[WireGuard · OpenVPN · strongSwan]
+  R --> WIFI[hostapd · wpa_supplicant]
+  DNSJ --> DNS[vixia dns]
+  D --> M[Monitoring: collectors · TSDB · logs · alerts]
+  M --> X[Exporters: Prometheus · Influx · syslog/CEF · Splunk · Elastic · Loki · NAS]
+```
+
+Everything is Go (standard library only, no cgo) and Bash. See the
+[documentation](https://davidalvarezp.github.io/vixia/) for the full architecture,
+configuration reference, CLI reference and step-by-step guides.
+
+## Development
+
+```bash
+make dev          # dry-run daemon with a demo config on https://127.0.0.1:8443 (admin / VixiaDemo!2026)
+make test lint    # unit tests, go vet (amd64+arm64), JS and shell checks
+make build-arm64  # static binary for the Raspberry Pi
+make docs-serve   # documentation at http://127.0.0.1:8000
+```
+
+## License
+
+Vixia is free software released under the **GNU Affero General Public License v3.0**
+([LICENSE](LICENSE)) with additional terms permitted by its section 7 ([NOTICE](NOTICE)):
+
+- **Attribution.** Every copy and every modified version must keep the author credit
+  `Vixia | By dap`, with "dap" linking to [davidalvarezp.com](https://davidalvarezp.com),
+  in the footer of the web interface, on the login and About pages, and in the CLI and
+  console banners. You may add your own credit next to it, but not remove it.
+- **Modified versions** must be marked as modified and must not pose as the official Vixia.
+- **Name and logo.** No trademark rights are granted for "Vixia" beyond saying a work is
+  "based on Vixia"; distributed forks should use their own name and logo.
+
+If you modify Vixia and offer it to users over a network, you must make your modified
+source code available to them (AGPL §13).
+
+## Author
+
+**dap** — [davidalvarezp.com](https://davidalvarezp.com) — [mail@davidalvarezp.com](mailto:mail@davidalvarezp.com) — [github.com/davidalvarezp](https://github.com/davidalvarezp)
