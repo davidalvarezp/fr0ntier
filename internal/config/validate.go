@@ -542,3 +542,33 @@ func (v *validator) dhcp() {
 		macs[l.MAC], ips[l.IP] = true, true
 	}
 }
+
+// ValidUpstream checks the syntax of a DNS upstream specification.
+func ValidUpstream(u string) error {
+	switch {
+	case strings.HasPrefix(u, "https://"):
+		if _, err := url.Parse(u); err != nil {
+			return err
+		}
+		return nil
+	case strings.HasPrefix(u, "tls://"), strings.HasPrefix(u, "udp://"), strings.HasPrefix(u, "tcp://"):
+		rest := u[6:]
+		host := strings.SplitN(rest, "#", 2)[0]
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err != nil {
+			return fmt.Errorf("upstream %q: host must be an IP (use #sni for TLS name)", u)
+		}
+		return nil
+	default:
+		h := u
+		if hh, _, err := net.SplitHostPort(u); err == nil {
+			h = hh
+		}
+		if _, err := netip.ParseAddr(strings.Trim(h, "[]")); err != nil {
+			return fmt.Errorf("upstream %q: expected IP, udp://, tcp://, tls:// or https://", u)
+		}
+	}
+	return nil
+}
