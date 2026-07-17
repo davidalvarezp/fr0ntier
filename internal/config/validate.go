@@ -488,3 +488,57 @@ func (v *validator) routes() {
 		}
 	}
 }
+
+func (v *validator) dhcp() {
+	ifs := map[string]bool{}
+	for i, s := range v.c.DHCP.Servers {
+		p := fmt.Sprintf("dhcp.servers[%d]", i)
+		if ifs[s.Interface] {
+			v.add(p+".interface", "only one DHCP server per interface")
+		}
+		ifs[s.Interface] = true
+		var net4 netip.Prefix
+		for _, pr := range v.c.IfacePrefixes(s.Interface) {
+			if pr.Addr().Is4() {
+				net4 = pr.Masked()
+				break
+			}
+		}
+		if !net4.IsValid() {
+			v.add(p+".interface", "interface %q has no static IPv4 address", s.Interface)
+			continue
+		}
+		a, e1 := netip.ParseAddr(s.RangeStart)
+		b, e2 := netip.ParseAddr(s.RangeEnd)
+		if e1 != nil || e2 != nil || !net4.Contains(a) || !net4.Contains(b) || b.Less(a) {
+			v.add(p+".range_start", "range must be inside %s and start <= end", net4)
+		}
+		if !reLease.MatchString(s.LeaseTime) {
+			v.add(p+".lease_time", "e.g. 12h, 3600, infinite")
+		}
+		for _, d := range append(append([]string{}, s.DNSServers...), s.NTPServers...) {
+			if _, err := netip.ParseAddr(d); err != nil {
+				v.add(p, "invalid server address %q", d)
+			}
+		}
+		if s.Gateway != "" {
+			if _, err := netip.ParseAddr(s.Gateway); err != nil {
+				v.add(p+".gateway", "invalid gateway")
+			}
+		}
+	}
+	macs, ips := map[string]bool{}, map[string]bool{}
+	for i, l := range v.c.DHCP.StaticLeases {
+		p := fmt.Sprintf("dhcp.static_leases[%d]", i)
+		if !reHostname.MatchString(l.Name) {
+			v.add(p+".name", "hostname required")
+		}
+		if !reMAC.MatchString(strings.ToLower(l.MAC)) || macs[l.MAC] {
+			v.add(p+".mac", "invalid or duplicate MAC")
+		}
+		if a, err := netip.ParseAddr(l.IP); err != nil || !a.Is4() || ips[l.IP] {
+			v.add(p+".ip", "invalid or duplicate IPv4")
+		}
+		macs[l.MAC], ips[l.IP] = true, true
+	}
+}
