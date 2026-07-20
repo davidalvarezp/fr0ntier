@@ -32,3 +32,11 @@ type Info struct {
 	RootDev  string `json:"root_device"`
 	OnSDCard bool   `json:"root_on_sdcard"`
 }
+
+func read(p string) string {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimSpace(string(b)), "\x00")
+}
