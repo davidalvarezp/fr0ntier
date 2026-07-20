@@ -112,3 +112,44 @@ func Detect() Info {
 	}
 	return i
 }
+
+func cstr[T int8 | uint8](b []T) string {
+	var s []byte
+	for _, c := range b {
+		if c == 0 {
+			break
+		}
+		s = append(s, byte(c))
+	}
+	return string(s)
+}
+
+// Throttled returns the Raspberry Pi firmware throttling bitmask, or -1.
+//
+//	bit0 under-voltage now, bit1 freq capped, bit2 throttled, bit3 soft temp limit
+//	bit16..19 same flags "has occurred since boot".
+func Throttled() int64 {
+	for _, p := range []string{"/sys/devices/platform/soc/soc:firmware/get_throttled", "/sys/devices/platform/soc@107c000000/soc@107c000000:firmware/get_throttled"} {
+		if v := read(p); v != "" {
+			n, err := strconv.ParseInt(v, 16, 64)
+			if err == nil {
+				return n
+			}
+		}
+	}
+	if _, err := exec.LookPath("vcgencmd"); err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "vcgencmd", "get_throttled").Output()
+		if err == nil {
+			s := strings.TrimSpace(string(out))
+			if i := strings.Index(s, "0x"); i >= 0 {
+				n, err := strconv.ParseInt(s[i+2:], 16, 64)
+				if err == nil {
+					return n
+				}
+			}
+		}
+	}
+	return -1
+}
