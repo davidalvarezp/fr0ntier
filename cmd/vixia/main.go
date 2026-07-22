@@ -253,3 +253,50 @@ func cmdRender(args []string) error {
 // ---------------------------------------------------------------- local socket clients
 
 const cliSock = "/run/vixia/cli.sock"
+
+func dialDaemon() (net.Conn, error) {
+	c, err := net.DialTimeout("unix", cliSock, 3*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("cannot reach the Vixia daemon (%v) - is vixia.service running?", err)
+	}
+	return c, nil
+}
+
+func cmdCLI(args []string) error {
+	if len(args) > 0 { // one-shot: vixia cli get system status
+		return daemonExec(strings.Join(args, " "), os.Stdout)
+	}
+	c, err := dialDaemon()
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	cols, rows := pty.GetSize(os.Stdin.Fd())
+	fmt.Fprintf(c, "VIXIA/1 TERM %d %d %s\n", cols, rows, os.Getenv("USER"))
+	restore, err := pty.MakeRaw(os.Stdin.Fd())
+	if err == nil {
+		defer restore()
+	}
+	winch := make(chan os.Signal, 1)
+	signal.Notify(winch, syscall.SIGWINCH)
+	go func() {
+		for range winch {
+			cc, rr := pty.GetSize(os.Stdin.Fd())
+			fmt.Fprintf(c, "\x1b]777;resize;%d;%d\x07", cc, rr)
+		}
+	}()
+	go func() { _, _ = io.Copy(c, os.Stdin) }()
+	_, _ = io.Copy(os.Stdout, c)
+	return nil
+}
+
+func daemonExec(command string, w io.Writer) error {
+	c, err := dialDaemon()
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	fmt.Fprintf(c, "VIXIA/1 EXEC %s\n", command)
+	_, err = io.Copy(w, c)
+	return err
+}
