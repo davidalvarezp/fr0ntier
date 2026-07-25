@@ -114,3 +114,41 @@ export async function routes(page) {
     afterLoad: async () => { const o = await GET('/meta/options'); window.__allifs = o.interfaces.map((i) => i.name); },
   });
 }
+
+export async function dhcp(page) {
+  page.appendChild(pageHead('DHCP Server', 'Address pools per interface, reservations and active leases (dnsmasq)'));
+  const host = h('div');
+  page.appendChild(tabs([['servers', 'DHCP servers'], ['leases', 'Active leases'], ['static', 'Reservations']], (t) => show(t), 'servers'));
+  page.appendChild(host);
+  const show = async (t) => {
+    clear(host);
+    const inner = h('div');
+    host.appendChild(inner);
+    if (t === 'servers') {
+      await crudPage(inner, { title: 'DHCP servers', section: 'dhcp.servers', key: 'interface', itemLabel: 'DHCP server', newLabel: 'Create DHCP server',
+        columns: [{ label: 'Interface', k: 'interface', render: (r) => h('b', { class: 'mono' }, r.interface) }, { label: 'Range', render: (r) => h('span', { class: 'mono' }, `${r.range_start} – ${r.range_end}`) },
+          { label: 'Gateway', k: 'gateway' }, { label: 'DNS', render: (r) => chips(r.dns_servers) }, { label: 'Lease', k: 'lease_time' }, { label: 'IPv6 RA', render: (r) => yesNo(r.ipv6_ra) }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
+        fields: [{ k: 'interface', label: 'Interface', type: 'select', keyField: true, options: () => (window.__ifsAll || []) }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled' },
+          { k: 'range_start', label: 'Range start', placeholder: '192.168.10.100' }, { k: 'range_end', label: 'Range end', placeholder: '192.168.10.200' },
+          { k: 'lease_time', label: 'Lease time', placeholder: '12h' }, { k: 'gateway', label: 'Gateway (empty = interface IP)' },
+          { k: 'dns_servers', label: 'DNS servers (empty = interface IP)', type: 'tags' }, { k: 'domain', label: 'Domain', placeholder: 'lan' },
+          { k: 'ntp_servers', label: 'NTP servers', type: 'tags' }, { k: 'ipv6_ra', label: 'IPv6 router advertisements', type: 'toggle', toggleLabel: 'SLAAC + RDNSS' },
+          { k: 'options', label: 'Extra DHCP options (dnsmasq syntax)', type: 'tags', placeholder: 'option:tftp-server,192.168.10.2' }],
+        afterLoad: async () => { const o = await GET('/meta/options'); window.__ifsAll = o.interfaces.filter((i) => i.addresses?.length).map((i) => i.name); } });
+    } else if (t === 'static') {
+      await crudPage(inner, { title: 'Reservations', section: 'dhcp.static_leases', itemLabel: 'Reservation', newLabel: 'Create reservation',
+        columns: [{ label: 'Hostname', k: 'name' }, { label: 'MAC', k: 'mac', render: (r) => h('span', { class: 'mono' }, r.mac) }, { label: 'IP', k: 'ip', render: (r) => h('span', { class: 'mono' }, r.ip) }],
+        fields: [{ k: 'name', label: 'Hostname', keyField: true }, { k: 'mac', label: 'MAC address' }, { k: 'ip', label: 'IPv4 address' }, { k: 'interface', label: 'Interface (optional)' }] });
+    } else {
+      const rows = await GET('/monitor/dhcp');
+      const tbl = table({ columns: [{ label: 'IP', k: 'ip', render: (r) => h('b', { class: 'mono' }, r.ip) }, { label: 'MAC', k: 'mac', render: (r) => h('span', { class: 'mono' }, r.mac) },
+        { label: 'Hostname', k: 'hostname' }, { label: 'Type', render: (r) => (r.static ? badge('reserved', 'info') : badge('dynamic', 'muted')) },
+        { label: 'Expires', render: (r) => (r.expiry ? fmtTime(r.expiry) : 'never') }], rows, empty: 'No leases yet',
+      actions: (r) => (!r.static && can('write') ? h('button', { class: 'btn sm', onclick: async () => {
+        try { await POST('/config/dhcp.static_leases', { name: (r.hostname || 'host-' + r.ip.split('.').pop()).toLowerCase().replace(/[^a-z0-9-]/g, '-'), mac: r.mac, ip: r.ip }); toast('Reservation created (pending commit)'); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); }
+      } }, 'Reserve') : null) });
+      inner.appendChild(card(`Active leases (${rows.length})`, tbl));
+    }
+  };
+  show('servers');
+}
