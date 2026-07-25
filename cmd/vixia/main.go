@@ -300,3 +300,32 @@ func daemonExec(command string, w io.Writer) error {
 	_, err = io.Copy(w, c)
 	return err
 }
+
+func cmdPasswd(args []string) error {
+	fs := flag.NewFlagSet("passwd", flag.ExitOnError)
+	root := fs.String("root", "", "filesystem root")
+	fs.Parse(args)
+	user := "admin"
+	if fs.NArg() > 0 {
+		user = fs.Arg(0)
+	}
+	pw := RandomPassword()
+	if c, err := dialDaemon(); err == nil {
+		defer c.Close()
+		fmt.Fprintf(c, "VIXIA/1 PASSWD %s %s\n", user, pw)
+		resp, _ := bufio.NewReader(c).ReadString('\n')
+		if !strings.HasPrefix(resp, "OK") {
+			return fmt.Errorf("%s", strings.TrimSpace(resp))
+		}
+	} else {
+		am, err := auth.Open(paths.New(*root).EtcFile("users.json"))
+		if err != nil {
+			return err
+		}
+		if err := am.ForcePassword(user, pw); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("New password for %s: %s\n(must be changed at next login)\n", user, pw)
+	return nil
+}
