@@ -37,3 +37,38 @@ type ActiveAlert struct {
 	Since     time.Time `json:"since"`
 	FiredAt   time.Time `json:"fired_at,omitempty"`
 }
+
+type Alerter struct {
+	mu        sync.Mutex
+	rules     []config.Alert
+	notifiers map[string]config.Notifier
+	active    map[string]*ActiveAlert
+	history   []ActiveAlert
+	events    func(Event)
+	log       *slog.Logger
+	host      string
+}
+
+func NewAlerter(log *slog.Logger, events func(Event)) *Alerter {
+	h, _ := os.Hostname()
+	return &Alerter{active: map[string]*ActiveAlert{}, notifiers: map[string]config.Notifier{}, events: events, log: log, host: h}
+}
+
+func (a *Alerter) Configure(c *config.Config) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.rules = c.Monitoring.Alerts
+	a.notifiers = map[string]config.Notifier{}
+	for _, n := range c.Monitoring.Notifiers {
+		a.notifiers[n.Name] = n
+	}
+	keep := map[string]bool{}
+	for _, r := range a.rules {
+		keep[r.Name] = r.Enabled
+	}
+	for k, v := range a.active {
+		if !keep[v.Rule] {
+			delete(a.active, k)
+		}
+	}
+}
