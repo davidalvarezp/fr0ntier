@@ -41,3 +41,43 @@ type ExporterStatus struct {
 	LastError string    `json:"last_error,omitempty"`
 	LastSent  time.Time `json:"last_sent"`
 }
+
+type exporter struct {
+	cfg     config.Exporter
+	cancel  context.CancelFunc
+	sent    atomic.Uint64
+	errs    atomic.Uint64
+	dropped atomic.Uint64
+	mu      sync.Mutex
+	lastErr string
+	lastOK  time.Time
+}
+
+func (e *exporter) fail(err error) {
+	e.errs.Add(1)
+	e.mu.Lock()
+	e.lastErr = err.Error()
+	e.mu.Unlock()
+}
+
+func (e *exporter) ok(n int) {
+	e.sent.Add(uint64(n))
+	e.mu.Lock()
+	e.lastOK, e.lastErr = time.Now(), ""
+	e.mu.Unlock()
+}
+
+// Exporters manages exporter goroutines.
+type Exporters struct {
+	mu       sync.Mutex
+	list     map[string]*exporter
+	bus      *Bus
+	snapshot func() []Sample
+	log      *slog.Logger
+	host     string
+}
+
+func NewExporters(bus *Bus, snapshot func() []Sample, log *slog.Logger) *Exporters {
+	h, _ := os.Hostname()
+	return &Exporters{list: map[string]*exporter{}, bus: bus, snapshot: snapshot, log: log, host: h}
+}
