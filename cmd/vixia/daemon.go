@@ -175,3 +175,41 @@ func cmdServe(args []string) error {
 		}
 	}
 }
+
+func writeBackup(p *paths.Paths, srv *api.Server) (string, error) {
+	b, err := srv.BackupArchive()
+	if err != nil {
+		return "", err
+	}
+	dir := p.StateFile("backups")
+	name := filepath.Join(dir, "vixia-backup-"+time.Now().Format("20060102-150405")+".tar.gz")
+	if err := sysx.WriteAtomic(name, b, 0o600); err != nil {
+		return "", err
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "vixia-backup-*.tar.gz"))
+	sort.Strings(files)
+	for len(files) > 10 {
+		os.Remove(files[0])
+		files = files[1:]
+	}
+	return name, nil
+}
+
+func factoryReset(p *paths.Paths, store *config.Store, eng *engine.Engine, user string) error {
+	b, err := os.ReadFile(p.EtcFile("factory.json"))
+	if err != nil {
+		return fmt.Errorf("factory configuration not found: %w", err)
+	}
+	c, err := config.Parse(b)
+	if err != nil {
+		return err
+	}
+	if errs, err := store.ReplaceCandidate(user, c, "factory-reset"); err != nil || len(errs) > 0 {
+		if err == nil {
+			err = errs
+		}
+		return err
+	}
+	_, err = eng.Commit(engine.CommitOptions{User: user, Comment: "factory reset"})
+	return err
+}
