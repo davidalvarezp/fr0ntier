@@ -162,3 +162,41 @@ function shell() {
   root.appendChild(app);
   applyTheme(document.documentElement.dataset.theme);
 }
+
+async function logout() {
+  try { await POST('/auth/logout'); } catch (e) { /* ignore */ }
+  state.me = null;
+  loginView('You have been logged out.');
+}
+
+function passwordDialog(forced) {
+  const f = buildForm([
+    { k: 'old', label: 'Current password', type: 'password', full: true },
+    { k: 'new', label: 'New password', type: 'password', full: true, help: 'At least 10 characters mixing three of: lowercase, uppercase, digits, symbols.' },
+    { k: 'confirm', label: 'Repeat new password', type: 'password', full: true }], {});
+  const m = modal({ title: forced ? 'Password change required' : 'Change password', body: [forced ? h('div', { class: 'note accent', style: { marginBottom: '10px' } }, 'For security, choose a new password before continuing.') : null, f.el],
+    foot: [forced ? null : h('button', { class: 'btn', onclick: () => m.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => {
+      const v = f.value();
+      if (v.new !== v.confirm) { f.setErrors({ message: 'Passwords do not match' }); return; }
+      try { await POST('/auth/password', { old: v.old, new: v.new }); m.close(); toast('Password changed'); if (forced) boot(); } catch (e) { f.setErrors(e); }
+    } }, 'Change password')] });
+}
+
+// ---------------------------------------------------------------- commit workflow
+let pollTimer = null;
+async function pollStatus() {
+  try {
+    const s = await GET('/commit/status');
+    state.commit = s;
+    const b = $('#commitbtn');
+    if (b) {
+      b.classList.toggle('dirty', s.dirty);
+      const c = b.querySelector('.count');
+      c.textContent = s.changes; c.classList.toggle('hidden', !s.dirty);
+    }
+    const lp = $('#lockpill');
+    if (lp) { clear(lp); if (s.lock) lp.appendChild(h('span', { class: 'lockpill', title: s.lock.comment || '' }, `locked by ${s.lock.user}`)); }
+    renderBanner(s);
+  } catch (e) { /* offline */ }
+}
+let countdown = null;
