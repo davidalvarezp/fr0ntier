@@ -289,3 +289,39 @@ type fileHeader struct {
 	LastV  float64    `json:"last_v"`
 	LastT  int64      `json:"last_t"`
 }
+
+// Save persists dirty series (atomic per file).
+func (db *DB) Save() error {
+	db.mu.Lock()
+	type job struct {
+		path string
+		data []byte
+	}
+	var jobs []job
+	for k, s := range db.series {
+		if !s.dirty {
+			continue
+		}
+		s.dirty = false
+		h := fileHeader{Name: s.Name, Labels: s.Labels, LastV: s.lastV, LastT: s.lastT}
+		for _, t := range s.tiers {
+			h.Tiers = append(h.Tiers, [3]int64{t.Res, int64(t.Size), t.Last})
+		}
+		hb, _ := json.Marshal(h)
+		var buf bytes.Buffer
+		buf.WriteString("VXTS1")
+		_ = binary.Write(&buf, binary.LittleEndian, uint32(len(hb)))
+		buf.Write(hb)
+		for _, t := range s.tiers {
+			_ = binary.Write(&buf, binary.LittleEndian, t.vals)
+		}
+		jobs = append(jobs, job{db.file(k), buf.Bytes()})
+	}
+	db.mu.Unlock()
+	for _, j := range jobs {
+		if err := sysx.WriteAtomic(j.path, j.data, 0o640); err != nil {
+			return err
+		}
+	}
+	return nil
+}
