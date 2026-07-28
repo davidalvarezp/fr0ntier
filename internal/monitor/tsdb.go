@@ -263,3 +263,29 @@ func (db *DB) Matching(name string, filter Labels) []string {
 	sort.Strings(out)
 	return out
 }
+
+// Prune removes series not updated for a long time (e.g. deleted interfaces).
+func (db *DB) Prune(maxAge time.Duration) {
+	cut := time.Now().Add(-maxAge).Unix()
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	for k, s := range db.series {
+		if s.lastT < cut {
+			delete(db.series, k)
+			_ = os.Remove(db.file(k))
+		}
+	}
+}
+
+func (db *DB) file(key string) string {
+	h := sha1.Sum([]byte(key))
+	return filepath.Join(db.dir, hex.EncodeToString(h[:8])+".vts")
+}
+
+type fileHeader struct {
+	Name   string     `json:"name"`
+	Labels Labels     `json:"labels"`
+	Tiers  [][3]int64 `json:"tiers"` // res,size,last
+	LastV  float64    `json:"last_v"`
+	LastT  int64      `json:"last_t"`
+}
