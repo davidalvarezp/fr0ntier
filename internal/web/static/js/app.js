@@ -200,3 +200,40 @@ async function pollStatus() {
   } catch (e) { /* offline */ }
 }
 let countdown = null;
+function renderBanner(s) {
+  const host = $('#banner');
+  if (!host) return;
+  clearInterval(countdown);
+  clear(host);
+  if (!s.pending) return;
+  const timer = h('span', { class: 'timer' });
+  const skew = new Date(s.server_time).getTime() - Date.now();
+  const tick = () => {
+    const left = Math.max(0, Math.floor((new Date(s.pending.deadline).getTime() - (Date.now() + skew)) / 1000));
+    timer.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+    if (left <= 0) { clearInterval(countdown); setTimeout(pollStatus, 3000); }
+  };
+  tick(); countdown = setInterval(tick, 1000);
+  host.appendChild(h('div', { class: 'banner' }, icon('alert'),
+    h('div', { style: { flex: 1 } }, h('b', null, `Commit v${s.pending.version} is awaiting confirmation. `),
+      `If you do not confirm, the firewall automatically rolls back to v${s.pending.previous} in `, timer, '.'),
+    h('button', { class: 'btn danger', onclick: async () => {
+      if (!(await confirmDialog('Roll back now', `Restore v${s.pending.previous} immediately?`, 'Roll back', true))) return;
+      try { await POST(`/versions/${s.pending.previous}/rollback`); toast('Rolled back'); pollStatus(); renderRoute(); } catch (e) { errToast(e); }
+    } }, 'Roll back now'),
+    h('button', { class: 'btn primary', onclick: async () => { try { await POST('/commit/confirm'); toast('Commit confirmed'); pollStatus(); } catch (e) { errToast(e); } } }, icon('check'), 'Confirm changes')));
+}
+
+function diffView(text) {
+  const box = h('div', { class: 'diff' });
+  for (const l of (text || '').split('\n')) {
+    let cls = '';
+    if (l.startsWith('+++') || l.startsWith('---')) cls = 'hunk';
+    else if (l.startsWith('+')) cls = 'add';
+    else if (l.startsWith('-')) cls = 'del';
+    else if (l.startsWith('@@')) cls = 'hunk';
+    box.appendChild(h('div', { class: cls }, l || ' '));
+  }
+  return box;
+}
+export { diffView };
