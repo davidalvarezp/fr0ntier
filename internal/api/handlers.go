@@ -645,3 +645,167 @@ type nicInfo struct {
 	Bus      string `json:"bus"`
 	Assigned string `json:"assigned"`
 }
+
+func (s *Server) systemRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/system/info", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		h := hw.Detect()
+		writeJSON(w, 200, map[string]any{"hardware": h, "version": version.Version, "commit": version.Commit, "build_date": version.Date,
+			"repo": version.Repo, "author": version.Author, "author_url": version.AuthorURL, "email": version.Email, "license": version.License,
+			"dry_run": s.Run.DryRun(), "time": time.Now(), "throttled": hw.Throttled(),
+			"tsdb_series": s.Mon.DB.Count(), "tsdb_bytes": s.Mon.DB.DiskUsage(), "log_streams": s.Mon.Logs.Streams()})
+	}))
+	mux.HandleFunc("GET /api/v1/system/nics", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		c := s.Store.Candidate()
+		byMAC := map[string]string{}
+		for _, i := range c.Interfaces {
+			if i.MAC != "" {
+				byMAC[i.MAC] = i.Name
+			}
+		}
+		out := []nicInfo{}
+		ents, _ := os.ReadDir(s.P.Real("/sys/class/net"))
+		for _, e := range ents {
+			n := e.Name()
+			base := s.P.Real("/sys/class/net/" + n)
+			if n == "lo" {
+				continue
+			}
+			ni := nicInfo{Name: n, MAC: readTrim(base + "/address"), State: readTrim(base + "/operstate")}
+			ni.Speed, _ = strconv.Atoi(readTrim(base + "/speed"))
+			if _, err := os.Stat(base + "/wireless"); err == nil {
+				ni.WiFi = true
+			}
+			if _, err := os.Stat(base + "/phy80211"); err == nil {
+				ni.WiFi = true
+			}
+			if dl, err := os.Readlink(base + "/device/driver"); err == nil {
+				ni.Driver = filepath.Base(dl)
+			} else {
+				ni.Virtual = true
+			}
+			if dl, err := os.Readlink(base + "/device/subsystem"); err == nil {
+				ni.Bus = filepath.Base(dl)
+			}
+			ni.Assigned = byMAC[ni.MAC]
+			out = append(out, ni)
+		}
+		writeJSON(w, 200, out)
+	}))
+	mux.HandleFunc("GET /api/v1/system/services", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		units := []string{"vixia.service", "vixia-dns.service", "vixia-firewall.service", "vixia-dhcp.service", "systemd-networkd.service", "chrony.service", "ssh.service", "strongswan.service"}
+		for _, o := range s.Store.Running().OpenVPN {
+			units = append(units, "vixia-openvpn@"+o.Name+".service")
+		}
+		for _, i := range s.Store.Running().Interfaces {
+			if i.Type == config.IfWiFi {
+				units = append(units, "vixia-hostapd@"+i.Name+".service", "vixia-wpa@"+i.Name+".service")
+			}
+		}
+		out := []map[string]string{}
+		for _, u := range units {
+			st := "unknown"
+			if !s.Run.DryRun() {
+				b, _ := exec.Command("systemctl", "is-active", u).Output()
+				st = strings.TrimSpace(string(b))
+			}
+			en := ""
+			if !s.Run.DryRun() {
+				b, _ := exec.Command("systemctl", "is-enabled", u).Output()
+				en = strings.TrimSpace(string(b))
+			}
+			out = append(out, map[string]string{"unit": u, "active": st, "enabled": en})
+		}
+		writeJSON(w, 200, out)
+	}))
+	mux.HandleFunc("POST /api/v1/system/services/{unit}/restart", s.authed("super", func(w http.ResponseWriter, r *http.Request) {
+		u := r.PathValue("unit")
+		if !strings.HasPrefix(u, "vixia") && u != "systemd-networkd.service" && u != "chrony.service" && u != "strongswan.service" && u != "ssh.service" {
+			fail(w, 400, errors.New("unit not managed by Vixia"))
+			return
+		}
+		if _, err := s.Run.Run(r.Context(), "systemctl", "restart", u); err != nil {
+			fail(w, 500, err)
+			return
+		}
+		s.audit(r, "service-restart", map[string]any{"unit": u})
+		writeJSON(w, 200, map[string]string{"status": "restarted"})
+	}))
+	mux.HandleFunc("POST /api/v1/system/{action}", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
+		act := r.PathValue("action")
+		var cmd string
+		switch act {
+		case "reboot":
+			cmd = "reboot"
+		case "shutdown":
+			cmd = "poweroff"
+		case "factory-reset":
+			if !auth.Can(sessionOf(r).Role, "super") {
+				fail(w, 403, errors.New("superadmin required"))
+				return
+			}
+			if err := s.Factory(sessionOf(r).User); err != nil {
+				fail(w, 500, err)
+				return
+			}
+			s.audit(r, "factory-reset", nil)
+			writeJSON(w, 200, map[string]string{"status": "factory configuration applied"})
+			return
+		default:
+			fail(w, 404, errors.New("unknown action"))
+			return
+		}
+		s.audit(r, act, nil)
+		writeJSON(w, 200, map[string]string{"status": "scheduled"})
+		go func() {
+			time.Sleep(time.Second)
+			_, _ = s.Run.Run(context.Background(), "systemctl", cmd)
+		}()
+	}))
+	mux.HandleFunc("GET /api/v1/system/backup", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
+		b, err := s.BackupArchive()
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		s.audit(r, "backup-download", nil)
+		w.Header().Set("Content-Type", "application/gzip")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="vixia-backup-%s-%s.tar.gz"`, s.Store.Running().System.Hostname, time.Now().Format("20060102-1504")))
+		w.Write(b)
+	}))
+	mux.HandleFunc("POST /api/v1/system/restore", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+		c, err := configFromBackup(data)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		errs, err := s.Store.ReplaceCandidate(sessionOf(r).User, c, "restore")
+		if err != nil {
+			fail(w, 409, err)
+			return
+		}
+		if len(errs) > 0 {
+			fail(w, 422, errs)
+			return
+		}
+		s.audit(r, "restore", nil)
+		writeJSON(w, 200, map[string]string{"status": "backup loaded into candidate - review and commit"})
+	}))
+	mux.HandleFunc("GET /api/v1/system/journal", s.authed("super", func(w http.ResponseWriter, r *http.Request) {
+		unit := r.URL.Query().Get("unit")
+		n := r.URL.Query().Get("lines")
+		if _, err := strconv.Atoi(n); err != nil {
+			n = "200"
+		}
+		args := []string{"-n", n, "--no-pager", "-o", "short-iso"}
+		if unit != "" {
+			if strings.ContainsAny(unit, " ;|&$`") {
+				fail(w, 400, errors.New("bad unit"))
+				return
+			}
+			args = append(args, "-u", unit)
+		}
+		out, _ := exec.CommandContext(r.Context(), "journalctl", args...).CombinedOutput()
+		writeJSON(w, 200, map[string]string{"output": string(out)})
+	}))
+}
