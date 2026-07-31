@@ -47,3 +47,41 @@ type Monitor struct {
 	flowCancel context.CancelFunc
 	reconf     chan struct{}
 }
+
+func New(p *paths.Paths, log *slog.Logger, dry bool) *Monitor {
+	m := &Monitor{p: p, log: log, dry: dry, Bus: NewBus(), reconf: make(chan struct{}, 1)}
+	m.Logs = NewLogStore(p.StateFile("logs"), 30, 2048)
+	m.GW = NewGatewayMonitor(log, m.Publish, dry)
+	m.Coll = NewCollector(m.GW, "/run/vixia-dns/dns.sock")
+	m.Alerts = NewAlerter(log, m.Publish)
+	m.Exp = NewExporters(m.Bus, m.Latest, log)
+	m.Talk = NewTalkers(m.isLocal, m.hostNames)
+	return m
+}
+
+// Publish sends an event to storage and every subscriber.
+func (m *Monitor) Publish(e Event) {
+	m.Logs.Write(e)
+	m.Bus.Publish(e)
+}
+
+// Configure applies a new running configuration (called after every commit).
+func (m *Monitor) Configure(c *config.Config) {
+	m.mu.Lock()
+	first := m.cfg == nil
+	m.cfg = c
+	m.mu.Unlock()
+	if first {
+		m.DB = OpenDB(m.p.StateFile("tsdb"), Retention{RawRes: int64(c.Monitoring.IntervalSec), RawHours: c.Monitoring.RawHours,
+			MinuteDays: c.Monitoring.MinuteDays, FiveMinDays: c.Monitoring.FiveMinDays, HourDays: c.Monitoring.HourDays})
+	}
+	m.Logs.SetRetention(c.Monitoring.LogDays, c.Monitoring.LogMaxMB)
+	m.Coll.SetConfig(c)
+	m.GW.Configure(c)
+	m.Alerts.Configure(c)
+	m.Exp.Configure(c)
+	select {
+	case m.reconf <- struct{}{}:
+	default:
+	}
+}

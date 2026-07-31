@@ -325,3 +325,73 @@ func (db *DB) Save() error {
 	}
 	return nil
 }
+
+func (db *DB) load() {
+	ents, _ := os.ReadDir(db.dir)
+	want := db.ret.tiers()
+	for _, e := range ents {
+		if !strings.HasSuffix(e.Name(), ".vts") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(db.dir, e.Name()))
+		if err != nil || len(b) < 9 || string(b[:5]) != "VXTS1" {
+			continue
+		}
+		r := bytes.NewReader(b[5:])
+		var hl uint32
+		if binary.Read(r, binary.LittleEndian, &hl) != nil {
+			continue
+		}
+		hb := make([]byte, hl)
+		if _, err := io.ReadFull(r, hb); err != nil {
+			continue
+		}
+		var h fileHeader
+		if json.Unmarshal(hb, &h) != nil || len(h.Tiers) != len(want) {
+			continue
+		}
+		s := &Series{Name: h.Name, Labels: h.Labels, lastV: h.LastV, lastT: h.LastT}
+		ok := true
+		for i, th := range h.Tiers {
+			vals := make([]float32, th[1])
+			if binary.Read(r, binary.LittleEndian, vals) != nil {
+				ok = false
+				break
+			}
+			t := want[i]
+			nt := newTier(t.Res, t.Size)
+			if th[0] == t.Res && int(th[1]) == t.Size {
+				nt.vals, nt.Last = vals, th[2]
+			} else if th[0] == t.Res { // retention changed: copy what fits
+				nt.Last = th[2]
+				for slot := th[2] - th[1] + 1; slot <= th[2]; slot++ {
+					if slot > th[2]-int64(t.Size) {
+						nt.vals[slot%int64(t.Size)] = vals[slot%th[1]]
+					}
+				}
+			}
+			s.tiers = append(s.tiers, nt)
+		}
+		if ok {
+			db.series[SeriesKey(s.Name, s.Labels)] = s
+		}
+	}
+}
+
+// DiskUsage returns the bytes used by the store.
+func (db *DB) DiskUsage() int64 {
+	var n int64
+	ents, _ := os.ReadDir(db.dir)
+	for _, e := range ents {
+		if i, err := e.Info(); err == nil {
+			n += i.Size()
+		}
+	}
+	return n
+}
+
+func (db *DB) Count() int {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+	return len(db.series)
+}
