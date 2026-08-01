@@ -135,3 +135,150 @@ func ParseConntrack(line string) (Session, bool) {
 	s.DNAT = s.RSrc != "" && s.RSrc != s.Dst
 	return s, s.Src != ""
 }
+
+// ReadSessions returns the conntrack table.
+func ReadSessions(ctx context.Context) ([]Session, error) {
+	var data []byte
+	if b, err := os.ReadFile("/proc/net/nf_conntrack"); err == nil {
+		data = b
+	} else {
+		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(cctx, "conntrack", "-L", "-o", "extended").Output()
+		if err != nil && len(out) == 0 {
+			return nil, err
+		}
+		data = out
+	}
+	out := []Session{}
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	sc.Buffer(make([]byte, 4096), 1<<20)
+	for sc.Scan() {
+		if s, ok := ParseConntrack(sc.Text()); ok {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// Talker is a host with its current throughput.
+type Talker struct {
+	IP       string  `json:"ip"`
+	Name     string  `json:"name,omitempty"`
+	TxBps    float64 `json:"tx_bps"`
+	RxBps    float64 `json:"rx_bps"`
+	Sessions int     `json:"sessions"`
+	TxTotal  uint64  `json:"tx_total"`
+	RxTotal  uint64  `json:"rx_total"`
+}
+
+// AppStat aggregates by destination service.
+type AppStat struct {
+	Proto    string  `json:"proto"`
+	Port     int     `json:"port"`
+	Bps      float64 `json:"bps"`
+	Sessions int     `json:"sessions"`
+}
+
+// Talkers tracks per-host throughput from conntrack byte counters (works
+// with flow offload because offloaded flows still update conntrack counters).
+type Talkers struct {
+	mu     sync.Mutex
+	prev   map[string]Session
+	prevT  time.Time
+	hosts  []Talker
+	apps   []AppStat
+	totals map[string][2]uint64
+	day    int
+	count  int
+	local  func(netip.Addr) bool
+	names  func() map[string]string
+}
+
+func NewTalkers(local func(netip.Addr) bool, names func() map[string]string) *Talkers {
+	return &Talkers{prev: map[string]Session{}, totals: map[string][2]uint64{}, local: local, names: names}
+}
+
+func (t *Talkers) Update(sess []Session, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	dt := now.Sub(t.prevT).Seconds()
+	if day := now.YearDay(); day != t.day {
+		t.totals, t.day = map[string][2]uint64{}, day
+	}
+	type agg struct {
+		tx, rx float64
+		n      int
+	}
+	hosts := map[string]*agg{}
+	apps := map[string]*AppStat{}
+	cur := make(map[string]Session, len(sess))
+	for _, s := range sess {
+		k := s.key()
+		cur[k] = s
+		var dTx, dRx uint64
+		if p, ok := t.prev[k]; ok && s.TxBytes >= p.TxBytes && s.RxBytes >= p.RxBytes {
+			dTx, dRx = s.TxBytes-p.TxBytes, s.RxBytes-p.RxBytes
+		} else if !t.prevT.IsZero() {
+			dTx, dRx = s.TxBytes, s.RxBytes
+		}
+		host := s.Src
+		up, down := dTx, dRx
+		if a, err := netip.ParseAddr(s.Src); err == nil && t.local != nil && !t.local(a) {
+			if b, err := netip.ParseAddr(s.Dst); err == nil && t.local(b) {
+				host, up, down = s.Dst, dRx, dTx
+			}
+		}
+		h := hosts[host]
+		if h == nil {
+			h = &agg{}
+			hosts[host] = h
+		}
+		h.n++
+		if dt > 0 {
+			h.tx += float64(up) * 8 / dt
+			h.rx += float64(down) * 8 / dt
+		}
+		tot := t.totals[host]
+		tot[0] += up
+		tot[1] += down
+		t.totals[host] = tot
+		ak := s.Proto + "/" + strconv.Itoa(s.DPort)
+		ap := apps[ak]
+		if ap == nil {
+			ap = &AppStat{Proto: s.Proto, Port: s.DPort}
+			apps[ak] = ap
+		}
+		ap.Sessions++
+		if dt > 0 {
+			ap.Bps += float64(dTx+dRx) * 8 / dt
+		}
+	}
+	var names map[string]string
+	if t.names != nil {
+		names = t.names()
+	}
+	t.hosts = t.hosts[:0]
+	for ip, a := range hosts {
+		if addr, err := netip.ParseAddr(ip); err == nil && t.local != nil && !t.local(addr) {
+			continue
+		}
+		tot := t.totals[ip]
+		t.hosts = append(t.hosts, Talker{IP: ip, Name: names[ip], TxBps: a.tx, RxBps: a.rx, Sessions: a.n, TxTotal: tot[0], RxTotal: tot[1]})
+	}
+	sort.Slice(t.hosts, func(i, j int) bool { return t.hosts[i].TxBps+t.hosts[i].RxBps > t.hosts[j].TxBps+t.hosts[j].RxBps })
+	t.apps = t.apps[:0]
+	for _, a := range apps {
+		t.apps = append(t.apps, *a)
+	}
+	sort.Slice(t.apps, func(i, j int) bool {
+		if t.apps[i].Bps == t.apps[j].Bps {
+			return t.apps[i].Sessions > t.apps[j].Sessions
+		}
+		return t.apps[i].Bps > t.apps[j].Bps
+	})
+	if len(t.apps) > 50 {
+		t.apps = t.apps[:50]
+	}
+	t.prev, t.prevT, t.count = cur, now, len(sess)
+}
