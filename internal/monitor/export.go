@@ -154,3 +154,83 @@ func (x *Exporters) run(ctx context.Context, e *exporter) {
 }
 
 // ---------------------------------------------------------------- prometheus
+
+// PrometheusText renders samples in the Prometheus exposition format.
+func PrometheusText(samples []Sample, w *bytes.Buffer) {
+	sort.SliceStable(samples, func(i, j int) bool { return samples[i].Name < samples[j].Name })
+	last := ""
+	for _, s := range samples {
+		if s.Name != last {
+			typ := "gauge"
+			if s.Counter {
+				typ = "counter"
+			}
+			fmt.Fprintf(w, "# TYPE %s %s\n", s.Name, typ)
+			last = s.Name
+		}
+		w.WriteString(s.Name)
+		if len(s.Labels) > 0 {
+			var k []string
+			for a := range s.Labels {
+				k = append(k, a)
+			}
+			sort.Strings(k)
+			w.WriteByte('{')
+			for i, a := range k {
+				if i > 0 {
+					w.WriteByte(',')
+				}
+				fmt.Fprintf(w, "%s=%q", a, s.Labels[a])
+			}
+			w.WriteByte('}')
+		}
+		fmt.Fprintf(w, " %s\n", strconv.FormatFloat(s.Value, 'g', -1, 64))
+	}
+	fmt.Fprintf(w, "# TYPE vixia_build_info gauge\nvixia_build_info{version=%q} 1\n", version.Version)
+}
+
+func (x *Exporters) runPrometheus(ctx context.Context, e *exporter) {
+	allow := []netip.Prefix{}
+	for _, a := range e.cfg.AllowFrom {
+		if it, err := config.ParseAddrValue(a); err == nil && !it.IsRange {
+			allow = append(allow, it.Prefix)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		if len(allow) > 0 {
+			ap, err := netip.ParseAddrPort(r.RemoteAddr)
+			ok := false
+			for _, p := range allow {
+				if err == nil && p.Contains(ap.Addr().Unmap()) {
+					ok = true
+				}
+			}
+			if !ok {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+		}
+		if e.cfg.Token != "" && r.Header.Get("Authorization") != "Bearer "+e.cfg.Token {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var b bytes.Buffer
+		PrometheusText(x.snapshot(), &b)
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		w.Write(b.Bytes())
+		e.ok(1)
+	})
+	srv := &http.Server{Addr: e.cfg.Address, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { <-ctx.Done(); srv.Close() }()
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		e.fail(err)
+		x.log.Error("prometheus exporter", "err", err)
+	}
+}
+
+// ---------------------------------------------------------------- metrics push
+
+func influxEscape(s string) string {
+	return strings.NewReplacer(",", `\,`, " ", `\ `, "=", `\=`).Replace(s)
+}
