@@ -234,3 +234,99 @@ func (x *Exporters) runPrometheus(ctx context.Context, e *exporter) {
 func influxEscape(s string) string {
 	return strings.NewReplacer(",", `\,`, " ", `\ `, "=", `\=`).Replace(s)
 }
+
+func (x *Exporters) runMetricsPush(ctx context.Context, e *exporter) {
+	iv := time.Duration(nzi(e.cfg.IntervalSec, 30)) * time.Second
+	t := time.NewTicker(iv)
+	defer t.Stop()
+	client := httpClient(e.cfg.TLSInsecure)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		samples := x.snapshot()
+		ts := time.Now().Unix()
+		var b bytes.Buffer
+		switch e.cfg.Type {
+		case "influxdb":
+			for _, s := range samples {
+				b.WriteString(influxEscape(strings.TrimPrefix(s.Name, "vixia_")))
+				fmt.Fprintf(&b, ",host=%s", influxEscape(x.host))
+				var k []string
+				for a := range s.Labels {
+					k = append(k, a)
+				}
+				sort.Strings(k)
+				for _, a := range k {
+					fmt.Fprintf(&b, ",%s=%s", influxEscape(a), influxEscape(s.Labels[a]))
+				}
+				fmt.Fprintf(&b, " value=%s %d\n", strconv.FormatFloat(s.Value, 'f', -1, 64), ts)
+			}
+			u, err := url.Parse(e.cfg.URL)
+			if err != nil {
+				e.fail(err)
+				continue
+			}
+			q := u.Query()
+			q.Set("precision", "s")
+			if e.cfg.Bucket != "" {
+				u.Path = strings.TrimSuffix(u.Path, "/") + "/api/v2/write"
+				q.Set("org", e.cfg.Org)
+				q.Set("bucket", e.cfg.Bucket)
+			} else {
+				u.Path = strings.TrimSuffix(u.Path, "/") + "/write"
+				q.Set("db", e.cfg.Database)
+			}
+			u.RawQuery = q.Encode()
+			req, _ := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), &b)
+			if e.cfg.Token != "" {
+				req.Header.Set("Authorization", "Token "+e.cfg.Token)
+			} else if e.cfg.Username != "" {
+				req.SetBasicAuth(e.cfg.Username, e.cfg.Password)
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				e.fail(err)
+				continue
+			}
+			resp.Body.Close()
+			if resp.StatusCode >= 300 {
+				e.fail(fmt.Errorf("HTTP %d", resp.StatusCode))
+				continue
+			}
+			e.ok(len(samples))
+		case "graphite":
+			prefix := e.cfg.Prefix
+			if prefix == "" {
+				prefix = "vixia." + strings.ReplaceAll(x.host, ".", "_")
+			}
+			for _, s := range samples {
+				path := prefix + "." + strings.TrimPrefix(s.Name, "vixia_")
+				var k []string
+				for a := range s.Labels {
+					k = append(k, a)
+				}
+				sort.Strings(k)
+				for _, a := range k {
+					path += "." + strings.NewReplacer(".", "_", " ", "_", "/", "_").Replace(s.Labels[a])
+				}
+				fmt.Fprintf(&b, "%s %s %d\n", path, strconv.FormatFloat(s.Value, 'f', -1, 64), ts)
+			}
+			conn, err := net.DialTimeout("tcp", e.cfg.Address, 5*time.Second)
+			if err != nil {
+				e.fail(err)
+				continue
+			}
+			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+			_, err = conn.Write(b.Bytes())
+			conn.Close()
+			if err != nil {
+				e.fail(err)
+				continue
+			}
+			e.ok(len(samples))
+		}
+	}
+}

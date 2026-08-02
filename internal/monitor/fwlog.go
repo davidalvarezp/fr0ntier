@@ -194,3 +194,104 @@ func firewallEvent(prefix string) Event {
 	}
 	return ev
 }
+
+// RunNFLOG reads firewall log packets from an NFLOG netlink group.
+func RunNFLOG(ctx context.Context, group uint16, out func(Event)) error {
+	fd, err := syscall.Socket(syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_NETFILTER)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrNetlink{Family: syscall.AF_NETLINK}); err != nil {
+		return err
+	}
+	_ = syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF, 4<<20)
+	send := func(m []byte) error {
+		return syscall.Sendto(fd, m, 0, &syscall.SockaddrNetlink{Family: syscall.AF_NETLINK})
+	}
+	_ = send(nfulCfgMsg(group, syscall.AF_UNSPEC, nlAttr(nfulaCfgCmd, []byte{nfulnlCfgCmdUnbind})))
+	if err := send(nfulCfgMsg(group, syscall.AF_UNSPEC, nlAttr(nfulaCfgCmd, []byte{nfulnlCfgCmdBind}))); err != nil {
+		return err
+	}
+	mode := make([]byte, 6)
+	binary.BigEndian.PutUint32(mode[0:], 160)
+	mode[4] = nfulnlCopyPacket
+	if err := send(nfulCfgMsg(group, syscall.AF_UNSPEC, nlAttr(nfulaCfgMode, mode))); err != nil {
+		return err
+	}
+	go func() {
+		<-ctx.Done()
+		syscall.Shutdown(fd, syscall.SHUT_RDWR)
+	}()
+	tv := syscall.Timeval{Sec: 1}
+	_ = syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv)
+	buf := make([]byte, 1<<16)
+	for ctx.Err() == nil {
+		n, _, err := syscall.Recvfrom(fd, buf, 0)
+		if err != nil {
+			if err == syscall.EAGAIN || err == syscall.EINTR || err == syscall.ENOBUFS {
+				continue
+			}
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		msgs, err := syscall.ParseNetlinkMessage(buf[:n])
+		if err != nil {
+			continue
+		}
+		for _, m := range msgs {
+			if m.Header.Type == syscall.NLMSG_ERROR {
+				if len(m.Data) >= 4 {
+					if code := int32(binary.LittleEndian.Uint32(m.Data)); code != 0 && code != -int32(syscall.ENODEV) {
+						return fmt.Errorf("nflog config error %d", -code)
+					}
+				}
+				continue
+			}
+			if m.Header.Type != nfnlSubsysULOG<<8|nfulnlMsgPacket || len(m.Data) < 4 {
+				continue
+			}
+			var prefix string
+			var payload []byte
+			var in, outIf int
+			d := m.Data[4:]
+			for len(d) >= 4 {
+				l := int(*(*uint16)(unsafe.Pointer(&d[0])))
+				t := *(*uint16)(unsafe.Pointer(&d[2])) & 0x3fff
+				if l < 4 || l > len(d) {
+					break
+				}
+				v := d[4:l]
+				switch t {
+				case nfulaPrefix:
+					prefix = strings.TrimRight(string(v), "\x00")
+				case nfulaPayload:
+					payload = v
+				case nfulaIfIndev:
+					if len(v) >= 4 {
+						in = int(binary.BigEndian.Uint32(v))
+					}
+				case nfulaIfOutdev:
+					if len(v) >= 4 {
+						outIf = int(binary.BigEndian.Uint32(v))
+					}
+				}
+				al := (l + 3) &^ 3
+				if al > len(d) {
+					break
+				}
+				d = d[al:]
+			}
+			ev := firewallEvent(prefix)
+			if ev == nil {
+				continue
+			}
+			ev["in"], ev["out"] = ifNames.get(in), ifNames.get(outIf)
+			PacketFields(payload, ev)
+			out(ev)
+		}
+	}
+	return nil
+}
