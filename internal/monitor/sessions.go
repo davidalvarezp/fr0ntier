@@ -296,3 +296,46 @@ func (t *Talkers) Snapshot(n int) ([]Talker, []AppStat, int) {
 	}
 	return h, a, t.count
 }
+
+// RunFlowLog streams conntrack DESTROY events as "flow" log records.
+func RunFlowLog(ctx context.Context, out func(Event)) error {
+	cmd := exec.CommandContext(ctx, "conntrack", "-E", "-e", "DESTROY", "-o", "extended,timestamp")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	sc := bufio.NewScanner(stdout)
+	for sc.Scan() {
+		line := sc.Text()
+		// "[1700000000.123] [DESTROY] ipv4 2 tcp 6 src=... [start=...] [stop=...]"
+		var start, stop float64
+		for _, tok := range strings.Fields(line) {
+			if strings.HasPrefix(tok, "[start=") {
+				start, _ = strconv.ParseFloat(strings.Trim(tok[7:], "]"), 64)
+			}
+			if strings.HasPrefix(tok, "[stop=") {
+				stop, _ = strconv.ParseFloat(strings.Trim(tok[6:], "]"), 64)
+			}
+		}
+		if i := strings.Index(line, "ipv"); i >= 0 {
+			line = line[i:]
+		} else if i := strings.Index(line, "] "); i >= 0 {
+			line = line[strings.LastIndex(line, "] ")+2:]
+		}
+		s, ok := ParseConntrack(line)
+		if !ok {
+			continue
+		}
+		ev := NewEvent("flow", map[string]any{"proto": s.Proto, "src": s.Src, "dst": s.Dst, "sport": s.SPort, "dport": s.DPort,
+			"tx_bytes": s.TxBytes, "rx_bytes": s.RxBytes, "tx_packets": s.TxPkts, "rx_packets": s.RxPkts, "state": s.State,
+			"nat_src": s.RDst, "nat_dst": s.RSrc, "snat": s.SNAT, "dnat": s.DNAT})
+		if stop > start && start > 0 {
+			ev["duration_s"] = stop - start
+		}
+		out(ev)
+	}
+	return cmd.Wait()
+}
