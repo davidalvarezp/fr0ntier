@@ -127,3 +127,30 @@ func (x *Exporters) Status() []ExporterStatus {
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
+
+func hasStream(e config.Exporter, s string) bool {
+	for _, x := range e.Streams {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func (x *Exporters) run(ctx context.Context, e *exporter) {
+	defer func() {
+		if r := recover(); r != nil {
+			x.log.Error("exporter crashed", "name", e.cfg.Name, "err", r)
+		}
+	}()
+	switch e.cfg.Type {
+	case "prometheus":
+		x.runPrometheus(ctx, e)
+	case "influxdb", "graphite":
+		x.runMetricsPush(ctx, e)
+	default:
+		x.runEvents(ctx, e)
+	}
+}
+
+// ---------------------------------------------------------------- prometheus
