@@ -295,3 +295,52 @@ func RunNFLOG(ctx context.Context, group uint16, out func(Event)) error {
 	}
 	return nil
 }
+
+// ParseKmsgLine parses an iptables-style LOG line from /dev/kmsg.
+func ParseKmsgLine(line string) Event {
+	i := strings.Index(line, ";")
+	if i < 0 {
+		return nil
+	}
+	msg := line[i+1:]
+	j := strings.Index(msg, "vx:")
+	if j < 0 {
+		return nil
+	}
+	msg = msg[j:]
+	sp := strings.IndexByte(msg, ' ')
+	if sp < 0 {
+		return nil
+	}
+	ev := firewallEvent(msg[:sp])
+	if ev == nil {
+		return nil
+	}
+	for _, kv := range strings.Fields(msg[sp:]) {
+		p := strings.SplitN(kv, "=", 2)
+		if len(p) != 2 {
+			continue
+		}
+		switch p[0] {
+		case "IN":
+			ev["in"] = p[1]
+		case "OUT":
+			ev["out"] = p[1]
+		case "SRC":
+			ev["src"] = p[1]
+		case "DST":
+			ev["dst"] = p[1]
+		case "LEN":
+			ev["len"], _ = strconv.Atoi(p[1])
+		case "PROTO":
+			ev["proto"] = strings.ToLower(p[1])
+		case "SPT":
+			ev["sport"], _ = strconv.Atoi(p[1])
+		case "DPT":
+			ev["dport"], _ = strconv.Atoi(p[1])
+		case "TTL":
+			ev["ttl"], _ = strconv.Atoi(p[1])
+		}
+	}
+	return ev
+}
