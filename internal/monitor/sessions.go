@@ -282,3 +282,17 @@ func (t *Talkers) Update(sess []Session, now time.Time) {
 	}
 	t.prev, t.prevT, t.count = cur, now, len(sess)
 }
+
+func (t *Talkers) Snapshot(n int) ([]Talker, []AppStat, int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	h := append([]Talker{}, t.hosts...)
+	a := append([]AppStat{}, t.apps...)
+	if n > 0 && len(h) > n {
+		h = h[:n]
+	}
+	if n > 0 && len(a) > n {
+		a = a[:n]
+	}
+	return h, a, t.count
+}
