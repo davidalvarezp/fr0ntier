@@ -213,3 +213,25 @@ func factoryReset(p *paths.Paths, store *config.Store, eng *engine.Engine, user 
 	_, err = eng.Commit(engine.CommitOptions{User: user, Comment: "factory reset"})
 	return err
 }
+
+var reResize = regexp.MustCompile(`\x1b\]777;resize;(\d+);(\d+)\x07`)
+
+// cliSocket serves the local CLI (root only) used by `vixia cli` and `vixia console`.
+func cliSocket(ctx context.Context, p *paths.Paths, srv *api.Server, log *slog.Logger) {
+	path := p.RunFile("cli.sock")
+	_ = os.Remove(path)
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		log.Warn("cli socket", "err", err)
+		return
+	}
+	_ = os.Chmod(path, 0o600)
+	go func() { <-ctx.Done(); l.Close() }()
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go handleCLIConn(ctx, c, srv)
+	}
+}
