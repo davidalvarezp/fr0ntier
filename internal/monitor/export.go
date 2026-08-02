@@ -81,3 +81,49 @@ func NewExporters(bus *Bus, snapshot func() []Sample, log *slog.Logger) *Exporte
 	h, _ := os.Hostname()
 	return &Exporters{list: map[string]*exporter{}, bus: bus, snapshot: snapshot, log: log, host: h}
 }
+
+func (x *Exporters) Configure(c *config.Config) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	want := map[string]config.Exporter{}
+	for _, e := range c.Monitoring.Exporters {
+		if e.Enabled {
+			want[e.Name] = e
+		}
+	}
+	for n, e := range x.list {
+		w, ok := want[n]
+		if !ok || !sameExporter(w, e.cfg) {
+			e.cancel()
+			delete(x.list, n)
+		}
+	}
+	for n, cfg := range want {
+		if _, ok := x.list[n]; ok {
+			continue
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		e := &exporter{cfg: cfg, cancel: cancel}
+		x.list[n] = e
+		go x.run(ctx, e)
+	}
+}
+
+func sameExporter(a, b config.Exporter) bool {
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return bytes.Equal(ja, jb)
+}
+
+func (x *Exporters) Status() []ExporterStatus {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	out := []ExporterStatus{}
+	for _, e := range x.list {
+		e.mu.Lock()
+		out = append(out, ExporterStatus{Name: e.cfg.Name, Type: e.cfg.Type, Sent: e.sent.Load(), Errors: e.errs.Load(), Dropped: e.dropped.Load(), LastError: e.lastErr, LastSent: e.lastOK})
+		e.mu.Unlock()
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
