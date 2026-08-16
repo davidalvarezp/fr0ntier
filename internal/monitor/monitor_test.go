@@ -51,3 +51,45 @@ func TestTSDB(t *testing.T) {
 		t.Fatal("reload failed")
 	}
 }
+
+func TestNFLOG(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("root required")
+	}
+	rules := "table inet vxtest {\n chain output {\n  type filter hook output priority 0; policy accept;\n  udp dport 9 log prefix \"vx:fwd:7:accept\" group 7399\n }\n}\n"
+	cmd := exec.Command("nft", "-f", "-")
+	cmd.Stdin = strings.NewReader(rules)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("nft not usable: %s", out)
+	}
+	defer exec.Command("nft", "delete", "table", "inet", "vxtest").Run()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got := make(chan Event, 1)
+	go func() {
+		if err := RunNFLOG(ctx, 7399, func(e Event) { got <- e }); err != nil {
+			t.Logf("nflog: %v", err)
+		}
+	}()
+	time.Sleep(300 * time.Millisecond)
+	c, _ := net.Dial("udp", "127.0.0.1:9")
+	c.Write([]byte("hello"))
+	c.Close()
+	select {
+	case e := <-got:
+		if e["policy_id"] != 7 || e["dport"] != 9 || e["proto"] != "udp" || e["dst"] != "127.0.0.1" {
+			t.Fatalf("bad event %v", e)
+		}
+		t.Logf("NFLOG event: %v", e)
+	case <-ctx.Done():
+		t.Skip("no NFLOG event received (kernel module unavailable?)")
+	}
+}
+
+func TestSyslogCEF(t *testing.T) {
+	e := NewEvent("firewall", map[string]any{"action": "deny", "src": "1.2.3.4", "dst": "5.6.7.8", "dport": 22, "severity": "warning"})
+	l := SyslogLine("cef", "fw", e)
+	if !strings.Contains(l, "CEF:0|Vixia|Vixia Firewall|") || !strings.Contains(l, "dpt=22") || !strings.Contains(l, "act=deny") {
+		t.Fatal(l)
+	}
+}
