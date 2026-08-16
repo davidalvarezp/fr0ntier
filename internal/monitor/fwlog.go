@@ -344,3 +344,32 @@ func ParseKmsgLine(line string) Event {
 	}
 	return ev
 }
+
+// RunKmsg tails /dev/kmsg for kernel log based firewall logging.
+func RunKmsg(ctx context.Context, out func(Event)) error {
+	fh, err := os.Open("/dev/kmsg")
+	if err != nil {
+		return err
+	}
+	go func() { <-ctx.Done(); fh.Close() }()
+	if _, err := fh.Seek(0, 2); err != nil {
+		_ = err // seek to end is best effort
+	}
+	r := bufio.NewReaderSize(fh, 8192)
+	for ctx.Err() == nil {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			if strings.Contains(err.Error(), "broken pipe") {
+				continue
+			}
+			return err
+		}
+		if ev := ParseKmsgLine(line); ev != nil {
+			out(ev)
+		}
+	}
+	return nil
+}
