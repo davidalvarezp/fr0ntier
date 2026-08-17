@@ -80,3 +80,81 @@ func (g *GatewayMonitor) Configure(c *config.Config) {
 		}
 	}
 }
+
+func (g *GatewayMonitor) Status() []GatewayStatus {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := []GatewayStatus{}
+	for _, p := range g.probes {
+		out = append(out, p.status)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Iface < out[j].Iface })
+	return out
+}
+
+func (g *GatewayMonitor) loop(ctx context.Context, p *gwProbe) {
+	iv := time.Duration(nzi(p.cfg.Monitor.IntervalSec, 5)) * time.Second
+	fails := nzi(p.cfg.Monitor.FailCount, 3)
+	t := time.NewTicker(iv)
+	defer t.Stop()
+	seq := uint16(0)
+	for {
+		seq++
+		rtt := ping(ctx, p.cfg.Name, p.cfg.Monitor.Target, seq, 2*time.Second)
+		g.mu.Lock()
+		p.results = append(p.results, rtt)
+		if len(p.results) > 20 {
+			p.results = p.results[1:]
+		}
+		lost, sum, ok := 0, 0.0, 0
+		for _, r := range p.results {
+			if r < 0 {
+				lost++
+			} else {
+				sum += r
+				ok++
+			}
+		}
+		p.status.Loss = float64(lost) * 100 / float64(len(p.results))
+		if ok > 0 {
+			p.status.RTT = sum / float64(ok)
+		}
+		recent := p.results
+		if len(recent) > fails {
+			recent = recent[len(recent)-fails:]
+		}
+		allLost := len(recent) >= fails
+		for _, r := range recent {
+			if r >= 0 {
+				allLost = false
+			}
+		}
+		was := p.status.Up
+		p.status.Up = !allLost
+		changed := was != p.status.Up
+		if changed {
+			p.status.Changed = time.Now().Unix()
+		}
+		st := p.status
+		g.mu.Unlock()
+		if changed {
+			state := "up"
+			sev := "info"
+			if !st.Up {
+				state, sev = "down", "critical"
+			}
+			g.log.Warn("gateway state changed", "iface", st.Iface, "state", state)
+			if g.events != nil {
+				g.events(NewEvent("system", map[string]any{"event": "gateway-" + state, "iface": st.Iface, "target": st.Target, "severity": sev}))
+			}
+			if p.cfg.Monitor.Failover {
+				g.failover(p, !st.Up)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
