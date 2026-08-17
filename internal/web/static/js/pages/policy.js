@@ -120,3 +120,56 @@ export async function services(page) {
       { k: 'proto_number', label: 'IP protocol number (0 = any)', type: 'number', show: (o) => o.protocol === 'ip' }, { k: 'description', label: 'Description', full: true }],
   });
 }
+
+export async function serviceGroups(page) {
+  await crudPage(page, {
+    title: 'Service Groups', section: 'service_groups', itemLabel: 'Service group', newLabel: 'Create group',
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Members', render: (r) => chips(r.members) }, { label: 'Description', k: 'description' }],
+    fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'description', label: 'Description' }, { k: 'members', label: 'Members', type: 'tags', suggest: 'services' }],
+  });
+}
+
+export async function schedules(page) {
+  const days = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+  await crudPage(page, {
+    title: 'Schedules', sub: 'Time windows for policies (firewall local time)', section: 'schedules', itemLabel: 'Schedule', newLabel: 'Create schedule',
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Days', render: (r) => chips(r.days) }, { label: 'Time', render: (r) => h('span', { class: 'mono' }, `${r.start} – ${r.end}`) }, { label: 'Description', k: 'description' }],
+    defaults: () => ({ days: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '08:00', end: '18:00' }),
+    fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'description', label: 'Description' }, { k: 'days', label: 'Days', type: 'checks', options: days },
+      { k: 'start', label: 'Start (HH:MM)' }, { k: 'end', label: 'End (HH:MM)' }],
+  });
+}
+
+export async function lookup(page) {
+  page.appendChild(pageHead('Policy Lookup', 'Simulate a new connection and see which rule would match - without sending a packet'));
+  const opts = await GET('/meta/options');
+  const form = buildForm([
+    { k: 'src_ip', label: 'Source IP', placeholder: '192.168.10.50' }, { k: 'dst_ip', label: 'Destination IP', placeholder: '1.1.1.1' },
+    { k: 'proto', label: 'Protocol', type: 'select', options: ['tcp', 'udp', 'icmp', 'icmpv6'] }, { k: 'dst_port', label: 'Destination port', type: 'number', show: (o) => o.proto === 'tcp' || o.proto === 'udp' },
+    { k: 'in_intf', label: 'Incoming interface', type: 'select', options: [['', 'auto (from source address)'], ...opts.interfaces.map((i) => i.name)] },
+    { k: 'source', label: 'Configuration', type: 'select', options: [['running', 'Running'], ['candidate', 'Candidate (uncommitted)']], virtual: false },
+  ], { proto: 'tcp', dst_port: 443, in_intf: '', source: 'running' });
+  const out = h('div', { class: 'mt' });
+  const run = async () => {
+    const v = form.value();
+    clear(out).appendChild(loading());
+    try {
+      const r = await POST('/tools/lookup?source=' + v.source, { src_ip: v.src_ip, dst_ip: v.dst_ip, proto: v.proto, dst_port: Number(v.dst_port) || 0, in_intf: v.in_intf });
+      clear(out);
+      const act = r.action === 'accept' ? 'ok' : r.action === 'input-chain' ? 'info' : 'crit';
+      out.append(card('Result', h('div', { class: 'card-body' },
+        h('div', { style: { display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' } },
+          h('span', { class: 'badge ' + act, style: { fontSize: '14px', padding: '4px 12px' } }, (r.action || '').toUpperCase()),
+          h('span', null, 'matched by ', h('b', null, r.policy ? `policy ${r.policy.id} "${r.policy.name}"` : r.matched)),
+          h('span', { class: 'muted' }, `ingress ${r.in_intf || '?'} → egress ${r.out_intf || '?'}`)),
+        r.dnat ? h('div', { class: 'mt note' }, 'Destination NAT: ', h('code', null, r.dnat)) : null,
+        r.snat ? h('div', { class: 'mt note' }, 'Source NAT: ', r.snat) : null,
+        (r.warnings || []).map((w) => h('div', { class: 'mt note' }, icon('alert'), ' ', w)))));
+      if (r.steps?.length) out.append(h('div', { class: 'mt' }, card('Evaluation trace', table({ columns: [
+        { label: '', render: (s) => (s.match ? badge('MATCH', 'ok') : h('span', { class: 'muted' }, 'skip')), sort: false },
+        { label: 'Policy', k: 'policy_id', num: true }, { label: 'Name', k: 'name' }, { label: 'Reason', k: 'reason', render: (s) => s.reason || h('b', null, 'all conditions met') }],
+      rows: r.steps }))));
+    } catch (e) { clear(out).appendChild(errBox(e)); }
+  };
+  page.append(card('Connection', h('div', { class: 'card-body' }, form.el, h('div', { class: 'btn-row mt' }, h('button', { class: 'btn primary', onclick: run }, icon('search'), 'Run lookup')))), out);
+}
