@@ -158,3 +158,106 @@ func (g *GatewayMonitor) loop(ctx context.Context, p *gwProbe) {
 		}
 	}
 }
+
+// failover demotes (or restores) the default route of an interface.
+func (g *GatewayMonitor) failover(p *gwProbe, demote bool) {
+	if !demote {
+		_ = exec.Command("networkctl", "reconfigure", p.cfg.Name).Run()
+		g.mu.Lock()
+		p.status.Demoted = false
+		g.mu.Unlock()
+		return
+	}
+	out, err := exec.Command("ip", "-j", "route", "show", "default", "dev", p.cfg.Name).Output()
+	if err != nil {
+		return
+	}
+	var routes []struct {
+		Gateway  string `json:"gateway"`
+		Metric   int    `json:"metric"`
+		Protocol string `json:"protocol"`
+	}
+	if json.Unmarshal(out, &routes) != nil {
+		return
+	}
+	for _, r := range routes {
+		if r.Gateway == "" {
+			continue
+		}
+		_ = exec.Command("ip", "route", "del", "default", "via", r.Gateway, "dev", p.cfg.Name, "metric", strconv.Itoa(r.Metric)).Run()
+		_ = exec.Command("ip", "route", "add", "default", "via", r.Gateway, "dev", p.cfg.Name, "metric", strconv.Itoa(r.Metric+10000)).Run()
+	}
+	_ = exec.Command("conntrack", "-F").Run() // move existing flows to the backup link
+	g.mu.Lock()
+	p.status.Demoted = true
+	g.mu.Unlock()
+}
+
+func nzi(v, d int) int {
+	if v <= 0 {
+		return d
+	}
+	return v
+}
+
+func checksum(b []byte) uint16 {
+	var s uint32
+	for i := 0; i+1 < len(b); i += 2 {
+		s += uint32(b[i])<<8 | uint32(b[i+1])
+	}
+	if len(b)%2 == 1 {
+		s += uint32(b[len(b)-1]) << 8
+	}
+	for s>>16 != 0 {
+		s = s&0xffff + s>>16
+	}
+	return ^uint16(s)
+}
+
+// ping sends one ICMP echo through a specific device; returns RTT ms or -1.
+func ping(ctx context.Context, dev, target string, seq uint16, timeout time.Duration) float64 {
+	ip := net.ParseIP(target)
+	if ip == nil || ip.To4() == nil {
+		return -1
+	}
+	lc := net.ListenConfig{Control: func(network, address string, c syscall.RawConn) error {
+		var serr error
+		_ = c.Control(func(fd uintptr) {
+			serr = syscall.SetsockoptString(int(fd), syscall.SOL_SOCKET, syscall.SO_BINDTODEVICE, dev)
+		})
+		return serr
+	}}
+	pc, err := lc.ListenPacket(ctx, "ip4:icmp", "0.0.0.0")
+	if err != nil {
+		return -1
+	}
+	defer pc.Close()
+	id := uint16(time.Now().UnixNano()) ^ 0x5658
+	msg := make([]byte, 16)
+	msg[0] = 8
+	binary.BigEndian.PutUint16(msg[4:], id)
+	binary.BigEndian.PutUint16(msg[6:], seq)
+	binary.BigEndian.PutUint64(msg[8:], uint64(time.Now().UnixNano()))
+	binary.BigEndian.PutUint16(msg[2:], checksum(msg))
+	start := time.Now()
+	if _, err := pc.WriteTo(msg, &net.IPAddr{IP: ip}); err != nil {
+		return -1
+	}
+	_ = pc.SetReadDeadline(time.Now().Add(timeout))
+	buf := make([]byte, 1500)
+	for {
+		n, from, err := pc.ReadFrom(buf)
+		if err != nil {
+			return -1
+		}
+		b := buf[:n]
+		if n > 20 && b[0]>>4 == 4 { // raw socket may include the IP header
+			b = b[int(b[0]&0xf)*4:]
+		}
+		if len(b) >= 8 && b[0] == 0 && binary.BigEndian.Uint16(b[4:]) == id && binary.BigEndian.Uint16(b[6:]) == seq {
+			if fa, ok := from.(*net.IPAddr); ok && fa.IP.Equal(ip) {
+				return float64(time.Since(start).Microseconds()) / 1000
+			}
+		}
+	}
+}

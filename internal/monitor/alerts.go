@@ -72,3 +72,115 @@ func (a *Alerter) Configure(c *config.Config) {
 		}
 	}
 }
+
+func cmp(op string, v, th float64) bool {
+	switch op {
+	case ">":
+		return v > th
+	case "<":
+		return v < th
+	case ">=":
+		return v >= th
+	case "<=":
+		return v <= th
+	case "==":
+		return v == th
+	case "!=":
+		return v != th
+	}
+	return false
+}
+
+// Evaluate checks all rules against the latest samples.
+func (a *Alerter) Evaluate(samples []Sample, now time.Time) {
+	a.mu.Lock()
+	rules := a.rules
+	a.mu.Unlock()
+	var notify []struct {
+		al    ActiveAlert
+		rule  config.Alert
+		state string
+	}
+	a.mu.Lock()
+	seen := map[string]bool{}
+	for _, r := range rules {
+		if !r.Enabled {
+			continue
+		}
+		filter := ParseLabels(r.Labels)
+		for _, s := range samples {
+			if s.Name != r.Metric || s.Counter {
+				continue
+			}
+			match := true
+			for k, v := range filter {
+				if s.Labels[k] != v {
+					match = false
+				}
+			}
+			if !match {
+				continue
+			}
+			key := r.Name + "|" + SeriesKey(s.Name, s.Labels)
+			seen[key] = true
+			cond := cmp(r.Operator, s.Value, r.Threshold)
+			al, exists := a.active[key]
+			switch {
+			case cond && !exists:
+				al = &ActiveAlert{Rule: r.Name, Series: SeriesKey(s.Name, s.Labels), Labels: s.Labels, Severity: r.Severity, State: "pending",
+					Value: s.Value, Threshold: r.Threshold, Operator: r.Operator, Since: now}
+				a.active[key] = al
+				fallthrough
+			case cond && exists:
+				al.Value = s.Value
+				if al.State == "pending" && now.Sub(al.Since) >= time.Duration(r.ForSec)*time.Second {
+					al.State, al.FiredAt = "firing", now
+					notify = append(notify, struct {
+						al    ActiveAlert
+						rule  config.Alert
+						state string
+					}{*al, r, "firing"})
+				}
+			case !cond && exists:
+				if al.State == "firing" {
+					al.Value = s.Value
+					notify = append(notify, struct {
+						al    ActiveAlert
+						rule  config.Alert
+						state string
+					}{*al, r, "resolved"})
+					a.history = append(a.history, *al)
+					if len(a.history) > 200 {
+						a.history = a.history[1:]
+					}
+				}
+				delete(a.active, key)
+			}
+		}
+	}
+	for k, al := range a.active { // series disappeared
+		if !seen[k] && al.State == "pending" {
+			delete(a.active, k)
+		}
+	}
+	a.mu.Unlock()
+	for _, n := range notify {
+		ev := NewEvent("alert", map[string]any{"rule": n.al.Rule, "state": n.state, "severity": n.al.Severity, "series": n.al.Series,
+			"value": n.al.Value, "threshold": n.al.Threshold, "operator": n.al.Operator, "host": a.host})
+		if a.events != nil {
+			a.events(ev)
+		}
+		for _, name := range n.rule.Notify {
+			a.mu.Lock()
+			nt, ok := a.notifiers[name]
+			a.mu.Unlock()
+			if ok && nt.Enabled {
+				go func(nt config.Notifier, al ActiveAlert, state string) {
+					if err := Notify(nt, a.host, al, state); err != nil {
+						a.log.Warn("notification failed", "notifier", nt.Name, "err", err)
+					}
+				}(nt, n.al, n.state)
+			}
+		}
+	}
+}
