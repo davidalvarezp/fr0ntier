@@ -394,3 +394,104 @@ func SyslogLine(format, host string, e Event) string {
 		return fmt.Sprintf("<%d>1 %s %s vixia - %s - %s", pri, ts.Format(time.RFC3339Nano), host, stream, kv(e))
 	}
 }
+
+func cefEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "=", `\=`, "\n", " ").Replace(s)
+}
+
+func kv(e Event) string {
+	var k []string
+	for a := range e {
+		if a != "ts" && a != "stream" {
+			k = append(k, a)
+		}
+	}
+	sort.Strings(k)
+	var p []string
+	for _, a := range k {
+		v := e.Str(a)
+		if strings.ContainsAny(v, " =\"") {
+			v = strconv.Quote(v)
+		}
+		p = append(p, a+"="+v)
+	}
+	return strings.Join(p, " ")
+}
+
+func (x *Exporters) runEvents(ctx context.Context, e *exporter) {
+	var streams []string
+	for _, s := range e.cfg.Streams {
+		if s != "metrics" {
+			streams = append(streams, s)
+		}
+	}
+	ch, unsub := x.bus.Subscribe(streams, 8192)
+	defer unsub()
+	var metricsTick <-chan time.Time
+	if hasStream(e.cfg, "metrics") {
+		t := time.NewTicker(time.Duration(nzi(e.cfg.IntervalSec, 30)) * time.Second)
+		defer t.Stop()
+		metricsTick = t.C
+	}
+	flush := time.NewTicker(3 * time.Second)
+	defer flush.Stop()
+	var batch []Event
+	var conn net.Conn
+	defer func() {
+		if conn != nil {
+			conn.Close()
+		}
+	}()
+	client := httpClient(e.cfg.TLSInsecure)
+	send := func() {
+		if len(batch) == 0 {
+			return
+		}
+		var err error
+		switch e.cfg.Type {
+		case "syslog":
+			conn, err = x.sendSyslog(conn, e, batch)
+		case "http":
+			err = x.sendHTTP(ctx, client, e, batch)
+		case "file":
+			err = writeFileExport(e.cfg, batch)
+		}
+		if err != nil {
+			e.fail(err)
+			if len(batch) > 5000 { // give up on very old data
+				e.dropped.Add(uint64(len(batch)))
+				batch = nil
+			}
+			return
+		}
+		e.ok(len(batch))
+		batch = nil
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			send()
+			return
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			batch = append(batch, ev)
+			if len(batch) >= 500 {
+				send()
+			}
+		case <-metricsTick:
+			ev := NewEvent("metrics", map[string]any{"host": x.host})
+			m := map[string]float64{}
+			for _, s := range x.snapshot() {
+				if !s.Counter && !math.IsNaN(s.Value) {
+					m[SeriesKey(s.Name, s.Labels)] = s.Value
+				}
+			}
+			ev["metrics"] = m
+			batch = append(batch, ev)
+		case <-flush.C:
+			send()
+		}
+	}
+}
