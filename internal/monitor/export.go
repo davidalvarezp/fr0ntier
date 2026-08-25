@@ -495,3 +495,127 @@ func (x *Exporters) runEvents(ctx context.Context, e *exporter) {
 		}
 	}
 }
+
+func (x *Exporters) sendSyslog(conn net.Conn, e *exporter, batch []Event) (net.Conn, error) {
+	var err error
+	if conn == nil {
+		switch e.cfg.Protocol {
+		case "tls":
+			conn, err = tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", e.cfg.Address, &tls.Config{InsecureSkipVerify: e.cfg.TLSInsecure})
+		case "tcp":
+			conn, err = net.DialTimeout("tcp", e.cfg.Address, 5*time.Second)
+		default:
+			conn, err = net.DialTimeout("udp", e.cfg.Address, 5*time.Second)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	w := bufio.NewWriter(conn)
+	for _, ev := range batch {
+		line := SyslogLine(e.cfg.Format, x.host, ev)
+		if e.cfg.Protocol == "udp" || e.cfg.Protocol == "" {
+			if _, err := conn.Write([]byte(line)); err != nil {
+				conn.Close()
+				return nil, err
+			}
+			continue
+		}
+		fmt.Fprintf(w, "%d %s", len(line), line) // RFC 6587 octet counting
+	}
+	if err := w.Flush(); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+func (x *Exporters) sendHTTP(ctx context.Context, client *http.Client, e *exporter, batch []Event) error {
+	var b bytes.Buffer
+	ct := "application/json"
+	auth := ""
+	if e.cfg.Token != "" {
+		auth = "Bearer " + e.cfg.Token
+	}
+	switch e.cfg.Format {
+	case "ndjson":
+		ct = "application/x-ndjson"
+		for _, ev := range batch {
+			j, _ := json.Marshal(ev)
+			b.Write(j)
+			b.WriteByte('\n')
+		}
+	case "splunk-hec":
+		if e.cfg.Token != "" {
+			auth = "Splunk " + e.cfg.Token
+		}
+		for _, ev := range batch {
+			j, _ := json.Marshal(map[string]any{"time": float64(ev.Time().UnixMilli()) / 1000, "host": x.host, "source": "vixia",
+				"sourcetype": "vixia:" + ev.Stream(), "event": ev})
+			b.Write(j)
+			b.WriteByte('\n')
+		}
+	case "elastic":
+		ct = "application/x-ndjson"
+		if e.cfg.Token != "" {
+			auth = "ApiKey " + e.cfg.Token
+		}
+		prefix := e.cfg.Prefix
+		if prefix == "" {
+			prefix = "vixia"
+		}
+		for _, ev := range batch {
+			idx := fmt.Sprintf("%s-%s-%s", prefix, ev.Stream(), ev.Time().Format("2006.01.02"))
+			j, _ := json.Marshal(map[string]any{"index": map[string]string{"_index": idx}})
+			b.Write(j)
+			b.WriteByte('\n')
+			doc := Event{}
+			for k, v := range ev {
+				doc[k] = v
+			}
+			doc["@timestamp"] = doc["ts"]
+			doc["host"] = x.host
+			j, _ = json.Marshal(doc)
+			b.Write(j)
+			b.WriteByte('\n')
+		}
+	case "loki":
+		streams := map[string][][2]string{}
+		for _, ev := range batch {
+			j, _ := json.Marshal(ev)
+			streams[ev.Stream()] = append(streams[ev.Stream()], [2]string{strconv.FormatInt(ev.Time().UnixNano(), 10), string(j)})
+		}
+		var out []map[string]any
+		for s, v := range streams {
+			out = append(out, map[string]any{"stream": map[string]string{"job": "vixia", "host": x.host, "stream": s}, "values": v})
+		}
+		j, _ := json.Marshal(map[string]any{"streams": out})
+		b.Write(j)
+	default:
+		j, _ := json.Marshal(batch)
+		b.Write(j)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.cfg.URL, &b)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", ct)
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
+	} else if e.cfg.Username != "" {
+		req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(e.cfg.Username+":"+e.cfg.Password)))
+	}
+	if h := strings.SplitN(e.cfg.Header, ":", 2); len(h) == 2 {
+		req.Header.Set(strings.TrimSpace(h[0]), strings.TrimSpace(h[1]))
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return nil
+}

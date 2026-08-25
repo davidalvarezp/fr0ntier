@@ -184,3 +184,24 @@ func (a *Alerter) Evaluate(samples []Sample, now time.Time) {
 		}
 	}
 }
+
+func (a *Alerter) Active() []ActiveAlert {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := []ActiveAlert{}
+	for _, v := range a.active {
+		out = append(out, *v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Since.After(out[j].Since) })
+	return out
+}
+
+func (a *Alerter) History() []ActiveAlert {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := append([]ActiveAlert{}, a.history...)
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}
