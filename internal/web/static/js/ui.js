@@ -219,3 +219,44 @@ export function buildForm(fields, obj, opts = {}) {
 }
 
 // ---------------------------------------------------------------- tables
+
+export function table({ columns, rows, onRow, empty = 'Nothing here yet', rowClass, actions, draggable, onDrop, key }) {
+  let sortK = null; let asc = true;
+  const tbody = h('tbody');
+  const thead = h('thead', null, h('tr', null, draggable ? h('th') : null, columns.map((c) => {
+    const th = h('th', { class: (c.num ? 'num ' : '') + (c.sort !== false ? 'sortable' : '') }, c.label);
+    if (c.sort !== false) th.addEventListener('click', () => { asc = sortK === c ? !asc : true; sortK = c; draw(); });
+    return th;
+  }), actions ? h('th') : null));
+  let dragFrom = null;
+  const draw = () => {
+    clear(tbody);
+    let list = [...rows];
+    if (sortK) {
+      const get = sortK.sortValue || sortK.get || ((r) => getPath(r, sortK.k));
+      list.sort((a, b) => { const x = get(a); const y = get(b); return (x > y ? 1 : x < y ? -1 : 0) * (asc ? 1 : -1); });
+    }
+    if (!list.length) { tbody.appendChild(h('tr', null, h('td', { colspan: columns.length + 2, class: 'empty' }, empty))); return; }
+    for (const r of list) {
+      const tr = h('tr', { class: [(onRow ? 'clickable' : ''), rowClass ? rowClass(r) : ''].join(' ') },
+        draggable ? h('td', { class: 'grip', title: 'Drag to reorder' }, icon('grip')) : null,
+        columns.map((c) => h('td', { class: c.num ? 'num' : '' }, c.render ? c.render(r) : fmtCell(c.get ? c.get(r) : getPath(r, c.k)))),
+        actions ? h('td', { class: 'actions', onclick: (e) => e.stopPropagation() }, actions(r)) : null);
+      if (onRow) tr.addEventListener('click', () => onRow(r));
+      if (draggable && !sortK) {
+        tr.draggable = true;
+        tr.addEventListener('dragstart', (e) => { dragFrom = r; e.dataTransfer.effectAllowed = 'move'; });
+        tr.addEventListener('dragover', (e) => { e.preventDefault(); tr.classList.add('drag-over'); });
+        tr.addEventListener('dragleave', () => tr.classList.remove('drag-over'));
+        tr.addEventListener('drop', (e) => { e.preventDefault(); tr.classList.remove('drag-over'); if (dragFrom && dragFrom !== r) onDrop(dragFrom, r); });
+      }
+      tbody.appendChild(tr);
+    }
+  };
+  draw();
+  const el = h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' }, thead, tbody));
+  el.update = (nr) => { rows = nr; draw(); };
+  return el;
+}
+
+// ---------------------------------------------------------------- CRUD
