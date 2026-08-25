@@ -330,3 +330,67 @@ func (x *Exporters) runMetricsPush(ctx context.Context, e *exporter) {
 		}
 	}
 }
+
+func httpClient(insecure bool) *http.Client {
+	return &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure}, Proxy: http.ProxyFromEnvironment}}
+}
+
+// ---------------------------------------------------------------- events
+
+// SyslogLine formats an event for syslog in rfc5424, rfc3164, cef or json.
+func SyslogLine(format, host string, e Event) string {
+	sev := 6
+	switch e.Str("severity") {
+	case "critical":
+		sev = 2
+	case "warning":
+		sev = 4
+	}
+	pri := 16*8 + sev // local0
+	ts := e.Time()
+	if ts.IsZero() {
+		ts = time.Now()
+	}
+	stream := e.Stream()
+	switch format {
+	case "rfc3164":
+		return fmt.Sprintf("<%d>%s %s vixia[%s]: %s", pri, ts.Format(time.Stamp), host, stream, kv(e))
+	case "cef":
+		name := stream
+		sig := stream
+		switch stream {
+		case "firewall":
+			sig = "fw-" + e.Str("action")
+			name = "Firewall " + e.Str("action")
+		case "dns":
+			sig = "dns-" + e.Str("status")
+			name = "DNS query " + e.Str("status")
+		case "alert":
+			sig = "alert-" + e.Str("state")
+			name = "Alert " + e.Str("rule")
+		}
+		cefSev := map[int]int{2: 9, 4: 6, 6: 3}[sev]
+		ext := []string{"rt=" + strconv.FormatInt(ts.UnixMilli(), 10)}
+		m := map[string]string{"src": "src", "dst": "dst", "sport": "spt", "dport": "dpt", "proto": "proto", "action": "act",
+			"in": "deviceInboundInterface", "out": "deviceOutboundInterface", "client": "src", "name": "request", "user": "suser"}
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if v := e.Str(k); v != "" {
+				ext = append(ext, m[k]+"="+cefEscape(v))
+			}
+		}
+		if v := e.Str("policy_id"); v != "" {
+			ext = append(ext, "cs1Label=PolicyID", "cs1="+v)
+		}
+		return fmt.Sprintf("<%d>%s %s CEF:0|Vixia|Vixia Firewall|%s|%s|%s|%d|%s", pri, ts.Format(time.RFC3339), host, version.Version, sig, name, cefSev, strings.Join(ext, " "))
+	case "json":
+		b, _ := json.Marshal(e)
+		return fmt.Sprintf("<%d>1 %s %s vixia - %s - %s", pri, ts.Format(time.RFC3339Nano), host, stream, b)
+	default:
+		return fmt.Sprintf("<%d>1 %s %s vixia - %s - %s", pri, ts.Format(time.RFC3339Nano), host, stream, kv(e))
+	}
+}
