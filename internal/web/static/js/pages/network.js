@@ -152,3 +152,46 @@ export async function dhcp(page) {
   };
   show('servers');
 }
+
+const dnsFields = [
+  { k: 'enabled', label: 'DNS server', type: 'toggle', toggleLabel: 'Enabled (port 53 on interfaces with DNS access)', full: true, group: 'Resolver' },
+  { k: 'upstreams', label: 'Upstream resolvers', type: 'tags', full: true, group: 'Resolver', help: 'IP, udp://IP, tcp://IP, tls://IP#sni (DNS-over-TLS) or https://host/dns-query (DNS-over-HTTPS)' },
+  { k: 'bootstrap', label: 'Bootstrap resolvers', type: 'tags', group: 'Resolver', help: 'Plain DNS used to resolve DoH hostnames' },
+  { k: 'strategy', label: 'Strategy', type: 'select', options: [['failover', 'Failover (in order)'], ['parallel', 'Parallel (fastest wins)'], ['round-robin', 'Round robin']], group: 'Resolver' },
+  { k: 'cache_size', label: 'Cache entries', type: 'number', group: 'Cache' }, { k: 'min_ttl', label: 'Minimum TTL (s)', type: 'number', group: 'Cache' }, { k: 'max_ttl', label: 'Maximum TTL (s)', type: 'number', group: 'Cache' },
+  { k: 'register_dhcp', label: 'Local names', type: 'toggle', toggleLabel: 'Register DHCP hostnames in the local domain', group: 'Local DNS' },
+  { k: 'rebind_protection', label: 'Rebind protection', type: 'toggle', toggleLabel: 'Block public names resolving to private IPs', group: 'Security' },
+  { k: 'rate_limit_qps', label: 'Rate limit per client (q/s, 0 = off)', type: 'number', group: 'Security' },
+  { k: 'query_log', label: 'Query log', type: 'toggle', toggleLabel: 'Store every query (SIEM export, analytics)', group: 'Logging & privacy' },
+  { k: 'query_log_days', label: 'Keep query log (days)', type: 'number', group: 'Logging & privacy' },
+  { k: 'anonymize_clients', label: 'Anonymize clients', type: 'toggle', toggleLabel: 'Hash client IPs in logs', group: 'Logging & privacy' },
+];
+
+export async function dnsServer(page) {
+  page.appendChild(pageHead('DNS Server', 'Caching resolver with local zone, DoT/DoH upstreams and conditional forwarding', h('button', { class: 'btn', onclick: () => navigate('/monitor/dns') }, 'Analytics')));
+  const host = h('div');
+  page.append(tabs([['settings', 'Settings'], ['records', 'Local records'], ['fwd', 'Conditional forwarders'], ['test', 'Test resolver']], (t) => show(t), 'settings'), host);
+  const show = async (t) => {
+    clear(host);
+    const inner = h('div'); host.appendChild(inner);
+    if (t === 'settings') await objectForm(inner, { section: 'dns', fields: dnsFields });
+    else if (t === 'records') {
+      await crudPage(inner, { title: 'Local records', sub: 'Short names get the local domain appended (System > Settings). Wildcards like *.apps.lan are supported.', section: 'dns.records', key: 'id', labelKey: 'name', itemLabel: 'Record', newLabel: 'Create record',
+        columns: [{ label: 'Name', k: 'name', render: (r) => h('b', { class: 'mono' }, r.name) }, { label: 'Type', k: 'type', render: (r) => badge(r.type, 'info') }, { label: 'Value', k: 'value', render: (r) => h('span', { class: 'mono' }, r.value) }, { label: 'TTL', k: 'ttl', num: true }],
+        fields: [{ k: 'name', label: 'Name', placeholder: 'nas or nas.lan' }, { k: 'type', label: 'Type', type: 'select', options: ['A', 'AAAA', 'CNAME', 'TXT', 'MX', 'PTR', 'SRV'] },
+          { k: 'value', label: 'Value', full: true, help: 'A/AAAA: address · CNAME/PTR: hostname · MX: "10 mail.lan" · SRV: "prio weight port target"' }, { k: 'ttl', label: 'TTL', type: 'number' }] });
+    } else if (t === 'fwd') {
+      await crudPage(inner, { title: 'Conditional forwarders', sub: 'Send a domain (and its reverse zones) to specific servers, e.g. an Active Directory DC.', section: 'dns.forwarders', itemLabel: 'Forwarder', newLabel: 'Create forwarder',
+        columns: [{ label: 'Domain', k: 'name', render: (r) => h('b', { class: 'mono' }, r.name) }, { label: 'Servers', render: (r) => chips(r.servers) }],
+        fields: [{ k: 'name', label: 'Domain', keyField: true, placeholder: 'corp.example.com' }, { k: 'servers', label: 'Servers', type: 'tags' }] });
+    } else {
+      const name = h('input', { placeholder: 'example.com' });
+      const type = h('select', null, ['A', 'AAAA', 'MX', 'TXT', 'CNAME', 'PTR', 'SRV', 'HTTPS'].map((x) => h('option', null, x)));
+      const out = h('pre', { class: 'out' }, 'Queries go through the full pipeline: local zone, filtering, cache and upstreams.');
+      inner.appendChild(card('Test resolver', h('div', { class: 'card-body' }, h('div', { class: 'btn-row' }, h('div', { style: { width: '320px' } }, name), h('div', { style: { width: '110px' } }, type),
+        h('button', { class: 'btn primary', onclick: async () => { try { const r = await GET(`/monitor/dns/resolve?name=${encodeURIComponent(name.value)}&type=${type.value}`); out.textContent = JSON.stringify(r, null, 2); } catch (e) { out.textContent = e.message; } } }, 'Resolve'),
+        h('button', { class: 'btn', onclick: async () => { try { const r = await GET(`/monitor/dns/check?name=${encodeURIComponent(name.value)}`); out.textContent = r.blocked ? `BLOCKED (${r.reason})` : 'not blocked'; } catch (e) { out.textContent = e.message; } } }, 'Check filtering')), h('div', { class: 'mt' }, out))));
+    }
+  };
+  show('settings');
+}
