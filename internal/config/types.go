@@ -332,3 +332,48 @@ type WGPeer struct {
 	Keepalive       int      `json:"keepalive"`
 	RouteAllowedIPs bool     `json:"route_allowed_ips"`
 }
+
+type OpenVPN struct {
+	Name            string          `json:"name"`
+	Enabled         bool            `json:"enabled"`
+	Mode            string          `json:"mode"` // server, client
+	Description     string          `json:"description"`
+	Proto           string          `json:"proto"`
+	Port            int             `json:"port"`
+	Network         string          `json:"network"`
+	PushRoutes      []string        `json:"push_routes"`
+	PushDNS         bool            `json:"push_dns"`
+	RedirectGateway bool            `json:"redirect_gateway"`
+	Cipher          string          `json:"cipher"`
+	PublicHost      string          `json:"public_host"`
+	MaxClients      int             `json:"max_clients"`
+	Role            string          `json:"role"`
+	Clients         []OpenVPNClient `json:"clients"`
+	ClientConfig    string          `json:"client_config"`
+}
+
+type OpenVPNClient struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+type IPsec struct {
+	Name          string   `json:"name"`
+	Enabled       bool     `json:"enabled"`
+	Description   string   `json:"description"`
+	IfID          int      `json:"if_id"`
+	LocalAddress  string   `json:"local_address"`
+	RemoteAddress string   `json:"remote_address"`
+	LocalID       string   `json:"local_id"`
+	RemoteID      string   `json:"remote_id"`
+	PSK           string   `json:"psk"`
+	IKEProposals  string   `json:"ike_proposals"`
+	ESPProposals  string   `json:"esp_proposals"`
+	LocalSubnets  []string `json:"local_subnets"`
+	RemoteSubnets []string `json:"remote_subnets"`
+	StartAction   string   `json:"start_action"` // start, trap, none
+	DPDDelay      int      `json:"dpd_delay"`
+	Role          string   `json:"role"`
+}
+
+// ---------------------------------------------------------------- firewall settings
