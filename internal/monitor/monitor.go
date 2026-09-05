@@ -85,3 +85,44 @@ func (m *Monitor) Configure(c *config.Config) {
 	default:
 	}
 }
+
+func (m *Monitor) Config() *config.Config {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.cfg
+}
+
+func (m *Monitor) Latest() []Sample {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]Sample(nil), m.last...)
+}
+
+func (m *Monitor) Sessions() []Session {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]Session(nil), m.sess...)
+}
+
+func (m *Monitor) isLocal(a netip.Addr) bool {
+	c := m.Config()
+	if c == nil {
+		return a.IsPrivate()
+	}
+	for _, ii := range c.AllInterfaces() {
+		if ii.Role == "wan" {
+			continue
+		}
+		for _, p := range c.IfacePrefixes(ii.Name) {
+			if p.Masked().Contains(a) {
+				return true
+			}
+		}
+	}
+	for _, o := range c.OpenVPN {
+		if p, err := netip.ParsePrefix(o.Network); err == nil && p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
