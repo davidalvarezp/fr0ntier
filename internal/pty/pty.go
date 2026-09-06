@@ -46,3 +46,57 @@ func Open() (master, slave *os.File, err error) {
 }
 
 type winsize struct{ Rows, Cols, X, Y uint16 }
+
+// Setsize resizes the terminal.
+func Setsize(f *os.File, cols, rows int) error {
+	if cols <= 0 || rows <= 0 {
+		return errors.New("bad size")
+	}
+	ws := winsize{Rows: uint16(rows), Cols: uint16(cols)}
+	return ioctl(f.Fd(), syscall.TIOCSWINSZ, uintptr(unsafe.Pointer(&ws)))
+}
+
+// Start runs cmd attached to a new pty and returns the master side.
+func Start(cmd *exec.Cmd, cols, rows int) (*os.File, error) {
+	m, s, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	_ = Setsize(m, cols, rows)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = s, s, s
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	if err := cmd.Start(); err != nil {
+		m.Close()
+		return nil, err
+	}
+	return m, nil
+}
+
+// MakeRaw puts a local terminal into raw mode and returns a restore func.
+func MakeRaw(fd uintptr) (func(), error) {
+	var old syscall.Termios
+	if err := ioctl(fd, syscall.TCGETS, uintptr(unsafe.Pointer(&old))); err != nil {
+		return nil, err
+	}
+	raw := old
+	raw.Iflag &^= syscall.IGNBRK | syscall.BRKINT | syscall.PARMRK | syscall.ISTRIP | syscall.INLCR | syscall.IGNCR | syscall.ICRNL | syscall.IXON
+	raw.Oflag &^= syscall.OPOST
+	raw.Lflag &^= syscall.ECHO | syscall.ECHONL | syscall.ICANON | syscall.ISIG | syscall.IEXTEN
+	raw.Cflag &^= syscall.CSIZE | syscall.PARENB
+	raw.Cflag |= syscall.CS8
+	raw.Cc[syscall.VMIN], raw.Cc[syscall.VTIME] = 1, 0
+	if err := ioctl(fd, syscall.TCSETS, uintptr(unsafe.Pointer(&raw))); err != nil {
+		return nil, err
+	}
+	return func() { _ = ioctl(fd, syscall.TCSETS, uintptr(unsafe.Pointer(&old))) }, nil
+}
+
+// GetSize returns the size of a local terminal.
+func GetSize(fd uintptr) (cols, rows int) {
+	var ws winsize
+	if ioctl(fd, syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&ws))) != nil {
+		return 80, 24
+	}
+	return int(ws.Cols), int(ws.Rows)
+}

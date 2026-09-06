@@ -260,3 +260,64 @@ export function table({ columns, rows, onRow, empty = 'Nothing here yet', rowCla
 }
 
 // ---------------------------------------------------------------- CRUD
+
+export async function crudPage(page, cfg) {
+  const { title, sub, section, key = 'name' } = cfg;
+  page.appendChild(pageHead(title, sub, ...(cfg.headActions ? cfg.headActions() : []),
+    can('write') ? h('button', { class: 'btn primary', onclick: () => openEditor(null) }, icon('plus'), cfg.newLabel || 'Create new') : null));
+  const body = h('div', { class: 'card' });
+  page.appendChild(body);
+  if (cfg.below) page.appendChild(cfg.below);
+  let rows = [];
+  let tbl;
+  const search = h('input', { class: 'search', placeholder: 'Search…', 'aria-label': 'Search' });
+  const count = h('span', { class: 'muted' });
+  const filtered = () => {
+    const q = search.value.toLowerCase();
+    return q ? rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q)) : rows;
+  };
+  search.addEventListener('input', () => { tbl.update(filtered()); count.textContent = `${filtered().length} / ${rows.length}`; });
+  async function reload() {
+    rows = (await GET('/config/' + section)) || [];
+    if (cfg.afterLoad) await cfg.afterLoad(rows);
+    tbl.update(filtered());
+    count.textContent = `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}`;
+  }
+  tbl = table({ columns: cfg.columns, rows: [], onRow: (r) => openEditor(r), rowClass: (r) => (r.enabled === false ? 'disabled' : ''),
+    draggable: cfg.reorder && can('write'), empty: cfg.empty,
+    onDrop: async (from, to) => { try { await POST(`/config/${section}/${encodeURIComponent(from[key])}/move`, { before: String(to[key]) }); await reload(); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); } },
+    actions: (r) => [cfg.rowActions ? cfg.rowActions(r, reload) : null,
+      can('write') && cfg.clone !== false ? h('button', { class: 'btn sm ghost', title: 'Clone', onclick: () => { const c = JSON.parse(JSON.stringify(r)); if (cfg.cloneKey) cfg.cloneKey(c); else if (key === 'id') delete c.id; else c[key] = c[key] + '-copy'; openEditor(c, true); } }, icon('plus')) : null,
+      can('write') ? h('button', { class: 'btn sm ghost', title: 'Delete', onclick: async () => {
+        if (!(await confirmDialog('Delete ' + (cfg.itemLabel || 'entry'), `Delete "${r[cfg.labelKey || key]}" from the candidate configuration?`, 'Delete', true))) return;
+        try { await DEL(`/config/${section}/${encodeURIComponent(r[key])}`); toast('Deleted (pending commit)'); await reload(); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); }
+      } }, icon('trash')) : null] });
+  body.append(h('div', { class: 'toolbar' }, search, count, h('div', { class: 'grow' }), cfg.toolbar ? cfg.toolbar(reload) : null,
+    h('button', { class: 'btn sm ghost', title: 'Refresh', onclick: reload }, icon('refresh'))), tbl);
+
+  async function openEditor(row, isClone) {
+    const creating = !row || isClone;
+    await refreshOptions();
+    let obj = row;
+    if (!row) obj = { ...(await GET('/meta/template?path=' + section)), ...(cfg.defaults ? cfg.defaults(rows) : {}) };
+    const fields = typeof cfg.fields === 'function' ? cfg.fields(obj, creating) : cfg.fields;
+    const form = buildForm(fields, obj, { editing: !creating });
+    const save = h('button', { class: 'btn primary', disabled: !can('write') }, creating ? 'Create' : 'Save');
+    const d = drawer({ title: creating ? (cfg.newLabel || 'New entry') : `${cfg.itemLabel || 'Edit'}: ${row[cfg.labelKey || key]}`, sub: creating ? 'Changes are staged in the candidate configuration until you commit.' : section,
+      body: [form.el, cfg.editorExtra && !creating ? cfg.editorExtra(row, form) : null], wide: cfg.wide,
+      foot: [h('button', { class: 'btn', onclick: () => d.close() }, 'Cancel'), save] });
+    save.addEventListener('click', async () => {
+      let v = form.value();
+      if (cfg.beforeSave) v = cfg.beforeSave(v, creating) || v;
+      save.disabled = true;
+      try {
+        if (creating) await POST('/config/' + section, v);
+        else await PUT(`/config/${section}/${encodeURIComponent(row[key])}`, v);
+        d.close(); toast(creating ? 'Created (pending commit)' : 'Saved (pending commit)');
+        await reload(); window.dispatchEvent(new Event('vixia:changed'));
+      } catch (e) { form.setErrors(e); } finally { save.disabled = false; }
+    });
+  }
+  await reload();
+  return { reload, open: openEditor };
+}
