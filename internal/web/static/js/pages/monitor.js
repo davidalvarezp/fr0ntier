@@ -90,3 +90,84 @@ export async function sessions(page) {
   await load();
   every(5000, load);
 }
+
+export async function talkers(page) {
+  page.appendChild(pageHead('Top Talkers', 'Per-host and per-service throughput computed from conntrack counters (works with fast-path offload)'));
+  const hosts = table({ columns: [{ label: 'Host', render: (t) => h('div', null, h('b', null, t.name || t.ip), t.name ? h('div', { class: 'muted mono' }, t.ip) : null) },
+    { label: 'Download', num: true, k: 'rx_bps', render: (t) => fmtBits(t.rx_bps) }, { label: 'Upload', num: true, k: 'tx_bps', render: (t) => fmtBits(t.tx_bps) },
+    { label: 'Today ↓', num: true, k: 'rx_total', render: (t) => fmtBytes(t.rx_total) }, { label: 'Today ↑', num: true, k: 'tx_total', render: (t) => fmtBytes(t.tx_total) }, { label: 'Sessions', num: true, k: 'sessions' }], rows: [], empty: 'No local hosts with traffic' });
+  const apps = h('div');
+  page.append(h('div', { class: 'grid g3' }, h('div', { class: 'span2' }, card('Hosts', hosts)), card('Destination services', apps)));
+  const svc = { 443: 'HTTPS', 80: 'HTTP', 53: 'DNS', 22: 'SSH', 853: 'DoT', 123: 'NTP', 3478: 'STUN', 51820: 'WireGuard', 1194: 'OpenVPN', 993: 'IMAPS', 25: 'SMTP', 5223: 'Push' };
+  const load = async () => {
+    const r = await GET('/monitor/talkers');
+    hosts.update(r.hosts);
+    clear(apps).appendChild(barList(r.apps.slice(0, 12).map((a) => ({ label: `${a.proto}/${a.port}${svc[a.port] ? ' · ' + svc[a.port] : ''} (${a.sessions})`, value: a.bps })), { unit: 'bps' }));
+  };
+  await load();
+  every(10000, load);
+}
+
+function logViewer(page, { stream, columns, fields, title }) {
+  let range = '1h';
+  const q = h('input', { class: 'search', placeholder: 'Full-text search…' });
+  const filters = fields.map(([k, label, opts]) => {
+    const el = opts ? h('select', { style: { width: '130px' } }, h('option', { value: '' }, label), opts.map((o) => h('option', { value: o }, o))) : h('input', { placeholder: label, style: { width: '140px' } });
+    el.dataset.k = k;
+    return el;
+  });
+  const count = h('span', { class: 'muted' });
+  let live = null;
+  const liveBtn = h('button', { class: 'btn sm' }, icon('play'), 'Live');
+  const tbl = table({ columns, rows: [], empty: 'No events in the selected range', onRow: (e) => drawer({ title: `${stream} event`, body: h('pre', { class: 'out' }, JSON.stringify(e, null, 2)) }) });
+  let rows = [];
+  const load = async () => {
+    const p = new URLSearchParams({ stream, range, limit: '1000', q: q.value });
+    filters.forEach((f) => { if (f.value) p.set('f.' + f.dataset.k, f.value); });
+    rows = await GET('/monitor/logs?' + p.toString());
+    tbl.update(rows); count.textContent = `${rows.length} events`;
+  };
+  liveBtn.addEventListener('click', () => {
+    if (live) { live.close(); live = null; liveBtn.replaceChildren(icon('play'), 'Live'); return; }
+    live = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/monitor/live?streams=${stream}`);
+    liveBtn.replaceChildren(icon('pause'), 'Stop live');
+    live.onmessage = (m) => { const e = JSON.parse(m.data); rows.unshift(e); if (rows.length > 1000) rows.pop(); tbl.update(rows); count.textContent = `${rows.length} events (live)`; };
+  });
+  onCleanup(() => live && live.close());
+  [q, ...filters].forEach((f) => f.addEventListener('change', load));
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
+  page.appendChild(card(title, h('div', null, h('div', { class: 'toolbar' }, seg(RANGES.slice(0, 6), range, (r) => { range = r; load(); }), q, ...filters, count, h('div', { class: 'grow' }), liveBtn,
+    h('button', { class: 'btn sm ghost', onclick: load }, icon('refresh'))), tbl)));
+  return load();
+}
+
+const actBadge = (a) => badge(a || '?', a === 'accept' ? 'ok' : a === 'deny' || a === 'reject' ? 'crit' : 'muted');
+
+export async function firewallLog(page) {
+  page.appendChild(pageHead('Firewall Log', 'Sessions logged by policies with logging enabled and the implicit deny (rate-limited, NFLOG)'));
+  await logViewer(page, { stream: 'firewall', title: null, fields: [['action', 'Action', ['accept', 'deny', 'reject']], ['src', 'Source IP'], ['dst', 'Destination IP'], ['dport', 'Dst port'], ['in', 'In iface']],
+    columns: [{ label: 'Time', render: (e) => h('span', { class: 'mono nowrap' }, fmtTime(e.ts)) }, { label: 'Action', render: (e) => actBadge(e.action) },
+      { label: 'Policy', render: (e) => e.policy || (e.policy_id ? '#' + e.policy_id : e.dnat_id ? 'DNAT #' + e.dnat_id : '–') },
+      { label: 'In → Out', render: (e) => h('span', { class: 'mono' }, `${e.in || '-'} → ${e.out || 'local'}`) },
+      { label: 'Source', render: (e) => h('span', { class: 'mono' }, `${e.src || ''}${e.sport ? ':' + e.sport : ''}`) },
+      { label: 'Destination', render: (e) => h('span', { class: 'mono' }, `${e.dst || ''}${e.dport ? ':' + e.dport : ''}`) },
+      { label: 'Proto', k: 'proto' }, { label: 'Len', k: 'len', num: true }, { label: 'Flags', k: 'tcp_flags' }] });
+}
+
+export async function events(page) {
+  page.appendChild(pageHead('Events & Audit', 'Administrator actions, commits, rollbacks, logins, alerts, flows and system events'));
+  const host = h('div');
+  page.append(tabs([['audit', 'Audit'], ['alert', 'Alerts'], ['system', 'System'], ['flow', 'Flows']], (t) => show(t), 'audit'), host);
+  const show = async (t) => {
+    clear(host);
+    const common = [{ label: 'Time', render: (e) => h('span', { class: 'mono nowrap' }, fmtTime(e.ts)) }, { label: 'Severity', render: (e) => badge(e.severity || 'info', e.severity === 'critical' ? 'crit' : e.severity === 'warning' ? 'warn' : 'info') }];
+    if (t === 'audit') await logViewer(host, { stream: 'audit', fields: [['user', 'User'], ['action', 'Action']], columns: [...common, { label: 'User', k: 'user' }, { label: 'Action', k: 'action', render: (e) => h('b', null, e.action) },
+      { label: 'Details', render: (e) => h('span', { class: 'mono ellipsis' }, Object.entries(e).filter(([k]) => !['ts', 'stream', 'severity', 'user', 'action'].includes(k)).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' ')) }] });
+    else if (t === 'alert') await logViewer(host, { stream: 'alert', fields: [['state', 'State', ['firing', 'resolved']], ['rule', 'Rule']], columns: [...common, { label: 'Rule', k: 'rule' }, { label: 'State', render: (e) => badge(e.state, e.state === 'firing' ? 'crit' : 'ok') }, { label: 'Series', k: 'series' }, { label: 'Value', num: true, render: (e) => Number(e.value).toFixed(2) }] });
+    else if (t === 'system') await logViewer(host, { stream: 'system', fields: [['event', 'Event']], columns: [...common, { label: 'Event', k: 'event' }, { label: 'Details', render: (e) => h('span', { class: 'mono' }, JSON.stringify({ ...e, ts: undefined, stream: undefined, severity: undefined, event: undefined })) }] });
+    else await logViewer(host, { stream: 'flow', fields: [['src', 'Source'], ['dst', 'Destination'], ['proto', 'Proto', ['tcp', 'udp', 'icmp']]], columns: [{ label: 'Ended', render: (e) => h('span', { class: 'mono nowrap' }, fmtTime(e.ts)) },
+      { label: 'Proto', k: 'proto' }, { label: 'Source', render: (e) => h('span', { class: 'mono' }, `${e.src}:${e.sport}`) }, { label: 'Destination', render: (e) => h('span', { class: 'mono' }, `${e.dst}:${e.dport}`) },
+      { label: 'Duration', num: true, render: (e) => (e.duration_s ? e.duration_s.toFixed(1) + 's' : '–') }, { label: 'Sent', num: true, render: (e) => fmtBytes(e.tx_bytes) }, { label: 'Received', num: true, render: (e) => fmtBytes(e.rx_bytes) }] });
+  };
+  show('audit');
+}
