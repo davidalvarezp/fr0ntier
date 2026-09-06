@@ -171,3 +171,39 @@ export async function events(page) {
   };
   show('audit');
 }
+
+export async function dnsAnalytics(page) {
+  page.appendChild(pageHead('DNS Analytics', 'Queries, blocking, cache, upstream health and the live query log',
+    can('write') ? h('button', { class: 'btn', onclick: async () => { try { await POST('/monitor/dns/flush'); toast('DNS cache flushed'); } catch (e) { errToast(e); } } }, 'Flush cache') : null,
+    h('button', { class: 'btn', onclick: () => navigate('/network/dns-filter') }, 'Filtering settings')));
+  let r;
+  try { r = await GET('/monitor/dns'); } catch (e) { page.appendChild(h('div', { class: 'note' }, 'The DNS service is not reachable (is vixia-dns running and enabled?).')); return; }
+  const stat = (l, v, f) => card(null, h('div', { class: 'stat' }, h('div', { class: 'label' }, l), h('div', { class: 'value' }, v), f ? h('div', { class: 'foot' }, f) : null));
+  page.append(h('div', { class: 'grid g6' },
+    stat('Queries (24h)', fmtNum(r.queries_24h), `${r.qps} q/s now`), stat('Blocked (24h)', fmtNum(r.blocked_24h), `${r.blocked_percent_24h.toFixed(1)}%`),
+    stat('Cache hit rate', r.cache_hit_percent.toFixed(1) + '%', `${fmtNum(r.cache_size)} entries`), stat('Blocklist domains', fmtNum(r.blocklist_domains), `${(r.lists || []).length} lists`),
+    stat('Local answers', fmtNum(r.local), 'since start'), stat('Failures', fmtNum(r.failed), `${fmtNum(r.refused)} refused`)));
+  const hourly = h('div', { class: 'card-body' });
+  page.append(h('div', { class: 'grid g3 mt' }, h('div', { class: 'span2' }, card('Last 24 hours (per hour)', hourly)), card('Query types', h('div', null, barList((r.types || []).map((t) => ({ label: t.key, value: t.count })))))));
+  lineChart(hourly, { series: [{ name: 'Queries', points: r.hours.map((x) => [x.time, x.queries]) }, { name: 'Blocked', points: r.hours.map((x) => [x.time, x.blocked]) }, { name: 'Cached', points: r.hours.map((x) => [x.time, x.cached]) }], unit: '', height: 220 });
+  page.append(h('div', { class: 'grid g3 mt' },
+    card('Top domains', barList(r.top_domains.map((c) => ({ label: c.key, value: c.count })))),
+    card('Top blocked', barList(r.top_blocked.map((c) => ({ label: c.key, value: c.count })))),
+    card('Top clients', barList(r.top_clients.map((c) => ({ label: c.key, value: c.count }))))));
+  page.append(h('div', { class: 'mt' }, card('Upstreams', table({ columns: [{ label: 'Upstream', k: 'spec', render: (u) => h('span', { class: 'mono' }, u.spec) }, { label: 'Health', render: (u) => badge(u.healthy ? 'healthy' : 'failing', u.healthy ? 'ok' : 'crit') },
+    { label: 'Queries', num: true, k: 'queries' }, { label: 'Errors', num: true, k: 'errors' }, { label: 'Latency', num: true, render: (u) => u.latency_ms.toFixed(1) + ' ms' }], rows: r.upstreams || [] }))));
+  // query log
+  const q = h('input', { class: 'search', placeholder: 'Domain contains…' });
+  const st = h('select', { style: { width: '140px' } }, ['', 'forwarded', 'cached', 'local', 'blocked', 'failed', 'refused'].map((s) => h('option', { value: s }, s || 'Any status')));
+  const client = h('input', { placeholder: 'Client', style: { width: '140px' } });
+  const ql = table({ columns: [{ label: 'Time', render: (e) => h('span', { class: 'mono nowrap' }, fmtTime(e.ts, false)) }, { label: 'Client', k: 'client', render: (e) => h('span', { class: 'mono' }, e.client) },
+    { label: 'Domain', k: 'name', render: (e) => h('b', { class: 'mono' }, e.name) }, { label: 'Type', k: 'type' },
+    { label: 'Status', render: (e) => badge(e.status, e.status === 'blocked' ? 'crit' : e.status === 'cached' || e.status === 'local' ? 'info' : e.status === 'forwarded' ? 'ok' : 'warn') },
+    { label: 'Reason / upstream', render: (e) => h('span', { class: 'muted ellipsis' }, e.reason || e.upstream || '') }, { label: 'Answer', k: 'answer', render: (e) => h('span', { class: 'mono' }, e.answer || e.rcode) },
+    { label: 'ms', num: true, render: (e) => e.ms.toFixed(1) }], rows: [], empty: 'No queries yet' });
+  const loadQL = async () => ql.update(await GET(`/monitor/dns/querylog?limit=300&q=${encodeURIComponent(q.value)}&status=${st.value}&client=${encodeURIComponent(client.value)}`));
+  [q, st, client].forEach((x) => x.addEventListener('input', loadQL));
+  page.append(h('div', { class: 'mt' }, card('Query log (latest)', h('div', null, h('div', { class: 'toolbar' }, q, st, client, h('div', { class: 'grow' }), h('span', { class: 'muted' }, 'Older queries: Events → search the "dns" stream or export to a SIEM')), ql))));
+  await loadQL();
+  every(5000, loadQL);
+}
