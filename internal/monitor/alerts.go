@@ -205,3 +205,34 @@ func (a *Alerter) History() []ActiveAlert {
 	}
 	return out
 }
+
+func alertText(host string, al ActiveAlert, state string) (string, string) {
+	icon := map[string]string{"firing": "[FIRING]", "resolved": "[RESOLVED]"}[state]
+	title := fmt.Sprintf("%s %s on %s", icon, al.Rule, host)
+	body := fmt.Sprintf("%s\nSeverity: %s\nSeries: %s\nValue: %.2f (threshold %s %.2f)\nSince: %s",
+		title, al.Severity, al.Series, al.Value, al.Operator, al.Threshold, al.Since.Format(time.RFC3339))
+	return title, body
+}
+
+var httpNotify = &http.Client{Timeout: 10 * time.Second}
+
+func postJSON(u string, v any, hdr map[string]string) error {
+	b, _ := json.Marshal(v)
+	req, err := http.NewRequest(http.MethodPost, u, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	resp, err := httpNotify.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
