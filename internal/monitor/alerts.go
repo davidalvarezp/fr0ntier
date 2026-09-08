@@ -236,3 +236,44 @@ func postJSON(u string, v any, hdr map[string]string) error {
 	}
 	return nil
 }
+
+// Notify delivers one alert notification.
+func Notify(n config.Notifier, host string, al ActiveAlert, state string) error {
+	title, body := alertText(host, al, state)
+	switch n.Type {
+	case "webhook":
+		hdr := map[string]string{}
+		if n.Token != "" {
+			hdr["Authorization"] = "Bearer " + n.Token
+		}
+		return postJSON(n.URL, map[string]any{"source": "vixia", "host": host, "state": state, "alert": al}, hdr)
+	case "slack":
+		return postJSON(n.URL, map[string]string{"text": body}, nil)
+	case "discord":
+		return postJSON(n.URL, map[string]string{"content": body}, nil)
+	case "ntfy":
+		req, err := http.NewRequest(http.MethodPost, n.URL, strings.NewReader(body))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Title", title)
+		if al.Severity == "critical" && state == "firing" {
+			req.Header.Set("Priority", "urgent")
+		}
+		if n.Token != "" {
+			req.Header.Set("Authorization", "Bearer "+n.Token)
+		}
+		resp, err := httpNotify.Do(req)
+		if err != nil {
+			return err
+		}
+		resp.Body.Close()
+		return nil
+	case "telegram":
+		u := "https://api.telegram.org/bot" + url.PathEscape(n.Token) + "/sendMessage"
+		return postJSON(u, map[string]string{"chat_id": n.ChatID, "text": body}, nil)
+	case "email":
+		return sendMail(n, title, body)
+	}
+	return fmt.Errorf("unknown notifier type %q", n.Type)
+}

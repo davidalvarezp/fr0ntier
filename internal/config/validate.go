@@ -572,3 +572,95 @@ func ValidUpstream(u string) error {
 	}
 	return nil
 }
+
+func (v *validator) dns() {
+	d := v.c.DNS
+	if d.Enabled && len(d.Upstreams) == 0 {
+		v.add("dns.upstreams", "at least one upstream required")
+	}
+	for i, u := range d.Upstreams {
+		if err := ValidUpstream(u); err != nil {
+			v.add(fmt.Sprintf("dns.upstreams[%d]", i), "%v", err)
+		}
+	}
+	for i, b := range d.Bootstrap {
+		if _, err := netip.ParseAddr(b); err != nil {
+			v.add(fmt.Sprintf("dns.bootstrap[%d]", i), "must be an IP")
+		}
+	}
+	if !set("failover", "parallel", "round-robin")[d.Strategy] {
+		v.add("dns.strategy", "must be failover, parallel or round-robin")
+	}
+	if d.CacheSize < 0 || d.CacheSize > 1000000 {
+		v.add("dns.cache_size", "must be 0-1000000")
+	}
+	ids := map[int]bool{}
+	for i, r := range d.Records {
+		p := fmt.Sprintf("dns.records[%d]", i)
+		if r.ID <= 0 || ids[r.ID] {
+			v.add(p+".id", "id must be unique")
+		}
+		ids[r.ID] = true
+		if !reFQDN.MatchString(r.Name) {
+			v.add(p+".name", "invalid name")
+		}
+		if !validRRTypes[r.Type] {
+			v.add(p+".type", "unsupported type")
+		}
+		switch r.Type {
+		case "A":
+			if a, err := netip.ParseAddr(r.Value); err != nil || !a.Is4() {
+				v.add(p+".value", "IPv4 required")
+			}
+		case "AAAA":
+			if a, err := netip.ParseAddr(r.Value); err != nil || !a.Is6() {
+				v.add(p+".value", "IPv6 required")
+			}
+		case "CNAME", "PTR":
+			if !reFQDN.MatchString(r.Value) {
+				v.add(p+".value", "hostname required")
+			}
+		case "MX":
+			if f := strings.Fields(r.Value); len(f) != 2 {
+				v.add(p+".value", `format "10 mail.example.com"`)
+			}
+		case "SRV":
+			if f := strings.Fields(r.Value); len(f) != 4 {
+				v.add(p+".value", `format "priority weight port target"`)
+			}
+		}
+	}
+	for i, f := range d.Forwarders {
+		p := fmt.Sprintf("dns.forwarders[%d]", i)
+		if !reFQDN.MatchString(f.Name) {
+			v.add(p+".name", "domain required")
+		}
+		if len(f.Servers) == 0 {
+			v.add(p+".servers", "server required")
+		}
+		for _, s := range f.Servers {
+			if err := ValidUpstream(s); err != nil {
+				v.add(p+".servers", "%v", err)
+			}
+		}
+	}
+	if !set("null", "nxdomain", "refused")[d.Blocking.Mode] {
+		v.add("dns.blocking.mode", "must be null, nxdomain or refused")
+	}
+	names := map[string]bool{}
+	for i, l := range d.Blocking.Lists {
+		p := fmt.Sprintf("dns.blocking.lists[%d]", i)
+		if !reObjName.MatchString(l.Name) || names[l.Name] {
+			v.add(p+".name", "invalid or duplicate name")
+		}
+		names[l.Name] = true
+		if u, err := url.Parse(l.URL); err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "file") {
+			v.add(p+".url", "http(s):// or file:// URL required")
+		}
+	}
+	for i, c := range d.BypassClients {
+		if _, err := ParseAddrValue(c); err != nil {
+			v.add(fmt.Sprintf("dns.bypass_clients[%d]", i), "%v", err)
+		}
+	}
+}
