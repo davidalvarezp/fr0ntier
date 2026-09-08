@@ -41,3 +41,41 @@ type Env struct {
 	Backup  func() (string, error)
 	Factory func(user string) error
 }
+
+// frame is one level of the config editing stack.
+type frame struct {
+	label  string
+	typ    reflect.Type // struct type of the object being edited
+	coll   bool         // collection level (edit/delete)
+	key    string       // key field for collections
+	autoID bool
+	get    func() []any   // collection accessor
+	set    func([]any)    // collection mutator
+	obj    map[string]any // object being edited (item or singleton)
+	path   string         // section path (top level)
+	cfg    bool           // created by a "config" command
+}
+
+type Session struct {
+	env   Env
+	t     *Term
+	hist  []string
+	stack []*frame
+	work  map[string]any // working copy of the candidate during `config`
+	host  string
+}
+
+func NewSession(env Env, t *Term) *Session {
+	h, _ := os.Hostname()
+	if c := env.Store.Running(); c != nil {
+		h = c.System.Hostname
+	}
+	return &Session{env: env, t: t, host: h}
+}
+
+func (s *Session) prompt() string {
+	if len(s.stack) == 0 {
+		return s.host + " # "
+	}
+	return fmt.Sprintf("%s (%s) # ", s.host, s.stack[len(s.stack)-1].label)
+}
