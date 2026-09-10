@@ -329,3 +329,64 @@ func cmdPasswd(args []string) error {
 	fmt.Printf("New password for %s: %s\n(must be changed at next login)\n", user, pw)
 	return nil
 }
+
+func cmdConsole(args []string) error {
+	in := bufio.NewReader(os.Stdin)
+	for {
+		host, _ := os.Hostname()
+		fmt.Printf("\n\033[1;32m  VIXIA\033[0m rescue console - %s - v%s\n\n", host, version.Version)
+		_ = daemonExec("get system status", os.Stdout)
+		fmt.Print(`
+  1) Show interfaces and addresses     5) Roll back to a previous version
+  2) Open Vixia CLI                    6) Restore factory configuration
+  3) Reset an administrator password   7) Restart Vixia services
+  4) Confirm pending commit            8) Reboot          9) Shell    0) Exit
+
+  Select: `)
+		line, err := in.ReadString('\n')
+		if err != nil {
+			return nil
+		}
+		ask := func(q string) string {
+			fmt.Print(q)
+			s, _ := in.ReadString('\n')
+			return strings.TrimSpace(s)
+		}
+		switch strings.TrimSpace(line) {
+		case "1":
+			_ = daemonExec("get system interface", os.Stdout)
+			c := exec.Command("ip", "-br", "addr")
+			c.Stdout = os.Stdout
+			_ = c.Run()
+		case "2":
+			_ = cmdCLI(nil)
+		case "3":
+			_ = cmdPasswd([]string{ask("  username [admin]: ")})
+		case "4":
+			_ = daemonExec("execute confirm", os.Stdout)
+		case "5":
+			_ = daemonExec("execute revision list", os.Stdout)
+			if v := ask("  version to restore: "); v != "" {
+				_ = daemonExec("execute rollback-now "+v, os.Stdout)
+			}
+		case "6":
+			if ask("  type FACTORY to confirm: ") == "FACTORY" {
+				_ = daemonExec("execute factoryreset-now", os.Stdout)
+			}
+		case "7":
+			c := exec.Command("systemctl", "restart", "vixia", "vixia-dns")
+			c.Stdout, c.Stderr = os.Stdout, os.Stderr
+			_ = c.Run()
+		case "8":
+			if ask("  reboot now? (y/n): ") == "y" {
+				_ = exec.Command("systemctl", "reboot").Run()
+			}
+		case "9":
+			c := exec.Command("/bin/bash", "-l")
+			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+			_ = c.Run()
+		case "0", "q", "exit":
+			return nil
+		}
+	}
+}
