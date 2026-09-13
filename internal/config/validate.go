@@ -664,3 +664,9 @@ func (v *validator) dns() {
 		}
 	}
 }
+
+// ValidWGKey checks a base64 Curve25519 key.
+func ValidWGKey(k string) bool {
+	b, err := base64.StdEncoding.DecodeString(k)
+	return err == nil && len(b) == 32
+}
