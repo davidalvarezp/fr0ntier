@@ -377,3 +377,47 @@ type IPsec struct {
 }
 
 // ---------------------------------------------------------------- firewall settings
+
+type Firewall struct {
+	LogDefaultDeny  bool   `json:"log_default_deny"`
+	LogBackend      string `json:"log_backend"` // nflog, kmsg
+	LogRate         int    `json:"log_rate"`    // log entries/s per rule
+	FastPath        bool   `json:"fastpath"`
+	MSSClamp        bool   `json:"mss_clamp"`
+	ConntrackMax    int    `json:"conntrack_max"`
+	SynFloodProtect bool   `json:"synflood_protect"`
+	SynFloodRate    int    `json:"synflood_rate"`
+	StrictRPF       bool   `json:"strict_rpf"`
+	IPv6Forwarding  bool   `json:"ipv6_forwarding"`
+	ICMPRate        int    `json:"icmp_rate"`
+}
+
+// ---------------------------------------------------------------- monitoring
+
+type Monitoring struct {
+	IntervalSec int        `json:"interval_sec"`
+	RawHours    int        `json:"raw_hours"`
+	MinuteDays  int        `json:"minute_days"`
+	FiveMinDays int        `json:"fivemin_days"`
+	HourDays    int        `json:"hour_days"`
+	LogDays     int        `json:"log_days"`
+	LogMaxMB    int        `json:"log_max_mb"`
+	FlowLog     bool       `json:"flow_log"`
+	SMART       bool       `json:"smart"`
+	Sessions    bool       `json:"sessions"`
+	Alerts      []Alert    `json:"alerts"`
+	Notifiers   []Notifier `json:"notifiers"`
+	Exporters   []Exporter `json:"exporters"`
+}
+
+type Alert struct {
+	Name      string   `json:"name"`
+	Enabled   bool     `json:"enabled"`
+	Metric    string   `json:"metric"`
+	Labels    string   `json:"labels"` // "iface=wan1" or "" for any
+	Operator  string   `json:"operator"`
+	Threshold float64  `json:"threshold"`
+	ForSec    int      `json:"for_sec"`
+	Severity  string   `json:"severity"` // info, warning, critical
+	Notify    []string `json:"notify"`
+}
