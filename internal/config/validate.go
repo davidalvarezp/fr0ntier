@@ -670,3 +670,128 @@ func ValidWGKey(k string) bool {
 	b, err := base64.StdEncoding.DecodeString(k)
 	return err == nil && len(b) == 32
 }
+
+func (v *validator) vpn() {
+	ports := map[string]string{}
+	usePort := func(path, proto string, port int) {
+		k := fmt.Sprintf("%s/%d", proto, port)
+		if o, ok := ports[k]; ok {
+			v.add(path, "port %s already used by %s", k, o)
+		}
+		ports[k] = path
+	}
+	for i, w := range v.c.WireGuard {
+		p := fmt.Sprintf("wireguard[%d]", i)
+		if w.Enabled && !ValidWGKey(w.PrivateKey) {
+			v.add(p+".private_key", "valid WireGuard private key required (generate one)")
+		}
+		if w.ListenPort < 0 || w.ListenPort > 65535 {
+			v.add(p+".listen_port", "must be 0-65535")
+		} else if w.ListenPort > 0 {
+			usePort(p+".listen_port", "udp", w.ListenPort)
+		}
+		for _, a := range w.Addresses {
+			if _, err := netip.ParsePrefix(a); err != nil {
+				v.add(p+".addresses", "invalid CIDR %q", a)
+			}
+		}
+		if w.DefaultRoute && w.Underlay != "" && v.c.Interface(w.Underlay) == nil {
+			v.add(p+".underlay", "unknown underlay interface")
+		}
+		pn := map[string]bool{}
+		for j, peer := range w.Peers {
+			pp := fmt.Sprintf("%s.peers[%d]", p, j)
+			if peer.Name == "" || pn[peer.Name] {
+				v.add(pp+".name", "unique name required")
+			}
+			pn[peer.Name] = true
+			if w.Enabled && peer.Enabled && !ValidWGKey(peer.PublicKey) {
+				v.add(pp+".public_key", "valid public key required")
+			}
+			if peer.PresharedKey != "" && !ValidWGKey(peer.PresharedKey) {
+				v.add(pp+".preshared_key", "invalid preshared key")
+			}
+			for _, a := range peer.AllowedIPs {
+				if _, err := netip.ParsePrefix(a); err != nil {
+					v.add(pp+".allowed_ips", "invalid CIDR %q", a)
+				}
+			}
+			if peer.Endpoint != "" {
+				if _, _, err := net.SplitHostPort(peer.Endpoint); err != nil {
+					v.add(pp+".endpoint", "host:port required")
+				}
+			}
+		}
+		if w.DefaultRoute && w.Enabled {
+			hasEP := false
+			for _, peer := range w.Peers {
+				if peer.Enabled && peer.Endpoint != "" {
+					hasEP = true
+				}
+			}
+			if !hasEP {
+				v.add(p+".peers", "default-route tunnel needs a peer with endpoint")
+			}
+		}
+	}
+	for i, o := range v.c.OpenVPN {
+		p := fmt.Sprintf("openvpn[%d]", i)
+		switch o.Mode {
+		case "server":
+			if !set("udp", "tcp")[o.Proto] {
+				v.add(p+".proto", "must be udp or tcp")
+			}
+			if o.Port < 1 || o.Port > 65535 {
+				v.add(p+".port", "must be 1-65535")
+			} else {
+				usePort(p+".port", o.Proto, o.Port)
+			}
+			if pr, err := netip.ParsePrefix(o.Network); err != nil || !pr.Addr().Is4() || pr.Bits() > 29 {
+				v.add(p+".network", "IPv4 tunnel network (/29 or larger) required")
+			}
+			for _, r := range o.PushRoutes {
+				if _, err := netip.ParsePrefix(r); err != nil {
+					v.add(p+".push_routes", "invalid CIDR %q", r)
+				}
+			}
+			cn := map[string]bool{}
+			for _, c := range o.Clients {
+				if !reHostname.MatchString(c.Name) || cn[c.Name] {
+					v.add(p+".clients", "invalid or duplicate client %q", c.Name)
+				}
+				cn[c.Name] = true
+			}
+		case "client":
+			if o.Enabled && !strings.Contains(o.ClientConfig, "remote ") {
+				v.add(p+".client_config", "paste a complete client .ovpn profile")
+			}
+		default:
+			v.add(p+".mode", "must be server or client")
+		}
+	}
+	ifids := map[int]bool{}
+	for i, s := range v.c.IPsec {
+		p := fmt.Sprintf("ipsec[%d]", i)
+		if s.IfID <= 0 || ifids[s.IfID] {
+			v.add(p+".if_id", "unique interface id > 0 required")
+		}
+		ifids[s.IfID] = true
+		if s.RemoteAddress == "" {
+			v.add(p+".remote_address", "remote gateway required (IP, hostname or %%any)")
+		}
+		if len(s.PSK) < 16 {
+			v.add(p+".psk", "pre-shared key must be at least 16 characters")
+		}
+		for _, n := range append(append([]string{}, s.LocalSubnets...), s.RemoteSubnets...) {
+			if _, err := netip.ParsePrefix(n); err != nil {
+				v.add(p, "invalid subnet %q", n)
+			}
+		}
+		if len(s.LocalSubnets) == 0 || len(s.RemoteSubnets) == 0 {
+			v.add(p, "local and remote subnets required")
+		}
+		if !set("start", "trap", "none", "")[s.StartAction] {
+			v.add(p+".start_action", "must be start, trap or none")
+		}
+	}
+}
