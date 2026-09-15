@@ -35,3 +35,46 @@ type Step struct {
 	Match    bool   `json:"match"`
 	Reason   string `json:"reason"`
 }
+
+type Result struct {
+	InIntf   string         `json:"in_intf"`
+	OutIntf  string         `json:"out_intf"`
+	DNAT     string         `json:"dnat,omitempty"`
+	Policy   *config.Policy `json:"policy,omitempty"`
+	Action   string         `json:"action"`
+	Matched  string         `json:"matched"` // policy, dnat-auto, intrazone, implicit-deny, local
+	SNAT     string         `json:"snat,omitempty"`
+	Steps    []Step         `json:"steps"`
+	Warnings []string       `json:"warnings,omitempty"`
+}
+
+func longestMatch(c *config.Config, ip netip.Addr) string {
+	best, bits := "", -1
+	for _, ii := range c.AllInterfaces() {
+		if !ii.Enabled {
+			continue
+		}
+		for _, p := range c.IfacePrefixes(ii.Name) {
+			if p.Masked().Contains(ip) && p.Bits() > bits {
+				best, bits = ii.Name, p.Bits()
+			}
+		}
+	}
+	for _, w := range c.WireGuard {
+		for _, peer := range w.Peers {
+			for _, a := range peer.AllowedIPs {
+				if p, err := netip.ParsePrefix(a); err == nil && p.Bits() > 0 && p.Contains(ip) && p.Bits() > bits {
+					best, bits = w.Name, p.Bits()
+				}
+			}
+		}
+	}
+	for _, s := range c.IPsec {
+		for _, a := range s.RemoteSubnets {
+			if p, err := netip.ParsePrefix(a); err == nil && p.Contains(ip) && p.Bits() > bits {
+				best, bits = s.Name, p.Bits()
+			}
+		}
+	}
+	return best
+}
