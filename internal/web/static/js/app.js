@@ -237,3 +237,65 @@ function diffView(text) {
   return box;
 }
 export { diffView };
+
+async function openCommit() {
+  const body = h('div', null, loading());
+  const comment = h('input', { placeholder: 'Describe the change (recommended)', maxlength: 200 });
+  const settings = state.commit?.settings || { confirm_by_default: true, confirm_timeout_min: 5 };
+  const confirmT = h('input', { type: 'checkbox', checked: settings.confirm_by_default });
+  const minutes = h('input', { type: 'number', min: 1, max: 120, value: settings.confirm_timeout_min, style: { width: '80px' } });
+  const commitBtn = h('button', { class: 'btn primary', disabled: true }, icon('check'), 'Commit');
+  const discard = h('button', { class: 'btn danger' }, 'Discard changes');
+  const d = drawer({ title: 'Review & commit', sub: 'Candidate configuration vs. running configuration', wide: true, body,
+    foot: [discard, h('div', { style: { flex: 1 } }),
+      h('label', { class: 'switch', title: 'Automatic rollback unless confirmed' }, confirmT, h('span', { class: 'track' }), h('span', null, 'Commit-confirmed, rollback after')), minutes, h('span', { class: 'muted' }, 'min'),
+      h('div', { style: { width: '320px' } }, comment), commitBtn] });
+  discard.addEventListener('click', async () => {
+    if (!(await confirmDialog('Discard candidate', 'All uncommitted changes will be lost.', 'Discard', true))) return;
+    try { await POST('/commit/discard'); toast('Candidate discarded'); d.close(); pollStatus(); renderRoute(); } catch (e) { errToast(e); }
+  });
+  commitBtn.addEventListener('click', async () => {
+    commitBtn.disabled = true;
+    commitBtn.replaceChildren(h('span', { class: 'loader' }), 'Applying…');
+    try {
+      const r = await POST('/commit', { comment: comment.value, confirm_min: confirmT.checked ? Number(minutes.value) : 0 });
+      d.close();
+      toast(`Configuration committed as v${r.version.id}`);
+      (r.notes || []).forEach((n) => toast(n, 'warn', 9000));
+      pollStatus(); renderRoute();
+    } catch (e) {
+      clear(body).appendChild(errBox(e));
+      commitBtn.disabled = false; commitBtn.replaceChildren(icon('check'), 'Commit');
+    }
+  });
+  try {
+    const { preview: p, findings } = await GET('/commit/preview');
+    clear(body);
+    if (!p.changes.length) body.appendChild(h('div', { class: 'note' }, 'The candidate is identical to the running configuration. You can still commit to re-apply it.'));
+    if (!p.valid) body.appendChild(errBox({ message: 'The candidate configuration is not valid', details: p.errors }));
+    if (p.changes.length) {
+      body.appendChild(h('h3', { style: { margin: '4px 0 10px' } }, `Changes (${p.changes.length})`));
+      body.appendChild(h('div', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' },
+        h('thead', null, h('tr', null, h('th', null, 'Change'), h('th', null, 'Section'), h('th', null, 'Object'), h('th', null, 'Details'))),
+        h('tbody', null, p.changes.map((c) => h('tr', null,
+          h('td', null, badge(c.kind, c.kind === 'added' ? 'ok' : c.kind === 'removed' ? 'crit' : c.kind === 'reordered' ? 'info' : 'warn')),
+          h('td', null, c.title), h('td', null, h('code', null, c.key || '–')),
+          h('td', null, (c.fields || []).slice(0, 8).map((f) => h('div', { class: 'mono', style: { fontSize: '11.5px' } }, h('b', null, f.field), ': ', h('span', { class: 'muted' }, (f.old || '∅').slice(0, 60)), ' → ', (f.new || '∅').slice(0, 60)))))))))));
+    }
+    if (p.journal?.length) {
+      body.appendChild(h('details', { class: 'file mt' }, h('summary', null, `Change journal (${p.journal.length} edits)`),
+        h('div', { class: 'card-body' }, p.journal.slice(-50).reverse().map((j) => h('div', { class: 'mono', style: { fontSize: '12px', padding: '2px 0' } }, `${fmtTime(j.time)}  ${j.user}  ${j.op}  ${j.section} ${j.key || ''}`)))));
+    }
+    const crit = findings.filter((f) => f.severity !== 'info');
+    if (crit.length) {
+      body.appendChild(h('h3', { style: { margin: '18px 0 10px' } }, `Rule analysis (${crit.length})`));
+      body.appendChild(h('div', { class: 'card' }, crit.map((f) => h('div', { class: 'list-row' }, badge(f.severity, f.severity === 'critical' ? 'crit' : 'warn'), h('div', { class: 'grow' }, f.message)))));
+    }
+    if (p.notes?.length) body.appendChild(h('div', { class: 'note mt' }, p.notes.map((n) => h('div', null, '• ', n))));
+    if (p.files?.length) {
+      body.appendChild(h('h3', { style: { margin: '18px 0 10px' } }, `System files to apply (${p.files.length})`));
+      p.files.forEach((f) => body.appendChild(h('details', { class: 'file' }, h('summary', null, badge(f.status, f.status === 'added' ? 'ok' : f.status === 'removed' ? 'crit' : 'warn'), f.path, h('span', { class: 'muted' }, f.group)), f.diff ? diffView(f.diff) : null)));
+    }
+    commitBtn.disabled = !p.valid;
+  } catch (e) { clear(body).appendChild(errBox(e)); }
+}
