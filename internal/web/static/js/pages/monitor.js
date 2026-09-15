@@ -207,3 +207,49 @@ export async function dnsAnalytics(page) {
   await loadQL();
   every(5000, loadQL);
 }
+
+export async function health(page) {
+  page.appendChild(pageHead('System Health', 'CPU, memory, temperature, throttling, storage and the daemon itself'));
+  const s = await GET('/monitor/summary');
+  const metrics = await GET('/monitor/metrics?prefix=vixia_disk_');
+  const top = h('div', { class: 'grid g6', style: { marginBottom: '14px', alignItems: 'center' } });
+  top.append(card(null, h('div', { class: 'card-body' }, gauge('CPU', s.cpu, s.cpu.toFixed(0) + '%'))), card(null, h('div', { class: 'card-body' }, gauge('Memory', s.memory, s.memory.toFixed(0) + '%'))),
+    card(null, h('div', { class: 'card-body' }, gauge('Temperature', s.temperature, (s.temperature || 0).toFixed(0) + '°', [70, 80]))),
+    ...(s.disks || []).slice(0, 2).map((d) => card(null, h('div', { class: 'card-body' }, gauge('Disk ' + d.mount, d.used_percent, d.used_percent.toFixed(0) + '%')))),
+    card(null, h('div', { class: 'stat' }, h('div', { class: 'label' }, 'Power / throttling'), h('div', { class: 'value' }, s.throttled > 0 ? badge('throttled', 'crit') : badge('OK', 'ok')), h('div', { class: 'foot' }, 'Raspberry Pi firmware flags'))));
+  page.appendChild(top);
+  const smart = metrics.filter((m) => ['vixia_disk_temperature_celsius', 'vixia_disk_wear_percent', 'vixia_disk_power_on_hours', 'vixia_disk_media_errors', 'vixia_disk_smart_passed'].includes(m.name));
+  if (smart.length) {
+    const devs = {};
+    smart.forEach((m) => { devs[m.labels.device] = devs[m.labels.device] || { device: m.labels.device }; devs[m.labels.device][m.name.replace('vixia_disk_', '')] = m.value; });
+    page.appendChild(h('div', { style: { marginBottom: '14px' } }, card('Storage health (S.M.A.R.T.)', table({ columns: [{ label: 'Device', k: 'device', render: (d) => h('b', { class: 'mono' }, d.device) },
+      { label: 'Health', render: (d) => (d.smart_passed === undefined ? '–' : badge(d.smart_passed ? 'passed' : 'FAILED', d.smart_passed ? 'ok' : 'crit')) },
+      { label: 'Temperature', num: true, render: (d) => fmtUnit(d.temperature_celsius, 'C') }, { label: 'Wear', num: true, render: (d) => (d.wear_percent !== undefined ? d.wear_percent + '%' : '–') },
+      { label: 'Power-on', num: true, render: (d) => (d.power_on_hours ? fmtNum(d.power_on_hours) + ' h' : '–') }, { label: 'Media errors', num: true, render: (d) => d.media_errors ?? '–' }], rows: Object.values(devs) }))));
+  }
+  const cores = (await GET('/monitor/series?prefix=vixia_cpu_core_usage_percent')).map((x, i) => ({ name: 'core ' + x.labels.core, key: x.key }));
+  const disks = (await GET('/monitor/series?prefix=vixia_disk_write_bytes_per_second'));
+  rangedGrid(page, (add) => {
+    add('CPU per core', cores.length ? cores : [{ name: 'CPU', key: 'vixia_cpu_usage_percent' }], { unit: '%', min: 0, max: 100 });
+    add('Load average', [{ name: '1 min', key: 'vixia_load1' }, { name: '5 min', key: 'vixia_load5' }, { name: '15 min', key: 'vixia_load15' }], { unit: '' });
+    add('Memory', [{ name: 'Used', key: 'vixia_memory_used_bytes' }, { name: 'Cache', key: 'vixia_memory_cached_bytes' }], { unit: 'bytes' });
+    add('Temperature & clock', [{ name: 'SoC °C', key: 'vixia_temperature_max_celsius' }], { unit: 'C' });
+    add('Disk I/O', disks.flatMap((d) => [{ name: d.labels.device + ' write', key: d.key, scale: 1 }, { name: d.labels.device + ' read', key: d.key.replace('write', 'read') }]).slice(0, 6), { unit: 'Bps' });
+    add('Vixia daemon memory', [{ name: 'RSS (Go runtime)', key: 'vixia_process_memory_bytes' }], { unit: 'bytes' });
+  });
+}
+
+export async function gateways(page) {
+  page.appendChild(pageHead('WAN Gateways', 'Link health (latency, loss) per monitored interface and failover state'));
+  const g = await GET('/monitor/gateways');
+  const tbl = table({ columns: [{ label: 'Interface', k: 'iface', render: (x) => h('b', { class: 'mono' }, x.iface) }, { label: 'Target', k: 'target' }, { label: 'State', render: (x) => badge(x.up ? 'up' : 'down', x.up ? 'ok' : 'crit') },
+    { label: 'RTT', num: true, render: (x) => (x.rtt_ms >= 0 ? x.rtt_ms.toFixed(1) + ' ms' : '–') }, { label: 'Loss', num: true, render: (x) => x.loss_percent.toFixed(0) + '%' },
+    { label: 'Failover', render: (x) => (x.failover ? (x.demoted ? badge('demoted', 'warn') : badge('armed', 'info')) : h('span', { class: 'muted' }, 'off')) }, { label: 'Last change', render: (x) => (x.changed ? ago(x.changed) : '–') }],
+  rows: g, empty: 'No interface has gateway monitoring enabled (Network → Interfaces → Link health)' });
+  page.appendChild(card(null, tbl));
+  every(5000, async () => tbl.update(await GET('/monitor/gateways')));
+  if (g.length) rangedGrid(page.appendChild(h('div', { class: 'mt' })), (add) => {
+    add('Latency', g.map((x) => ({ name: x.iface, key: `vixia_gateway_rtt_ms{iface=${x.iface}}` })), { unit: 'ms' });
+    add('Packet loss', g.map((x) => ({ name: x.iface, key: `vixia_gateway_loss_percent{iface=${x.iface}}` })), { unit: '%', min: 0, max: 100 });
+  });
+}
