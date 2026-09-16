@@ -253,3 +253,59 @@ export async function gateways(page) {
     add('Packet loss', g.map((x) => ({ name: x.iface, key: `vixia_gateway_loss_percent{iface=${x.iface}}` })), { unit: '%', min: 0, max: 100 });
   });
 }
+
+export async function alerts(page) {
+  page.appendChild(pageHead('Alerts', 'Threshold rules evaluated on every collection cycle', h('button', { class: 'btn', onclick: () => navigate('/monitor/exporters') }, 'Notifications')));
+  const a = await GET('/monitor/alerts');
+  const sevB = (s) => badge(s, s === 'critical' ? 'crit' : s === 'warning' ? 'warn' : 'info');
+  page.append(card('Active', table({ columns: [{ label: 'Severity', render: (x) => sevB(x.severity) }, { label: 'Rule', k: 'rule', render: (x) => h('b', null, x.rule) },
+    { label: 'State', render: (x) => badge(x.state, x.state === 'firing' ? 'crit' : 'muted') }, { label: 'Series', k: 'series', render: (x) => h('span', { class: 'mono' }, x.series) },
+    { label: 'Value', num: true, render: (x) => `${x.value.toFixed(2)} ${x.operator} ${x.threshold}` }, { label: 'Since', render: (x) => ago(x.since) }], rows: a.active, empty: 'No active alerts' })));
+  const rules = h('div', { class: 'mt' });
+  page.appendChild(rules);
+  await crudPage(rules, { title: 'Alert rules', section: 'monitoring.alerts', itemLabel: 'Alert rule', newLabel: 'Create rule',
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Condition', render: (r) => h('span', { class: 'mono' }, `${r.metric}${r.labels ? '{' + r.labels + '}' : ''} ${r.operator} ${r.threshold}`) },
+      { label: 'For', render: (r) => r.for_sec + 's' }, { label: 'Severity', render: (r) => sevB(r.severity) }, { label: 'Notify', render: (r) => chips(r.notify) }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
+    fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled' },
+      { k: 'metric', label: 'Metric', type: 'tags', full: false, suggestOnly: false, suggest: () => window.__metricNames || [], help: 'One metric name, e.g. vixia_cpu_usage_percent' },
+      { k: 'labels', label: 'Label filter', placeholder: 'iface=wan1 (empty = any series)' },
+      { k: 'operator', label: 'Operator', type: 'select', options: ['>', '>=', '<', '<=', '==', '!='] }, { k: 'threshold', label: 'Threshold', type: 'number' },
+      { k: 'for_sec', label: 'For (seconds)', type: 'number' }, { k: 'severity', label: 'Severity', type: 'select', options: ['info', 'warning', 'critical'] },
+      { k: 'notify', label: 'Notifiers', type: 'tags', suggest: 'notifiers' }],
+    beforeSave: (v) => { if (Array.isArray(v.metric)) v.metric = v.metric[0] || ''; return v; },
+    afterLoad: async (rows) => { rows.forEach((r) => { if (typeof r.metric === 'string') r.metric = r.metric; }); const m = await GET('/monitor/metrics'); window.__metricNames = [...new Set(m.filter((x) => !x.counter).map((x) => x.name))]; },
+  });
+  // metric field needs a string: adapt tags input
+  const hist = h('div', { class: 'mt' });
+  hist.appendChild(card('Recently resolved', table({ columns: [{ label: 'Rule', k: 'rule' }, { label: 'Series', k: 'series' }, { label: 'Fired', render: (x) => fmtTime(x.fired_at) }, { label: 'Severity', render: (x) => sevB(x.severity) }], rows: a.history, empty: 'Nothing resolved yet' })));
+  page.appendChild(hist);
+}
+
+export async function explorer(page) {
+  page.appendChild(pageHead('Metrics Explorer', 'Chart any stored series - the same data exported to Prometheus / InfluxDB'));
+  const list = await GET('/monitor/series');
+  const q = h('input', { class: 'search', placeholder: 'Filter series…' });
+  const sel = new Set();
+  let range = '6h';
+  const listBox = h('div', { style: { maxHeight: '560px', overflowY: 'auto' } });
+  const chartBody = h('div', { class: 'card-body' });
+  const ch = lineChart(chartBody, { series: [], unit: '', height: 360, forceLegend: true });
+  const unitOf = (k) => (k.includes('_bps') ? 'bps' : k.includes('percent') ? '%' : k.includes('celsius') ? 'C' : k.includes('_ms') ? 'ms' : k.includes('bytes_per_second') ? 'Bps' : k.includes('_bytes') ? 'bytes' : '');
+  const draw = async () => {
+    const keys = [...sel];
+    if (!keys.length) { ch.update([]); return; }
+    const s = await querySeries(keys.map((k) => ({ name: k.replace('vixia_', ''), key: k })), range, 500);
+    ch.update(s);
+  };
+  const renderList = () => {
+    clear(listBox);
+    list.filter((s) => s.key.includes(q.value)).slice(0, 400).forEach((s) => {
+      const cb = h('input', { type: 'checkbox', checked: sel.has(s.key), onchange: () => { cb.checked ? sel.add(s.key) : sel.delete(s.key); draw(); } });
+      listBox.appendChild(h('label', { class: 'list-row', style: { cursor: 'pointer' } }, cb, h('span', { class: 'grow mono', style: { fontSize: '12px' } }, s.key), h('span', { class: 'muted mono' }, fmtUnit(s.last, unitOf(s.key)))));
+    });
+  };
+  q.addEventListener('input', renderList);
+  page.append(h('div', { class: 'grid g3' }, card(`Series (${list.length})`, h('div', null, h('div', { class: 'toolbar' }, q), listBox)),
+    h('div', { class: 'span2' }, card('Chart', chartBody, seg(RANGES, range, (r) => { range = r; draw(); })))));
+  renderList();
+}
