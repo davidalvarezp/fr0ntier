@@ -309,3 +309,47 @@ export async function explorer(page) {
     h('div', { class: 'span2' }, card('Chart', chartBody, seg(RANGES, range, (r) => { range = r; draw(); })))));
   renderList();
 }
+
+export async function exporters(page) {
+  page.appendChild(pageHead('Exporters & Notifications', 'Ship metrics, logs and events to Prometheus, InfluxDB, Graphite, syslog/SIEM (CEF), Splunk, Elastic, Loki or a NAS'));
+  const st = await GET('/monitor/exporters');
+  page.appendChild(card('Exporter status (running configuration)', table({ columns: [{ label: 'Name', k: 'name', render: (e) => h('b', null, e.name) }, { label: 'Type', k: 'type' }, { label: 'Sent', num: true, k: 'sent' },
+    { label: 'Errors', num: true, k: 'errors' }, { label: 'Dropped', num: true, k: 'dropped' }, { label: 'Last success', render: (e) => ago(e.last_sent) }, { label: 'Last error', render: (e) => (e.last_error ? h('span', { class: 'sev-critical' }, e.last_error) : '–') }],
+  rows: st, empty: 'No exporter enabled' })));
+  const ex = h('div', { class: 'mt' }); page.appendChild(ex);
+  const streams = [['metrics', 'Metrics'], ['firewall', 'Firewall log'], ['dns', 'DNS queries'], ['audit', 'Audit'], ['alert', 'Alerts'], ['flow', 'Flows'], ['system', 'System events']];
+  const t = (o, ...types) => types.includes(o.type);
+  await crudPage(ex, { title: 'Exporters', section: 'monitoring.exporters', itemLabel: 'Exporter', newLabel: 'Create exporter', wide: true,
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Type', k: 'type', render: (r) => badge(r.type, 'info') }, { label: 'Destination', render: (r) => h('span', { class: 'mono ellipsis' }, r.url || r.address || r.path) },
+      { label: 'Streams', render: (r) => chips(r.streams) }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
+    defaults: () => ({ type: 'syslog', protocol: 'udp', format: 'rfc5424', streams: ['firewall', 'audit', 'alert'], address: '' }),
+    fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled' },
+      { k: 'type', label: 'Type', type: 'select', options: [['prometheus', 'Prometheus (pull /metrics)'], ['influxdb', 'InfluxDB (v1 / v2 push)'], ['graphite', 'Graphite (plaintext)'], ['syslog', 'Syslog / SIEM'], ['http', 'HTTP (JSON, Splunk HEC, Elastic, Loki)'], ['file', 'File (NAS / USB mount)']] },
+      { k: 'streams', label: 'Streams', type: 'checks', options: streams, show: (o) => !t(o, 'prometheus', 'influxdb', 'graphite') },
+      { k: 'address', label: 'Address', placeholder: 'host:port (Prometheus listen: :9273)', show: (o) => t(o, 'prometheus', 'graphite', 'syslog') },
+      { k: 'url', label: 'URL', full: true, placeholder: 'https://influx:8086 · https://splunk:8088/services/collector · https://es:9200/_bulk · http://loki:3100/loki/api/v1/push', show: (o) => t(o, 'influxdb', 'http') },
+      { k: 'protocol', label: 'Transport', type: 'select', options: ['udp', 'tcp', 'tls'], show: (o) => t(o, 'syslog') },
+      { k: 'format', label: 'Format', type: 'select', options: (o) => (o.type === 'syslog' ? [['rfc5424', 'RFC 5424 (key=value)'], ['rfc3164', 'RFC 3164 (BSD)'], ['cef', 'CEF (ArcSight, QRadar, Wazuh…)'], ['json', 'JSON over syslog']] : [['json', 'JSON array'], ['ndjson', 'NDJSON'], ['splunk-hec', 'Splunk HEC'], ['elastic', 'Elasticsearch / OpenSearch bulk'], ['loki', 'Grafana Loki']]), show: (o) => t(o, 'syslog', 'http') },
+      { k: 'token', label: 'Token', type: 'password', show: (o) => t(o, 'prometheus', 'influxdb', 'http'), help: 'Prometheus: bearer token required from scrapers · Influx v2 token · HEC token / API key' },
+      { k: 'username', label: 'Username', show: (o) => t(o, 'influxdb', 'http') }, { k: 'password', label: 'Password', type: 'password', show: (o) => t(o, 'influxdb', 'http') },
+      { k: 'org', label: 'Influx org (v2)', show: (o) => t(o, 'influxdb') }, { k: 'bucket', label: 'Influx bucket (v2)', show: (o) => t(o, 'influxdb') }, { k: 'database', label: 'Influx database (v1)', show: (o) => t(o, 'influxdb') },
+      { k: 'prefix', label: 'Prefix / index', show: (o) => t(o, 'graphite', 'http') }, { k: 'header', label: 'Extra header', placeholder: 'X-Scope-OrgID: tenant1', show: (o) => t(o, 'http') },
+      { k: 'path', label: 'Directory', placeholder: '/mnt/nas/vixia', show: (o) => t(o, 'file') }, { k: 'keep_days', label: 'Keep days', type: 'number', show: (o) => t(o, 'file') },
+      { k: 'interval_sec', label: 'Metrics interval (s)', type: 'number', show: (o) => !t(o, 'prometheus') },
+      { k: 'allow_from', label: 'Allowed scrapers (CIDR)', type: 'tags', show: (o) => t(o, 'prometheus'), help: 'Also enable "prometheus" access on the interface.' },
+      { k: 'tls_insecure', label: 'TLS', type: 'toggle', toggleLabel: 'Skip certificate verification', show: (o) => t(o, 'http', 'influxdb', 'syslog') }] });
+  const nt = h('div', { class: 'mt' }); page.appendChild(nt);
+  await crudPage(nt, { title: 'Notifiers', section: 'monitoring.notifiers', itemLabel: 'Notifier', newLabel: 'Create notifier',
+    columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Type', k: 'type', render: (r) => badge(r.type, 'info') }, { label: 'Target', render: (r) => r.to || r.url || r.chat_id }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
+    rowActions: (r) => h('button', { class: 'btn sm', onclick: async () => { try { await POST(`/monitor/notifiers/${encodeURIComponent(r.name)}/test`); toast('Test notification sent'); } catch (e) { errToast(e); } } }, 'Test'),
+    defaults: () => ({ type: 'webhook' }),
+    fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled' },
+      { k: 'type', label: 'Type', type: 'select', options: [['webhook', 'Webhook (JSON)'], ['slack', 'Slack'], ['discord', 'Discord'], ['ntfy', 'ntfy'], ['telegram', 'Telegram'], ['email', 'E-mail (SMTP)']] },
+      { k: 'url', label: 'URL', full: true, show: (o) => !['telegram', 'email'].includes(o.type) }, { k: 'token', label: 'Token', type: 'password', show: (o) => ['webhook', 'ntfy', 'telegram'].includes(o.type) },
+      { k: 'chat_id', label: 'Chat ID', show: (o) => o.type === 'telegram' },
+      { k: 'smtp_host', label: 'SMTP host', show: (o) => o.type === 'email' }, { k: 'smtp_port', label: 'SMTP port', type: 'number', show: (o) => o.type === 'email', help: '587 STARTTLS, 465 TLS' },
+      { k: 'username', label: 'Username', show: (o) => o.type === 'email' }, { k: 'password', label: 'Password', type: 'password', show: (o) => o.type === 'email' },
+      { k: 'from', label: 'From', show: (o) => o.type === 'email' }, { k: 'to', label: 'To (comma separated)', show: (o) => o.type === 'email' }] });
+}
+
+export { loading };
