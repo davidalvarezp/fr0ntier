@@ -35,3 +35,105 @@ type Conn struct {
 	br *bufio.Reader
 	wm sync.Mutex
 }
+
+// Accept upgrades an HTTP request. The Origin must match the Host.
+func Accept(w http.ResponseWriter, r *http.Request) (*Conn, error) {
+	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || !strings.Contains(strings.ToLower(r.Header.Get("Connection")), "upgrade") {
+		http.Error(w, "websocket upgrade required", http.StatusBadRequest)
+		return nil, errors.New("not a websocket request")
+	}
+	if o := r.Header.Get("Origin"); o != "" {
+		u, err := url.Parse(o)
+		if err != nil || !strings.EqualFold(u.Host, r.Host) {
+			http.Error(w, "cross-origin websocket refused", http.StatusForbidden)
+			return nil, errors.New("bad origin")
+		}
+	}
+	key := r.Header.Get("Sec-WebSocket-Key")
+	if key == "" {
+		http.Error(w, "missing key", http.StatusBadRequest)
+		return nil, errors.New("missing key")
+	}
+	h := sha1.Sum([]byte(key + guid))
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		return nil, errors.New("hijack unsupported")
+	}
+	c, brw, err := hj.Hijack()
+	if err != nil {
+		return nil, err
+	}
+	resp := "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+		base64.StdEncoding.EncodeToString(h[:]) + "\r\n\r\n"
+	if _, err := c.Write([]byte(resp)); err != nil {
+		c.Close()
+		return nil, err
+	}
+	_ = c.SetDeadline(time.Time{})
+	return &Conn{c: c, br: brw.Reader}, nil
+}
+
+// Read returns the next complete data message.
+func (c *Conn) Read() (int, []byte, error) {
+	var msg []byte
+	op := 0
+	for {
+		var h [2]byte
+		if _, err := io.ReadFull(c.br, h[:]); err != nil {
+			return 0, nil, err
+		}
+		fin := h[0]&0x80 != 0
+		opcode := int(h[0] & 0x0f)
+		masked := h[1]&0x80 != 0
+		n := uint64(h[1] & 0x7f)
+		switch n {
+		case 126:
+			var b [2]byte
+			if _, err := io.ReadFull(c.br, b[:]); err != nil {
+				return 0, nil, err
+			}
+			n = uint64(binary.BigEndian.Uint16(b[:]))
+		case 127:
+			var b [8]byte
+			if _, err := io.ReadFull(c.br, b[:]); err != nil {
+				return 0, nil, err
+			}
+			n = binary.BigEndian.Uint64(b[:])
+		}
+		if n > maxMsg || uint64(len(msg))+n > maxMsg {
+			return 0, nil, errors.New("message too large")
+		}
+		var mask [4]byte
+		if masked {
+			if _, err := io.ReadFull(c.br, mask[:]); err != nil {
+				return 0, nil, err
+			}
+		}
+		payload := make([]byte, n)
+		if _, err := io.ReadFull(c.br, payload); err != nil {
+			return 0, nil, err
+		}
+		if masked {
+			for i := range payload {
+				payload[i] ^= mask[i%4]
+			}
+		}
+		switch opcode {
+		case OpPing:
+			_ = c.Write(OpPong, payload)
+			continue
+		case OpPong:
+			continue
+		case OpClose:
+			_ = c.Write(OpClose, payload)
+			return OpClose, nil, io.EOF
+		case 0: // continuation
+		default:
+			op = opcode
+		}
+		msg = append(msg, payload...)
+		if fin {
+			return op, msg, nil
+		}
+	}
+}
