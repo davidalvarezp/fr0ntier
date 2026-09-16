@@ -277,3 +277,49 @@ func Notify(n config.Notifier, host string, al ActiveAlert, state string) error 
 	}
 	return fmt.Errorf("unknown notifier type %q", n.Type)
 }
+
+func sendMail(n config.Notifier, subject, body string) error {
+	port := n.SMTPPort
+	if port == 0 {
+		port = 587
+	}
+	addr := net.JoinHostPort(n.SMTPHost, strconv.Itoa(port))
+	msg := []byte("From: " + n.From + "\r\nTo: " + n.To + "\r\nSubject: " + subject + "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + body + "\r\n")
+	var auth smtp.Auth
+	if n.Username != "" {
+		auth = smtp.PlainAuth("", n.Username, n.Password, n.SMTPHost)
+	}
+	to := strings.Split(n.To, ",")
+	if port == 465 {
+		conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: n.SMTPHost})
+		if err != nil {
+			return err
+		}
+		c, err := smtp.NewClient(conn, n.SMTPHost)
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		if auth != nil {
+			if err := c.Auth(auth); err != nil {
+				return err
+			}
+		}
+		if err := c.Mail(n.From); err != nil {
+			return err
+		}
+		for _, r := range to {
+			if err := c.Rcpt(strings.TrimSpace(r)); err != nil {
+				return err
+			}
+		}
+		w, err := c.Data()
+		if err != nil {
+			return err
+		}
+		w.Write(msg)
+		w.Close()
+		return c.Quit()
+	}
+	return smtp.SendMail(addr, auth, n.From, to, msg)
+}
