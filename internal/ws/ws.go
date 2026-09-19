@@ -137,3 +137,26 @@ func (c *Conn) Read() (int, []byte, error) {
 		}
 	}
 }
+
+func (c *Conn) Write(op int, data []byte) error {
+	c.wm.Lock()
+	defer c.wm.Unlock()
+	h := []byte{0x80 | byte(op)}
+	n := len(data)
+	switch {
+	case n < 126:
+		h = append(h, byte(n))
+	case n < 65536:
+		h = append(h, 126, byte(n>>8), byte(n))
+	default:
+		h = append(h, 127)
+		h = binary.BigEndian.AppendUint64(h, uint64(n))
+	}
+	_ = c.c.SetWriteDeadline(time.Now().Add(15 * time.Second))
+	if _, err := c.c.Write(append(h, data...)); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *Conn) Close() error { return c.c.Close() }
