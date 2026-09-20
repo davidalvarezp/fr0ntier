@@ -809,3 +809,8 @@ func (s *Server) systemRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]string{"output": string(out)})
 	}))
 }
+
+func readTrim(p string) string {
+	b, _ := os.ReadFile(p)
+	return strings.TrimSpace(string(b))
+}
