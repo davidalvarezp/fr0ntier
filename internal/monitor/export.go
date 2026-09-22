@@ -619,3 +619,41 @@ func (x *Exporters) sendHTTP(ctx context.Context, client *http.Client, e *export
 	}
 	return nil
 }
+
+// writeFileExport appends JSONL per stream per day into a directory (NAS mount).
+func writeFileExport(cfg config.Exporter, batch []Event) error {
+	if err := os.MkdirAll(cfg.Path, 0o750); err != nil {
+		return err
+	}
+	files := map[string]*os.File{}
+	defer func() {
+		for _, f := range files {
+			f.Close()
+		}
+	}()
+	for _, ev := range batch {
+		name := filepath.Join(cfg.Path, fmt.Sprintf("vixia-%s-%s.jsonl", ev.Stream(), ev.Time().Format("2006-01-02")))
+		f, ok := files[name]
+		if !ok {
+			var err error
+			f, err = os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+			if err != nil {
+				return err
+			}
+			files[name] = f
+		}
+		j, _ := json.Marshal(ev)
+		f.Write(append(j, '\n'))
+	}
+	if cfg.KeepDays > 0 {
+		cut := time.Now().AddDate(0, 0, -cfg.KeepDays).Format("2006-01-02")
+		ents, _ := os.ReadDir(cfg.Path)
+		for _, e := range ents {
+			n := e.Name()
+			if strings.HasPrefix(n, "vixia-") && strings.HasSuffix(n, ".jsonl") && len(n) > 17 && n[len(n)-16:len(n)-6] < cut {
+				os.Remove(filepath.Join(cfg.Path, n))
+			}
+		}
+	}
+	return nil
+}
