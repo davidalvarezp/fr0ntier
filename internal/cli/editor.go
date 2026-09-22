@@ -307,3 +307,46 @@ func parseEsc(b []byte) (int, string) {
 	}
 	return 2, ""
 }
+
+func columns(opts []string, width int) string {
+	w := 0
+	for _, o := range opts {
+		if len(o) > w {
+			w = len(o)
+		}
+	}
+	w += 2
+	per := width / w
+	if per < 1 {
+		per = 1
+	}
+	var sb strings.Builder
+	for i, o := range opts {
+		sb.WriteString(o + strings.Repeat(" ", w-len(o)))
+		if (i+1)%per == 0 && i+1 < len(opts) {
+			sb.WriteString("\r\n")
+		}
+	}
+	return sb.String()
+}
+
+// Confirm asks a y/n question.
+func (t *Term) Confirm(ctx context.Context, q string) bool {
+	t.write(q + " (y/n) ")
+	for {
+		b, ok := t.next(ctx)
+		if !ok {
+			return false
+		}
+		for _, c := range b {
+			switch c {
+			case 'y', 'Y':
+				t.write("y\r\n")
+				return true
+			case 'n', 'N', 3, '\r':
+				t.write("n\r\n")
+				return false
+			}
+		}
+	}
+}
