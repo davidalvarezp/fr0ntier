@@ -87,3 +87,223 @@ func (t *Term) next(ctx context.Context) ([]byte, bool) {
 		return b, ok
 	}
 }
+
+// ReadLine is a small emacs-style line editor with history and completion.
+func (t *Term) ReadLine(ctx context.Context, prompt string, hist *[]string, complete func(string) (string, []string), help func(string) []string, secret bool) (string, bool) {
+	buf := []rune{}
+	pos := 0
+	hi := len(*hist)
+	saved := ""
+	redraw := func() {
+		shown := string(buf)
+		if secret {
+			shown = strings.Repeat("*", len(buf))
+		}
+		t.write("\r\x1b[K" + prompt + shown)
+		if back := len(buf) - pos; back > 0 {
+			t.write("\x1b[" + strconv.Itoa(back) + "D")
+		}
+	}
+	t.write(prompt)
+	for {
+		chunk, ok := t.next(ctx)
+		if !ok {
+			return "", false
+		}
+		for i := 0; i < len(chunk); i++ {
+			c := chunk[i]
+			switch {
+			case c == '\r' || c == '\n':
+				if c == '\r' && i+1 < len(chunk) && chunk[i+1] == '\n' {
+					i++
+				}
+				t.write("\r\n")
+				line := string(buf)
+				if !secret && strings.TrimSpace(line) != "" && (len(*hist) == 0 || (*hist)[len(*hist)-1] != line) {
+					*hist = append(*hist, line)
+					if len(*hist) > 500 {
+						*hist = (*hist)[1:]
+					}
+				}
+				if i+1 < len(chunk) {
+					t.pend = append([]byte{}, chunk[i+1:]...)
+				}
+				return line, true
+			case c == 3: // Ctrl-C
+				t.write("^C\r\n")
+				buf, pos = buf[:0], 0
+				t.write(prompt)
+			case c == 4: // Ctrl-D
+				if len(buf) == 0 {
+					t.write("\r\n")
+					return "exit", true
+				}
+				if pos < len(buf) {
+					buf = append(buf[:pos], buf[pos+1:]...)
+					redraw()
+				}
+			case c == 127 || c == 8:
+				if pos > 0 {
+					buf = append(buf[:pos-1], buf[pos:]...)
+					pos--
+					redraw()
+				}
+			case c == 1:
+				pos = 0
+				redraw()
+			case c == 5:
+				pos = len(buf)
+				redraw()
+			case c == 21: // Ctrl-U
+				buf, pos = buf[pos:], 0
+				redraw()
+			case c == 11: // Ctrl-K
+				buf = buf[:pos]
+				redraw()
+			case c == 23: // Ctrl-W
+				j := pos
+				for j > 0 && buf[j-1] == ' ' {
+					j--
+				}
+				for j > 0 && buf[j-1] != ' ' {
+					j--
+				}
+				buf = append(buf[:j], buf[pos:]...)
+				pos = j
+				redraw()
+			case c == 12: // Ctrl-L
+				t.write("\x1b[H\x1b[2J")
+				redraw()
+			case c == '\t':
+				if secret || complete == nil {
+					continue
+				}
+				ins, opts := complete(string(buf[:pos]))
+				if ins != "" {
+					r := []rune(ins)
+					buf = append(buf[:pos], append(r, buf[pos:]...)...)
+					pos += len(r)
+					redraw()
+				} else if len(opts) > 1 {
+					t.write("\r\n" + columns(opts, t.Cols()) + "\r\n")
+					redraw()
+				}
+			case c == '?' && !secret && help != nil && !inQuotes(string(buf[:pos])):
+				opts := help(string(buf[:pos]))
+				t.write("?\r\n")
+				if len(opts) == 0 {
+					t.write("  <cr>\r\n")
+				}
+				for _, o := range opts {
+					t.write("  " + o + "\r\n")
+				}
+				redraw()
+			case c == 27: // escape sequences
+				seq := chunk[i:]
+				n, key := parseEsc(seq)
+				i += n - 1
+				switch key {
+				case "up":
+					if hi > 0 {
+						if hi == len(*hist) {
+							saved = string(buf)
+						}
+						hi--
+						buf = []rune((*hist)[hi])
+						pos = len(buf)
+						redraw()
+					}
+				case "down":
+					if hi < len(*hist) {
+						hi++
+						if hi == len(*hist) {
+							buf = []rune(saved)
+						} else {
+							buf = []rune((*hist)[hi])
+						}
+						pos = len(buf)
+						redraw()
+					}
+				case "left":
+					if pos > 0 {
+						pos--
+						t.write("\x1b[D")
+					}
+				case "right":
+					if pos < len(buf) {
+						pos++
+						t.write("\x1b[C")
+					}
+				case "home":
+					pos = 0
+					redraw()
+				case "end":
+					pos = len(buf)
+					redraw()
+				case "del":
+					if pos < len(buf) {
+						buf = append(buf[:pos], buf[pos+1:]...)
+						redraw()
+					}
+				}
+			case c >= 32:
+				r, size := utf8.DecodeRune(chunk[i:])
+				if r == utf8.RuneError && size <= 1 {
+					r = rune(c)
+					size = 1
+				}
+				i += size - 1
+				buf = append(buf[:pos], append([]rune{r}, buf[pos:]...)...)
+				pos++
+				if pos == len(buf) && !secret {
+					t.write(string(r))
+				} else {
+					redraw()
+				}
+			}
+		}
+	}
+}
+
+func inQuotes(s string) bool { return strings.Count(s, `"`)%2 == 1 }
+
+func parseEsc(b []byte) (int, string) {
+	if len(b) < 2 {
+		return 1, ""
+	}
+	if b[1] == '[' || b[1] == 'O' {
+		j := 2
+		for j < len(b) && (b[j] < 0x40 || b[j] > 0x7e) {
+			j++
+		}
+		if j >= len(b) {
+			return len(b), ""
+		}
+		body := string(b[2:j])
+		switch b[j] {
+		case 'A':
+			return j + 1, "up"
+		case 'B':
+			return j + 1, "down"
+		case 'C':
+			return j + 1, "right"
+		case 'D':
+			return j + 1, "left"
+		case 'H':
+			return j + 1, "home"
+		case 'F':
+			return j + 1, "end"
+		case '~':
+			switch body {
+			case "1", "7":
+				return j + 1, "home"
+			case "4", "8":
+				return j + 1, "end"
+			case "3":
+				return j + 1, "del"
+			}
+		}
+		return j + 1, ""
+	}
+	return 2, ""
+}
