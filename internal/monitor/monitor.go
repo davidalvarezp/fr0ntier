@@ -126,3 +126,29 @@ func (m *Monitor) isLocal(a netip.Addr) bool {
 	}
 	return false
 }
+
+// HostNames maps IPs to DHCP / static names.
+func (m *Monitor) hostNames() map[string]string {
+	out := map[string]string{}
+	if c := m.Config(); c != nil {
+		for _, l := range c.DHCP.StaticLeases {
+			out[l.IP] = l.Name
+		}
+	}
+	for _, l := range m.Leases() {
+		if l.Hostname != "" {
+			out[l.IP] = l.Hostname
+		}
+	}
+	return out
+}
+
+// Lease is an active DHCP lease.
+type Lease struct {
+	Expiry   int64  `json:"expiry"`
+	MAC      string `json:"mac"`
+	IP       string `json:"ip"`
+	Hostname string `json:"hostname"`
+	ClientID string `json:"client_id"`
+	Static   bool   `json:"static"`
+}
