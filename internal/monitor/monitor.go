@@ -152,3 +152,39 @@ type Lease struct {
 	ClientID string `json:"client_id"`
 	Static   bool   `json:"static"`
 }
+
+func (m *Monitor) Leases() []Lease {
+	b, err := os.ReadFile(m.p.Real(render.LeasesFile))
+	if err != nil {
+		return []Lease{}
+	}
+	static := map[string]bool{}
+	if c := m.Config(); c != nil {
+		for _, l := range c.DHCP.StaticLeases {
+			static[strings.ToLower(l.MAC)] = true
+		}
+	}
+	out := []Lease{}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) < 4 {
+			continue
+		}
+		exp, _ := strconv.ParseInt(f[0], 10, 64)
+		le := Lease{Expiry: exp, MAC: f[1], IP: f[2], Static: static[strings.ToLower(f[1])]}
+		if f[3] != "*" {
+			le.Hostname = f[3]
+		}
+		if len(f) > 4 && f[4] != "*" {
+			le.ClientID = f[4]
+		}
+		out = append(out, le)
+	}
+	return out
+}
+
+// Start runs the collection loop and log readers.
+func (m *Monitor) Start(ctx context.Context) {
+	go m.loop(ctx)
+	go m.tailDNS(ctx)
+}
