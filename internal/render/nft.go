@@ -305,3 +305,29 @@ func (n *nftCtx) policyRules(p config.Policy) ([]string, error) {
 	}
 	return rules, nil
 }
+
+func accessPorts(c *config.Config, kind string) (proto string, ports []string) {
+	switch kind {
+	case "https":
+		return "tcp", []string{strconv.Itoa(c.System.Admin.HTTPSPort)}
+	case "ssh":
+		return "tcp", []string{strconv.Itoa(c.System.SSHPort)}
+	case "dns":
+		return "tcp/udp", []string{"53"}
+	case "dhcp":
+		return "udp", []string{"67", "547"}
+	case "ntp":
+		return "udp", []string{"123"}
+	case "prometheus":
+		var ps []string
+		for _, e := range c.Monitoring.Exporters {
+			if e.Type == "prometheus" && e.Enabled {
+				if _, p, err := net.SplitHostPort(e.Address); err == nil {
+					ps = append(ps, p)
+				}
+			}
+		}
+		return "tcp", ps
+	}
+	return "", nil
+}
