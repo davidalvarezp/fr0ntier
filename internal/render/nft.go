@@ -331,3 +331,302 @@ func accessPorts(c *config.Config, kind string) (proto string, ports []string) {
 	}
 	return "", nil
 }
+
+func renderNftables(c *config.Config, env Env, b *Bundle) error {
+	n := &nftCtx{c: c, b: b}
+	fw := c.Firewall
+	var in, fwd, pre, post []string
+	add := func(dst *[]string, r string) { *dst = append(*dst, strings.TrimSpace(r)) }
+
+	// ---------------------------------------------------------- input
+	add(&in, "ct state vmap { established : accept, related : accept, invalid : drop }")
+	add(&in, `iif "lo" accept`)
+	add(&in, "icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } ip6 hoplimit 255 accept")
+	add(&in, "icmpv6 type { mld-listener-query, mld-listener-report, mld2-listener-report } accept")
+	add(&in, "icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept")
+	add(&in, "icmp type { destination-unreachable, time-exceeded, parameter-problem } accept")
+	if fw.SynFloodProtect {
+		n.sets = append(n.sets,
+			"\tset synflood4 {\n\t\ttype ipv4_addr\n\t\tflags dynamic, timeout\n\t\ttimeout 60s\n\t\tsize 65535\n\t}\n",
+			"\tset synflood6 {\n\t\ttype ipv6_addr\n\t\tflags dynamic, timeout\n\t\ttimeout 60s\n\t\tsize 65535\n\t}\n")
+		r := fw.SynFloodRate
+		add(&in, fmt.Sprintf("tcp flags & (fin|syn|rst|ack) == syn update @synflood4 { ip saddr limit rate over %d/second burst %d packets } counter drop comment \"vx:in:synflood\"", r, r*2))
+		add(&in, fmt.Sprintf("tcp flags & (fin|syn|rst|ack) == syn update @synflood6 { ip6 saddr limit rate over %d/second burst %d packets } counter drop comment \"vx:in:synflood\"", r, r*2))
+	}
+	// trusted hosts for management
+	th, _ := c.ResolveAddrs(c.System.Admin.TrustedHosts)
+	trusted := map[int]string{}
+	if len(c.System.Admin.TrustedHosts) > 0 {
+		if e := MergeAddrs(th.V4); len(e) > 0 {
+			n.sets = append(n.sets, "\tset admin_trusted4 {\n\t\ttype ipv4_addr\n\t\tflags interval\n\t\tauto-merge\n\t\telements = { "+strings.Join(e, ", ")+" }\n\t}\n")
+			trusted[4] = "ip saddr @admin_trusted4 "
+		}
+		if e := MergeAddrs(th.V6); len(e) > 0 {
+			n.sets = append(n.sets, "\tset admin_trusted6 {\n\t\ttype ipv6_addr\n\t\tflags interval\n\t\tauto-merge\n\t\telements = { "+strings.Join(e, ", ")+" }\n\t}\n")
+			trusted[6] = "ip6 saddr @admin_trusted6 "
+		}
+	}
+	accessIfs := map[string][]string{}
+	var dhcpClients, dhcp6Clients []string
+	for _, ii := range c.AllInterfaces() {
+		if !ii.Enabled {
+			continue
+		}
+		for _, a := range ii.Access {
+			accessIfs[a] = append(accessIfs[a], ii.Name)
+		}
+		if it := c.Interface(ii.Name); it != nil {
+			if it.Mode == "dhcp" {
+				dhcpClients = append(dhcpClients, it.Name)
+			}
+			if it.IPv6Mode == "dhcpv6" || it.IPv6Mode == "slaac" {
+				dhcp6Clients = append(dhcp6Clients, it.Name)
+			}
+		}
+	}
+	if len(dhcpClients) > 0 {
+		add(&in, ifaceMatch("iif", dhcpClients, false)+"udp sport 67 udp dport 68 accept comment \"vx:in:dhcp-client\"")
+	}
+	if len(dhcp6Clients) > 0 {
+		add(&in, ifaceMatch("iif", dhcp6Clients, false)+"udp sport 547 udp dport 546 accept comment \"vx:in:dhcp6-client\"")
+	}
+	for _, kind := range []string{"https", "ssh", "ping", "dns", "dhcp", "ntp", "prometheus"} {
+		ifs := accessIfs[kind]
+		if len(ifs) == 0 {
+			continue
+		}
+		sort.Strings(ifs)
+		im := ifaceMatch("iif", ifs, false)
+		cm := fmt.Sprintf(" comment \"vx:in:access:%s\"", kind)
+		if kind == "ping" {
+			add(&in, fmt.Sprintf("%sicmp type echo-request limit rate %d/second burst %d packets accept%s", im, fw.ICMPRate, fw.ICMPRate*2, cm))
+			add(&in, fmt.Sprintf("%sicmpv6 type echo-request limit rate %d/second burst %d packets accept%s", im, fw.ICMPRate, fw.ICMPRate*2, cm))
+			continue
+		}
+		proto, ports := accessPorts(c, kind)
+		if len(ports) == 0 {
+			continue
+		}
+		pm := setExpr(ports)
+		var l4 []string
+		if proto == "tcp/udp" {
+			l4 = []string{"tcp", "udp"}
+		} else {
+			l4 = []string{proto}
+		}
+		for _, l := range l4 {
+			if (kind == "https" || kind == "ssh") && len(trusted) > 0 {
+				for _, fam := range []int{4, 6} {
+					if t, ok := trusted[fam]; ok {
+						add(&in, fmt.Sprintf("%s%s%s dport %s accept%s", im, t, l, pm, cm))
+					}
+				}
+				continue
+			}
+			add(&in, fmt.Sprintf("%s%s dport %s accept%s", im, l, pm, cm))
+		}
+	}
+	for _, w := range c.WireGuard {
+		if w.Enabled && w.ListenPort > 0 {
+			add(&in, fmt.Sprintf("udp dport %d accept comment \"vx:in:wireguard:%s\"", w.ListenPort, w.Name))
+		}
+	}
+	for _, o := range c.OpenVPN {
+		if o.Enabled && o.Mode == "server" {
+			add(&in, fmt.Sprintf("%s dport %d accept comment \"vx:in:openvpn:%s\"", o.Proto, o.Port, o.Name))
+		}
+	}
+	ipsecOn := false
+	for _, s := range c.IPsec {
+		ipsecOn = ipsecOn || s.Enabled
+	}
+	if ipsecOn {
+		add(&in, `udp dport { 500, 4500 } accept comment "vx:in:ipsec"`)
+		add(&in, `meta l4proto esp accept comment "vx:in:ipsec"`)
+	}
+	if fw.LogDefaultDeny {
+		add(&in, n.limit()+n.logStmt("vx:in:default:deny"))
+	}
+	add(&in, `counter drop comment "vx:in:default"`)
+
+	// ---------------------------------------------------------- forward
+	if fw.MSSClamp {
+		add(&fwd, "tcp flags syn tcp option maxseg size set rt mtu")
+	}
+	add(&fwd, "ct state vmap { established : accept, related : accept, invalid : drop }")
+	for _, d := range c.NAT.DNAT {
+		if !d.Enabled || !d.AutoPolicy {
+			continue
+		}
+		in, inAny, err := c.ResolveIntfs(d.InIntf)
+		if err != nil {
+			return err
+		}
+		port := d.IntPort
+		if port == "" {
+			port = d.ExtPort
+		}
+		var l4 string
+		switch d.Protocol {
+		case "tcp/udp":
+			l4 = "meta l4proto { tcp, udp } th dport " + port
+		default:
+			l4 = d.Protocol + " dport " + port
+		}
+		base := fmt.Sprintf("%sip daddr %s %s ct status dnat ", ifaceMatch("iif", in, inAny), d.IntAddress, l4)
+		if d.Log {
+			add(&fwd, base+n.limit()+n.logStmt(fmt.Sprintf("vx:dnat:%d:accept", d.ID)))
+		}
+		add(&fwd, base+fmt.Sprintf("counter accept comment \"vx:dnat:%d\"", d.ID))
+	}
+	for _, p := range c.Policies {
+		if !p.Enabled {
+			continue
+		}
+		rs, err := n.policyRules(p)
+		if err != nil {
+			return fmt.Errorf("policy %d: %w", p.ID, err)
+		}
+		for _, r := range rs {
+			add(&fwd, r)
+		}
+	}
+	for _, z := range c.Zones {
+		if z.IntraZone == "allow" && len(z.Interfaces) > 0 {
+			m := "{ " + quoteList(z.Interfaces) + " }"
+			add(&fwd, fmt.Sprintf("iifname %s oifname %s counter accept comment \"vx:zone:%s\"", m, m, z.Name))
+		}
+	}
+	if fw.LogDefaultDeny {
+		add(&fwd, n.limit()+n.logStmt("vx:fwd:default:deny"))
+	}
+	add(&fwd, `counter drop comment "vx:fwd:default"`)
+
+	// ---------------------------------------------------------- NAT
+	for _, d := range c.NAT.DNAT {
+		if !d.Enabled {
+			continue
+		}
+		in, inAny, _ := c.ResolveIntfs(d.InIntf)
+		m := ifaceMatch("iif", in, inAny)
+		if sa, err := c.ResolveAddrs(d.SrcAddr); err == nil && !sa.Any {
+			if e := MergeAddrs(sa.V4); len(e) > 0 {
+				m += "ip saddr " + setExpr(e) + " "
+			}
+		}
+		if d.ExtAddress != "" {
+			m += "ip daddr " + d.ExtAddress + " "
+		}
+		switch d.Protocol {
+		case "tcp/udp":
+			m += "meta l4proto { tcp, udp } th dport " + d.ExtPort + " "
+		default:
+			m += d.Protocol + " dport " + d.ExtPort + " "
+		}
+		to := d.IntAddress
+		if d.IntPort != "" && d.IntPort != d.ExtPort {
+			to += ":" + d.IntPort
+		}
+		add(&pre, fmt.Sprintf("%sdnat ip to %s comment \"vx:dnat:%d\"", m, to, d.ID))
+	}
+	for _, s := range c.NAT.SNAT {
+		if !s.Enabled {
+			continue
+		}
+		out, outAny, _ := c.ResolveIntfs(s.OutIntf)
+		m := ifaceMatch("oif", out, outAny)
+		sa, _ := c.ResolveAddrs(s.SrcAddr)
+		da, _ := c.ResolveAddrs(s.DstAddr)
+		if !sa.Any {
+			if e := MergeAddrs(sa.V4); len(e) > 0 {
+				m += "ip saddr " + setExpr(e) + " "
+			} else {
+				continue
+			}
+		}
+		if !da.Any {
+			if e := MergeAddrs(da.V4); len(e) > 0 {
+				m += "ip daddr " + setExpr(e) + " "
+			} else {
+				continue
+			}
+		}
+		var act string
+		switch s.Translation {
+		case "masquerade":
+			act = "masquerade"
+		case "snat":
+			act = "snat ip to " + s.ToAddress
+		default:
+			act = "accept"
+		}
+		if sa.Any && da.Any {
+			m += "meta nfproto ipv4 "
+		}
+		add(&post, fmt.Sprintf("%s%s comment \"vx:snat:%d\"", m, act, s.ID))
+	}
+	var wans []string
+	for _, ii := range c.AllInterfaces() {
+		if ii.Role == "wan" && ii.Enabled {
+			wans = append(wans, ii.Name)
+		}
+	}
+	for _, p := range c.Policies {
+		if !p.Enabled || !p.NAT || p.Action != "accept" {
+			continue
+		}
+		out, outAny, _ := c.ResolveIntfs(p.DstIntf)
+		if outAny {
+			out = wans
+		}
+		if len(out) == 0 {
+			b.note("policy %d: NAT enabled but no outgoing WAN interface", p.ID)
+			continue
+		}
+		m := ifaceMatch("oif", out, false)
+		if src, _, _ := c.ResolveIntfs(p.SrcIntf); len(src) > 0 {
+			m = ifaceMatch("iif", src, false) + m
+		}
+		sa, _ := c.ResolveAddrs(p.SrcAddr)
+		if !sa.Any {
+			e := MergeAddrs(sa.V4)
+			if len(e) == 0 {
+				continue
+			}
+			m += "ip saddr " + setExpr(e) + " "
+		} else {
+			m += "meta nfproto ipv4 "
+		}
+		add(&post, fmt.Sprintf("%smasquerade comment \"vx:pol:%d\"", m, p.ID))
+	}
+
+	var s strings.Builder
+	fmt.Fprintf(&s, "#!/usr/sbin/nft -f\n# %s\n\n", header)
+	s.WriteString("table inet vixia\ndelete table inet vixia\ntable inet vixia_nat\ndelete table inet vixia_nat\n\n")
+	s.WriteString("table inet vixia {\n")
+	for _, d := range n.sets {
+		s.WriteString(d)
+	}
+	chain := func(name, hook string, policy string, rules []string) {
+		fmt.Fprintf(&s, "\tchain %s {\n\t\ttype filter hook %s priority filter; policy %s;\n", name, hook, policy)
+		for _, r := range rules {
+			s.WriteString("\t\t" + r + "\n")
+		}
+		s.WriteString("\t}\n")
+	}
+	chain("input", "input", "drop", in)
+	chain("forward", "forward", "drop", fwd)
+	chain("output", "output", "accept", nil)
+	s.WriteString("}\n\ntable inet vixia_nat {\n")
+	s.WriteString("\tchain prerouting {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
+	for _, r := range pre {
+		s.WriteString("\t\t" + r + "\n")
+	}
+	s.WriteString("\t}\n\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
+	for _, r := range post {
+		s.WriteString("\t\t" + r + "\n")
+	}
+	s.WriteString("\t}\n}\n")
+	b.add("nftables", "/etc/vixia/nftables.nft", 0o600, s.String())
+	return nil
+}
