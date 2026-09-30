@@ -188,3 +188,182 @@ func (m *Monitor) Start(ctx context.Context) {
 	go m.loop(ctx)
 	go m.tailDNS(ctx)
 }
+
+func (m *Monitor) loop(ctx context.Context) {
+	iv := 10 * time.Second
+	if c := m.Config(); c != nil {
+		iv = time.Duration(c.Monitoring.IntervalSec) * time.Second
+	}
+	t := time.NewTicker(iv)
+	defer t.Stop()
+	save := time.NewTicker(30 * time.Minute)
+	defer save.Stop()
+	prune := time.NewTicker(24 * time.Hour)
+	defer prune.Stop()
+	m.readers(ctx)
+	collect := func() {
+		now := time.Now()
+		samples := m.Coll.Collect(ctx, now)
+		if m.DB != nil {
+			for _, s := range samples {
+				if !s.Counter {
+					m.DB.Add(s.Name, s.Labels, now, s.Value)
+				}
+			}
+		}
+		c := m.Config()
+		var sess []Session
+		if c != nil && c.Monitoring.Sessions && !m.dry {
+			if s, err := ReadSessions(ctx); err == nil {
+				sess = s
+				m.Talk.Update(s, now)
+			}
+		}
+		m.mu.Lock()
+		m.last, m.sess = samples, sess
+		m.mu.Unlock()
+		m.Alerts.Evaluate(samples, now)
+	}
+	collect()
+	for {
+		select {
+		case <-ctx.Done():
+			if m.DB != nil {
+				_ = m.DB.Save()
+			}
+			m.Logs.Flush()
+			return
+		case <-m.reconf:
+			if c := m.Config(); c != nil {
+				if n := time.Duration(c.Monitoring.IntervalSec) * time.Second; n != iv {
+					iv = n
+					t.Reset(iv)
+				}
+			}
+			m.readers(ctx)
+		case <-t.C:
+			collect()
+		case <-save.C:
+			if m.DB != nil {
+				if err := m.DB.Save(); err != nil {
+					m.log.Warn("tsdb save", "err", err)
+				}
+			}
+		case <-prune.C:
+			if m.DB != nil {
+				m.DB.Prune(7 * 24 * time.Hour)
+			}
+		}
+	}
+}
+
+// readers (re)starts the firewall log reader and the flow logger.
+func (m *Monitor) readers(ctx context.Context) {
+	c := m.Config()
+	if c == nil || m.dry {
+		return
+	}
+	if m.fwBackend != c.Firewall.LogBackend || m.fwCancel == nil {
+		if m.fwCancel != nil {
+			m.fwCancel()
+		}
+		fctx, cancel := context.WithCancel(ctx)
+		m.fwCancel, m.fwBackend = cancel, c.Firewall.LogBackend
+		backend := c.Firewall.LogBackend
+		go func() {
+			for fctx.Err() == nil {
+				var err error
+				if backend == "kmsg" {
+					err = RunKmsg(fctx, m.firewallEvent)
+				} else {
+					err = RunNFLOG(fctx, render.NFLogGroup, m.firewallEvent)
+				}
+				if err != nil && fctx.Err() == nil {
+					m.log.Warn("firewall log reader stopped, retrying", "backend", backend, "err", err)
+					select {
+					case <-fctx.Done():
+					case <-time.After(15 * time.Second):
+					}
+				}
+			}
+		}()
+	}
+	if c.Monitoring.FlowLog && m.flowCancel == nil {
+		fctx, cancel := context.WithCancel(ctx)
+		m.flowCancel = cancel
+		go func() {
+			for fctx.Err() == nil {
+				if err := RunFlowLog(fctx, m.Publish); err != nil && fctx.Err() == nil {
+					m.log.Warn("flow log stopped", "err", err)
+					time.Sleep(15 * time.Second)
+				}
+			}
+		}()
+	} else if !c.Monitoring.FlowLog && m.flowCancel != nil {
+		m.flowCancel()
+		m.flowCancel = nil
+	}
+}
+
+func (m *Monitor) firewallEvent(e Event) {
+	if id, ok := e["policy_id"].(int); ok {
+		if c := m.Config(); c != nil {
+			for _, p := range c.Policies {
+				if p.ID == id {
+					e["policy"] = p.Name
+				}
+			}
+		}
+	}
+	m.Publish(e)
+}
+
+// tailDNS follows the vixia-dns query log and republishes it on the bus so
+// exporters can forward DNS queries to a SIEM.
+func (m *Monitor) tailDNS(ctx context.Context) {
+	dir := m.p.StateFile("logs", "dns")
+	var fh *os.File
+	var rd *bufio.Reader
+	day := ""
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			if fh != nil {
+				fh.Close()
+			}
+			return
+		case <-t.C:
+		}
+		d := time.Now().UTC().Format("2006-01-02")
+		if d != day || fh == nil {
+			if fh != nil {
+				fh.Close()
+				fh = nil
+			}
+			f, err := os.Open(filepath.Join(dir, d+".jsonl"))
+			if err != nil {
+				continue
+			}
+			if day == "" {
+				_, _ = f.Seek(0, io.SeekEnd)
+			}
+			fh, rd, day = f, bufio.NewReaderSize(f, 64*1024), d
+		}
+		for {
+			line, err := rd.ReadBytes('\n')
+			if err != nil {
+				if len(line) > 0 {
+					_, _ = fh.Seek(-int64(len(line)), io.SeekCurrent)
+					rd.Reset(fh)
+				}
+				break
+			}
+			var e Event
+			if json.Unmarshal(line, &e) == nil {
+				m.Bus.Publish(e)
+			}
+		}
+	}
+}
