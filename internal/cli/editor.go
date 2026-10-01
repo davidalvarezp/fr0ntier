@@ -350,3 +350,31 @@ func (t *Term) Confirm(ctx context.Context, q string) bool {
 		}
 	}
 }
+
+// RunInterruptible runs fn and cancels it when Ctrl-C is received.
+func (t *Term) RunInterruptible(ctx context.Context, fn func(context.Context)) {
+	cctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn(cctx)
+	}()
+	for {
+		select {
+		case <-done:
+			cancel()
+			return
+		case b, ok := <-t.In:
+			if !ok {
+				cancel()
+				<-done
+				return
+			}
+			for _, c := range b {
+				if c == 3 {
+					cancel()
+				}
+			}
+		}
+	}
+}
