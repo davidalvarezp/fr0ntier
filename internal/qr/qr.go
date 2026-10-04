@@ -36,3 +36,93 @@ type Code struct {
 	fn   [][]bool
 	ver  int
 }
+
+func rawModules(ver int) int {
+	r := (16*ver+128)*ver + 64
+	if ver >= 2 {
+		na := ver/7 + 2
+		r -= (25*na-10)*na - 55
+		if ver >= 7 {
+			r -= 36
+		}
+	}
+	return r
+}
+
+func dataCodewords(ver, ecl int) int {
+	return rawModules(ver)/8 - eccPerBlock[ecl][ver]*numBlocks[ecl][ver]
+}
+
+// Encode builds a QR code for text, preferring ECC M and falling back to L.
+func Encode(text string) (*Code, error) {
+	data := []byte(text)
+	for _, ecl := range []int{eclM, eclL} {
+		for ver := 1; ver <= 40; ver++ {
+			ccBits := 8
+			if ver >= 10 {
+				ccBits = 16
+			}
+			need := 4 + ccBits + len(data)*8
+			if need <= dataCodewords(ver, ecl)*8 && len(data) < 1<<ccBits {
+				return build(data, ver, ecl, ccBits), nil
+			}
+		}
+	}
+	return nil, errors.New("qr: data too long")
+}
+
+type bitBuf []bool
+
+func (b *bitBuf) put(v, n int) {
+	for i := n - 1; i >= 0; i-- {
+		*b = append(*b, (v>>i)&1 == 1)
+	}
+}
+
+func build(data []byte, ver, ecl, ccBits int) *Code {
+	var bb bitBuf
+	bb.put(4, 4)
+	bb.put(len(data), ccBits)
+	for _, c := range data {
+		bb.put(int(c), 8)
+	}
+	capBits := dataCodewords(ver, ecl) * 8
+	t := capBits - len(bb)
+	if t > 4 {
+		t = 4
+	}
+	bb.put(0, t)
+	bb.put(0, (8-len(bb)%8)%8)
+	for pad := 0xEC; len(bb) < capBits; pad ^= 0xEC ^ 0x11 {
+		bb.put(pad, 8)
+	}
+	cw := make([]byte, len(bb)/8)
+	for i, v := range bb {
+		if v {
+			cw[i>>3] |= 1 << (7 - uint(i&7))
+		}
+	}
+	c := &Code{ver: ver, Size: ver*4 + 17}
+	c.mod = make([][]bool, c.Size)
+	c.fn = make([][]bool, c.Size)
+	for i := range c.mod {
+		c.mod[i] = make([]bool, c.Size)
+		c.fn[i] = make([]bool, c.Size)
+	}
+	c.drawFunction()
+	all := addECC(cw, ver, ecl)
+	c.drawCodewords(all)
+	best, bestP := 0, -1
+	for m := 0; m < 8; m++ {
+		c.applyMask(m)
+		c.drawFormat(ecl, m)
+		p := c.penalty()
+		if bestP < 0 || p < bestP {
+			best, bestP = m, p
+		}
+		c.applyMask(m)
+	}
+	c.applyMask(best)
+	c.drawFormat(ecl, best)
+	return c
+}
