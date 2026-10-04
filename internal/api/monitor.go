@@ -365,3 +365,96 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+// terminal runs a CLI session over a WebSocket.
+func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
+	ss := sessionOf(r)
+	c, err := ws.Accept(w, r)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	cols, _ := strconv.Atoi(r.URL.Query().Get("cols"))
+	rows, _ := strconv.Atoi(r.URL.Query().Get("rows"))
+	in := make(chan []byte, 64)
+	out := &wsWriter{c: c}
+	term := cli.NewTerm(in, out, cols, rows)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	go func() {
+		defer close(in)
+		for {
+			op, msg, err := c.Read()
+			if err != nil {
+				cancel()
+				return
+			}
+			if op != ws.OpText {
+				continue
+			}
+			var m struct {
+				T    string `json:"t"`
+				D    string `json:"d"`
+				Cols int    `json:"c"`
+				Rows int    `json:"r"`
+			}
+			if json.Unmarshal(msg, &m) != nil {
+				continue
+			}
+			switch m.T {
+			case "in":
+				select {
+				case in <- []byte(m.D):
+				case <-ctx.Done():
+					return
+				}
+			case "resize":
+				term.Resize(m.Cols, m.Rows)
+			}
+		}
+	}()
+	s.Mon.Publish(newAudit("terminal-open", ss.User, remoteIP(r), "info"))
+	sess := cli.NewSession(s.CLIEnv(ss.User, ss.Role), term)
+	sess.Run(ctx)
+	b, _ := json.Marshal(map[string]string{"t": "exit"})
+	_ = c.Write(ws.OpText, b)
+}
+
+type wsWriter struct {
+	c    *ws.Conn
+	tail []byte
+}
+
+// Write sends terminal output, never splitting a UTF-8 sequence.
+func (w *wsWriter) Write(p []byte) (int, error) {
+	data := append(w.tail, p...)
+	cut := len(data)
+	for i := len(data) - 1; i >= 0 && i >= len(data)-4; i-- {
+		b := data[i]
+		if b&0xC0 == 0x80 {
+			continue
+		}
+		if b >= 0xC0 {
+			need := 2
+			if b >= 0xE0 {
+				need = 3
+			}
+			if b >= 0xF0 {
+				need = 4
+			}
+			if len(data)-i < need {
+				cut = i
+			}
+		}
+		break
+	}
+	w.tail = append([]byte{}, data[cut:]...)
+	if cut == 0 {
+		return len(p), nil
+	}
+	b, _ := json.Marshal(map[string]string{"t": "out", "d": string(data[:cut])})
+	if err := w.c.Write(ws.OpText, b); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
