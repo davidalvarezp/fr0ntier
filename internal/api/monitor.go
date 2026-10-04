@@ -85,3 +85,283 @@ func (s *Server) ifaceStats() []ifaceStat {
 	}
 	return out
 }
+
+func (s *Server) monitorRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/monitor/summary", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		g := func(n string) float64 { v, _ := s.value(n, nil); return v }
+		temps := []map[string]any{}
+		disks := []map[string]any{}
+		for _, x := range s.Mon.Latest() {
+			switch x.Name {
+			case "vixia_temperature_celsius":
+				temps = append(temps, map[string]any{"zone": x.Labels["zone"], "value": x.Value})
+			case "vixia_disk_used_percent":
+				disks = append(disks, map[string]any{"mount": x.Labels["mount"], "used_percent": x.Value})
+			}
+		}
+		hosts, apps, sessions := s.Mon.Talk.Snapshot(8)
+		wg, ov, is := s.Mon.Coll.VPNStatus()
+		vpnUp, vpnTotal := 0, 0
+		for _, p := range wg {
+			vpnTotal++
+			if p.Up {
+				vpnUp++
+			}
+		}
+		for _, cl := range ov {
+			vpnUp += len(cl)
+			vpnTotal += len(cl)
+		}
+		for _, st := range is {
+			vpnTotal++
+			if st == "ESTABLISHED" {
+				vpnUp++
+			}
+		}
+		var dnsRep *dns.Report
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		if rep, err := monitor.DNSStats(ctx, dnsSock); err == nil {
+			dnsRep = rep
+		}
+		cancel()
+		av, _ := s.Store.ActiveVersion()
+		th, _ := s.value("vixia_throttled_now", nil)
+		writeJSON(w, 200, map[string]any{
+			"cpu": g("vixia_cpu_usage_percent"), "memory": g("vixia_memory_used_percent"), "memory_total": g("vixia_memory_total_bytes"),
+			"memory_used": g("vixia_memory_used_bytes"), "load": []float64{g("vixia_load1"), g("vixia_load5"), g("vixia_load15")},
+			"temperature": g("vixia_temperature_max_celsius"), "temperatures": temps, "throttled": th, "uptime": g("vixia_uptime_seconds"),
+			"cpu_freq": g("vixia_cpu_frequency_mhz"), "disks": disks, "conntrack": g("vixia_conntrack_entries"), "conntrack_max": g("vixia_conntrack_max"),
+			"interfaces": s.ifaceStats(), "gateways": s.Mon.GW.Status(), "alerts": s.Mon.Alerts.Active(), "talkers": hosts, "apps": apps,
+			"sessions": sessions, "vpn": map[string]int{"up": vpnUp, "total": vpnTotal}, "dns": dnsRep, "dhcp_leases": g("vixia_dhcp_leases_active"),
+			"version": av, "pending": s.Engine.Pending(), "dirty": s.Store.Dirty(),
+		})
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/metrics", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		type m struct {
+			Name    string         `json:"name"`
+			Labels  monitor.Labels `json:"labels"`
+			Value   float64        `json:"value"`
+			Counter bool           `json:"counter"`
+		}
+		out := []m{}
+		pre := r.URL.Query().Get("prefix")
+		for _, x := range s.Mon.Latest() {
+			if strings.HasPrefix(x.Name, pre) {
+				out = append(out, m{x.Name, x.Labels, x.Value, x.Counter})
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+		writeJSON(w, 200, out)
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/series", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, s.Mon.DB.List(r.URL.Query().Get("prefix")))
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/query", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		d, ok := ranges[q.Get("range")]
+		if !ok {
+			d = time.Hour
+		}
+		pts, _ := strconv.Atoi(q.Get("points"))
+		if pts <= 0 || pts > 2000 {
+			pts = 360
+		}
+		to := time.Now()
+		from := to.Add(-d)
+		var keys []string
+		keys = append(keys, q["key"]...)
+		if n := q.Get("metric"); n != "" {
+			keys = append(keys, s.Mon.DB.Matching(n, monitor.ParseLabels(q.Get("labels")))...)
+		}
+		type ser struct {
+			Key    string          `json:"key"`
+			Res    int64           `json:"resolution"`
+			Points []monitor.Point `json:"points"`
+		}
+		out := []ser{}
+		for _, k := range keys {
+			res, p := s.Mon.DB.Query(k, from, to, pts)
+			if p == nil {
+				p = []monitor.Point{}
+			}
+			out = append(out, ser{k, res, p})
+		}
+		writeJSON(w, 200, map[string]any{"from": from.Unix(), "to": to.Unix(), "series": out})
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/interfaces", s.authed("read", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.ifaceStats()) }))
+	mux.HandleFunc("GET /api/v1/monitor/sessions", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		f := strings.ToLower(q.Get("q"))
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		if limit <= 0 || limit > 5000 {
+			limit = 500
+		}
+		ss := s.Mon.Sessions()
+		if len(ss) == 0 && !s.Run.DryRun() {
+			ss, _ = monitor.ReadSessions(r.Context())
+		}
+		out := []monitor.Session{}
+		for _, x := range ss {
+			if f != "" && !strings.Contains(strings.ToLower(x.Src+" "+x.Dst+" "+x.Proto+" "+strconv.Itoa(x.DPort)+" "+x.State), f) {
+				continue
+			}
+			out = append(out, x)
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].TxBytes+out[i].RxBytes > out[j].TxBytes+out[j].RxBytes })
+		total := len(out)
+		if len(out) > limit {
+			out = out[:limit]
+		}
+		writeJSON(w, 200, map[string]any{"total": total, "sessions": out})
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/talkers", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		h, a, n := s.Mon.Talk.Snapshot(50)
+		writeJSON(w, 200, map[string]any{"hosts": h, "apps": a, "sessions": n})
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/logs", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		lq := monitor.Query{Stream: q.Get("stream"), Text: q.Get("q"), Fields: map[string]string{}}
+		lq.Limit, _ = strconv.Atoi(q.Get("limit"))
+		if d, ok := ranges[q.Get("range")]; ok {
+			lq.From = time.Now().Add(-d)
+		}
+		if t, err := time.Parse(time.RFC3339, q.Get("from")); err == nil {
+			lq.From = t
+		}
+		if t, err := time.Parse(time.RFC3339, q.Get("to")); err == nil {
+			lq.To = t
+		}
+		for k, v := range q {
+			if strings.HasPrefix(k, "f.") && len(v) > 0 {
+				lq.Fields[k[2:]] = v[0]
+			}
+		}
+		if lq.Stream == "audit" && !auth.Can(sessionOf(r).Role, "read") {
+			fail(w, 403, errors.New("forbidden"))
+			return
+		}
+		ev, err := s.Mon.Logs.Search(lq)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		writeJSON(w, 200, ev)
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/logs/streams", s.authed("read", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.Mon.Logs.Streams()) }))
+	mux.HandleFunc("GET /api/v1/monitor/dns", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		rep, err := monitor.DNSStats(r.Context(), dnsSock)
+		if err != nil {
+			fail(w, 503, errors.New("DNS service not reachable"))
+			return
+		}
+		writeJSON(w, 200, rep)
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/dns/querylog", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		out := []dns.LogEntry{}
+		if err := monitor.DNSGet(r.Context(), dnsSock, "/querylog?"+r.URL.RawQuery, &out); err != nil {
+			fail(w, 503, errors.New("DNS service not reachable"))
+			return
+		}
+		if out == nil {
+			out = []dns.LogEntry{}
+		}
+		writeJSON(w, 200, out)
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/dns/check", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		var out map[string]any
+		if err := monitor.DNSGet(r.Context(), dnsSock, "/check?name="+url.QueryEscape(r.URL.Query().Get("name")), &out); err != nil {
+			fail(w, 503, err)
+			return
+		}
+		writeJSON(w, 200, out)
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/dns/resolve", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		var out map[string]any
+		q := r.URL.Query()
+		if err := monitor.DNSGet(r.Context(), dnsSock, "/resolve?name="+url.QueryEscape(q.Get("name"))+"&type="+url.QueryEscape(q.Get("type")), &out); err != nil {
+			fail(w, 503, err)
+			return
+		}
+		writeJSON(w, 200, out)
+	}))
+	mux.HandleFunc("POST /api/v1/monitor/dns/{action}", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
+		path := map[string]string{"flush": "/cache/flush", "update-lists": "/lists/update"}[r.PathValue("action")]
+		if path == "" {
+			fail(w, 404, errors.New("unknown action"))
+			return
+		}
+		var out map[string]any
+		if err := monitor.DNSPost(r.Context(), dnsSock, path, &out); err != nil {
+			fail(w, 503, err)
+			return
+		}
+		s.audit(r, "dns-"+r.PathValue("action"), nil)
+		writeJSON(w, 200, out)
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/vpn", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		wg, ov, is := s.Mon.Coll.VPNStatus()
+		writeJSON(w, 200, map[string]any{"wireguard": wg, "openvpn": ov, "ipsec": is})
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/dhcp", s.authed("read", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.Mon.Leases()) }))
+	mux.HandleFunc("GET /api/v1/monitor/gateways", s.authed("read", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.Mon.GW.Status()) }))
+	mux.HandleFunc("GET /api/v1/monitor/alerts", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"active": s.Mon.Alerts.Active(), "history": s.Mon.Alerts.History()})
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/exporters", s.authed("read", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.Mon.Exp.Status()) }))
+	mux.HandleFunc("POST /api/v1/monitor/notifiers/{name}/test", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
+		for _, n := range s.Store.Running().Monitoring.Notifiers {
+			if n.Name == r.PathValue("name") {
+				al := monitor.ActiveAlert{Rule: "test-notification", Severity: "info", Series: "vixia_test", Value: 1, Threshold: 0, Operator: ">", Since: time.Now()}
+				if err := monitor.Notify(n, s.Store.Running().System.Hostname, al, "firing"); err != nil {
+					fail(w, 502, err)
+					return
+				}
+				writeJSON(w, 200, map[string]string{"status": "sent"})
+				return
+			}
+		}
+		fail(w, 404, errors.New("notifier not found in running configuration (commit first)"))
+	}))
+	mux.HandleFunc("GET /api/v1/monitor/live", s.authed("read", s.live))
+}
+
+// live streams events over a WebSocket: ?streams=firewall,dns
+func (s *Server) live(w http.ResponseWriter, r *http.Request) {
+	c, err := ws.Accept(w, r)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	streams := strings.Split(r.URL.Query().Get("streams"), ",")
+	ch, unsub := s.Mon.Bus.Subscribe(streams, 1024)
+	defer unsub()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			if _, _, err := c.Read(); err != nil {
+				return
+			}
+		}
+	}()
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+			if c.Write(ws.OpPing, nil) != nil {
+				return
+			}
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			b, _ := json.Marshal(ev)
+			if c.Write(ws.OpText, b) != nil {
+				return
+			}
+		}
+	}
+}
