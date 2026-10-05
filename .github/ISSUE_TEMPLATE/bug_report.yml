@@ -1,0 +1,37 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for reporting! Never paste passwords, private keys or full configurations with secrets."
+  - type: input
+    id: version
+    attributes:
+      label: Vixia version
+      description: output of `vixia version`
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware and OS
+      placeholder: Raspberry Pi 5 8GB, NVMe, Debian 13 arm64
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`journalctl -u vixia -u vixia-dns -n 200` and `diagnose debug log` output"
+      render: text
