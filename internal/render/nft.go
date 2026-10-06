@@ -630,3 +630,28 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 	b.add("nftables", "/etc/vixia/nftables.nft", 0o600, s.String())
 	return nil
 }
+
+// renderFastpath renders the flowtable (software flow offload). It lives in
+// its own table so that a missing device never prevents the firewall itself
+// from loading at boot.
+func renderFastpath(c *config.Config, env Env, b *Bundle) error {
+	var devs []string
+	if c.Firewall.FastPath {
+		for _, it := range c.Interfaces {
+			if it.Enabled && (it.Type == config.IfPhysical || it.Type == config.IfVLAN || it.Type == config.IfBridge) && env.LinkExists(it.Name) {
+				devs = append(devs, it.Name)
+			}
+		}
+	}
+	sort.Strings(devs)
+	var s strings.Builder
+	fmt.Fprintf(&s, "#!/usr/sbin/nft -f\n# %s\n\ntable inet vixia_fp\ndelete table inet vixia_fp\n", header)
+	if len(devs) > 0 {
+		s.WriteString("\ntable inet vixia_fp {\n")
+		fmt.Fprintf(&s, "\tflowtable ft {\n\t\thook ingress priority filter\n\t\tdevices = { %s }\n\t\tcounter\n\t}\n", quoteList(devs))
+		s.WriteString("\tchain forward {\n\t\ttype filter hook forward priority filter - 1; policy accept;\n")
+		s.WriteString("\t\tmeta l4proto { tcp, udp } ct state established flow add @ft\n\t}\n}\n")
+	}
+	b.add("fastpath", "/etc/vixia/fastpath.nft", 0o600, s.String())
+	return nil
+}
