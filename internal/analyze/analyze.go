@@ -161,3 +161,195 @@ func addrMatch(c *config.Config, names []string, ip netip.Addr) (bool, error) {
 	}
 	return false, nil
 }
+
+func svcMatch(c *config.Config, names []string, proto string, port int) bool {
+	specs, any, err := c.ResolveServices(names)
+	if err != nil {
+		return false
+	}
+	if any {
+		return true
+	}
+	for _, s := range specs {
+		switch s.Proto {
+		case "tcp", "udp":
+			if s.Proto != proto {
+				continue
+			}
+			if len(s.Ports) == 0 {
+				return true
+			}
+			for _, r := range s.Ports {
+				if port >= r.Lo && port <= r.Hi {
+					return true
+				}
+			}
+		case "icmp", "icmpv6":
+			if s.Proto == proto {
+				return true
+			}
+		case "num":
+			if fmt.Sprint(s.ProtoNum) == proto {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var dayIdx = map[string]time.Weekday{"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
+
+func schedMatch(s *config.Schedule, t time.Time) bool {
+	if s == nil {
+		return true
+	}
+	if len(s.Days) > 0 {
+		ok := false
+		for _, d := range s.Days {
+			if dayIdx[d] == t.Weekday() {
+				ok = true
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	hm := t.Format("15:04")
+	if s.Start <= s.End {
+		return hm >= s.Start && hm <= s.End
+	}
+	return hm >= s.Start || hm <= s.End
+}
+
+// Lookup simulates how the firewall would treat a new connection.
+func Lookup(c *config.Config, q Query) (*Result, error) {
+	src, err := netip.ParseAddr(q.SrcIP)
+	if err != nil {
+		return nil, fmt.Errorf("invalid source IP")
+	}
+	dst, err := netip.ParseAddr(q.DstIP)
+	if err != nil {
+		return nil, fmt.Errorf("invalid destination IP")
+	}
+	if q.Time.IsZero() {
+		q.Time = time.Now()
+	}
+	proto := strings.ToLower(q.Proto)
+	r := &Result{InIntf: q.InIntf}
+	if r.InIntf == "" {
+		r.InIntf = longestMatch(c, src)
+		if r.InIntf == "" {
+			r.InIntf = Route(c, src)
+			r.Warnings = append(r.Warnings, "source is not on a connected network; assuming it arrives from "+r.InIntf)
+		}
+	}
+	// local delivery?
+	for _, ii := range c.AllInterfaces() {
+		for _, p := range c.IfacePrefixes(ii.Name) {
+			if p.Addr() == dst {
+				r.Matched, r.Action, r.OutIntf = "local", "input-chain", "(firewall)"
+				r.Warnings = append(r.Warnings, "destination is the firewall itself: governed by interface allow-access, not by policies")
+				return r, nil
+			}
+		}
+	}
+	// DNAT
+	for _, d := range c.NAT.DNAT {
+		if !d.Enabled {
+			continue
+		}
+		if ok, _ := intfMatch(c, d.InIntf, r.InIntf); !ok {
+			continue
+		}
+		if d.Protocol != "tcp/udp" && d.Protocol != proto || (d.Protocol == "tcp/udp" && proto != "tcp" && proto != "udp") {
+			continue
+		}
+		ext, _ := config.ParsePorts(d.ExtPort)
+		if len(ext) != 1 || q.DstPort < ext[0].Lo || q.DstPort > ext[0].Hi {
+			continue
+		}
+		if d.ExtAddress != "" && d.ExtAddress != dst.String() {
+			continue
+		}
+		if ok, _ := addrMatch(c, d.SrcAddr, src); !ok {
+			continue
+		}
+		nd, _ := netip.ParseAddr(d.IntAddress)
+		np := q.DstPort
+		if d.IntPort != "" {
+			in, _ := config.ParsePorts(d.IntPort)
+			if len(in) == 1 {
+				np = in[0].Lo + (q.DstPort - ext[0].Lo)
+				if in[0].Lo == in[0].Hi {
+					np = in[0].Lo
+				}
+			}
+		}
+		r.DNAT = fmt.Sprintf("rule %d (%s): %s:%d -> %s:%d", d.ID, d.Name, dst, q.DstPort, nd, np)
+		dst, q.DstPort = nd, np
+		if d.AutoPolicy {
+			r.OutIntf = Route(c, dst)
+			r.Matched, r.Action = "dnat-auto", "accept"
+			return r, nil
+		}
+		break
+	}
+	r.OutIntf = Route(c, dst)
+	if r.OutIntf == "" {
+		r.Matched, r.Action = "implicit-deny", "deny"
+		r.Warnings = append(r.Warnings, "no route to destination")
+		return r, nil
+	}
+	for i := range c.Policies {
+		p := c.Policies[i]
+		st := Step{PolicyID: p.ID, Name: p.Name}
+		reason := ""
+		switch {
+		case !p.Enabled:
+			reason = "disabled"
+		default:
+			if ok, why := intfMatch(c, p.SrcIntf, r.InIntf); !ok {
+				reason = "source " + why
+			} else if ok, why := intfMatch(c, p.DstIntf, r.OutIntf); !ok {
+				reason = "destination " + why
+			} else if ok, err := addrMatch(c, p.SrcAddr, src); err != nil || !ok {
+				reason = "source address not matched"
+			} else if ok, err := addrMatch(c, p.DstAddr, dst); err != nil || !ok {
+				reason = "destination address not matched"
+			} else if !svcMatch(c, p.Service, proto, q.DstPort) {
+				reason = "service not matched"
+			} else if !schedMatch(c.Schedule(p.Schedule), q.Time) {
+				reason = "outside schedule " + p.Schedule
+			}
+		}
+		st.Match = reason == ""
+		st.Reason = reason
+		r.Steps = append(r.Steps, st)
+		if st.Match {
+			r.Policy = &p
+			r.Matched, r.Action = "policy", p.Action
+			if p.NAT && p.Action == "accept" && src.Is4() {
+				r.SNAT = "masquerade on " + r.OutIntf
+			}
+			return r, nil
+		}
+	}
+	for _, z := range c.Zones {
+		if z.IntraZone != "allow" {
+			continue
+		}
+		in, out := false, false
+		for _, m := range z.Interfaces {
+			in = in || m == r.InIntf
+			out = out || m == r.OutIntf
+		}
+		if in && out {
+			r.Matched, r.Action = "intrazone", "accept"
+			return r, nil
+		}
+	}
+	r.Matched, r.Action = "implicit-deny", "deny"
+	return r, nil
+}
+
+// ---------------------------------------------------------------- analyzer
