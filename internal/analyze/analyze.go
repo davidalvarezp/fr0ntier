@@ -119,3 +119,45 @@ func Route(c *config.Config, ip netip.Addr) string {
 	}
 	return best
 }
+
+func intfMatch(c *config.Config, names []string, ifc string) (bool, string) {
+	devs, any, err := c.ResolveIntfs(names)
+	if err != nil {
+		return false, err.Error()
+	}
+	if any {
+		return true, ""
+	}
+	for _, d := range devs {
+		if d == ifc {
+			return true, ""
+		}
+	}
+	return false, fmt.Sprintf("interface %s not in %s", ifc, strings.Join(names, ","))
+}
+
+func addrMatch(c *config.Config, names []string, ip netip.Addr) (bool, error) {
+	s, err := c.ResolveAddrs(names)
+	if err != nil {
+		return false, err
+	}
+	if s.Any {
+		return true, nil
+	}
+	for _, it := range append(append([]config.AddrItem{}, s.V4...), s.V6...) {
+		if it.Contains(ip) {
+			return true, nil
+		}
+	}
+	for _, h := range s.FQDNs {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ips, _ := net.DefaultResolver.LookupNetIP(ctx, "ip", h)
+		cancel()
+		for _, x := range ips {
+			if x.Unmap() == ip {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
