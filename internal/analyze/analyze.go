@@ -78,3 +78,44 @@ func longestMatch(c *config.Config, ip netip.Addr) string {
 	}
 	return best
 }
+
+// Route returns the egress interface for a destination.
+func Route(c *config.Config, ip netip.Addr) string {
+	if i := longestMatch(c, ip); i != "" {
+		return i
+	}
+	best, bits := "", -1
+	for _, r := range c.Routes {
+		if p, err := netip.ParsePrefix(r.Destination); err == nil && r.Enabled && p.Contains(ip) && p.Bits() > bits {
+			best, bits = r.Interface, p.Bits()
+		}
+	}
+	if best != "" {
+		return best
+	}
+	metric := 1 << 30
+	for _, w := range c.WireGuard {
+		if w.Enabled && w.DefaultRoute && ip.Is4() {
+			m := w.Metric
+			if m == 0 {
+				m = 10
+			}
+			if m < metric {
+				best, metric = w.Name, m
+			}
+		}
+	}
+	for _, it := range c.Interfaces {
+		if !it.Enabled || it.Role != "wan" && it.Gateway == "" && it.Mode != "dhcp" {
+			continue
+		}
+		m := it.Metric
+		if m == 0 {
+			m = 100
+		}
+		if m < metric {
+			best, metric = it.Name, m
+		}
+	}
+	return best
+}
