@@ -126,3 +126,28 @@ export async function admins(page) {
   };
   show('me');
 }
+
+export async function versions(page) {
+  page.appendChild(pageHead('Configuration Versions', 'Every commit is a version. Compare, load into the candidate, or roll back instantly.'));
+  const list = await GET('/versions');
+  const statusB = (s) => badge(s, s === 'active' ? 'ok' : s === 'pending-confirm' ? 'warn' : s === 'rolled-back' ? 'crit' : 'muted');
+  const showDiff = async (v, to) => {
+    const r = await GET(`/versions/${v.id}/diff?to=${to}`);
+    const { diffView } = await import('../app.js');
+    drawer({ title: `v${v.id} → ${to}`, wide: true, body: [r.changes.length ? table({ columns: [{ label: 'Change', render: (c) => badge(c.kind, c.kind === 'added' ? 'ok' : c.kind === 'removed' ? 'crit' : 'warn') }, { label: 'Section', k: 'title' }, { label: 'Object', k: 'key' },
+      { label: 'Fields', render: (c) => (c.fields || []).map((f) => h('div', { class: 'mono', style: { fontSize: '11.5px' } }, `${f.field}: ${f.old} → ${f.new}`)) }], rows: r.changes }) : h('div', { class: 'note' }, 'Identical configurations'),
+    h('h3', { class: 'mt' }, 'Full JSON diff'), diffView(r.text)] });
+  };
+  page.appendChild(card(null, table({ columns: [
+    { label: 'Version', k: 'id', num: true, render: (v) => h('b', null, 'v' + v.id) }, { label: 'Date', render: (v) => fmtTime(v.time) }, { label: 'Admin', k: 'user' },
+    { label: 'Kind', k: 'kind', render: (v) => badge(v.kind, v.kind === 'commit' ? 'info' : v.kind.includes('rollback') ? 'warn' : 'muted') }, { label: 'Status', render: (v) => statusB(v.status) },
+    { label: 'Changes', k: 'changes', num: true }, { label: 'Comment', k: 'comment' }, { label: 'Hash', render: (v) => h('span', { class: 'mono muted' }, v.hash.slice(0, 10)) }], rows: list,
+  actions: (v) => [
+    h('button', { class: 'btn sm', title: 'Compare with running', onclick: () => showDiff(v, 'running').catch(errToast) }, 'Diff'),
+    h('button', { class: 'btn sm ghost', title: 'Download JSON', onclick: () => download(`/versions/${v.id}?download=1`, `vixia-v${v.id}.json`).catch(errToast) }, icon('download')),
+    can('write') ? h('button', { class: 'btn sm', title: 'Load into the candidate for review', onclick: async () => { try { await POST(`/versions/${v.id}/load`); toast(`v${v.id} loaded into the candidate - review and commit`); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); } } }, 'Load') : null,
+    can('write') && v.status !== 'active' ? h('button', { class: 'btn sm danger', onclick: async () => {
+      if (!(await confirmDialog('Roll back', `Apply v${v.id} immediately as the running configuration? A new version is created.`, 'Roll back', true))) return;
+      try { const r = await POST(`/versions/${v.id}/rollback`); toast(`Running v${r.version.id} (copy of v${v.id})`); renderRoute(); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); }
+    } }, 'Roll back') : null] })));
+}
