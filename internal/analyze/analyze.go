@@ -456,3 +456,54 @@ func intfCovers(c *config.Config, outer, inner []string) bool {
 	}
 	return true
 }
+
+func svcCovers(c *config.Config, outer, inner []string) bool {
+	a, aAny, err1 := c.ResolveServices(outer)
+	b, bAny, err2 := c.ResolveServices(inner)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	if aAny {
+		return true
+	}
+	if bAny {
+		return false
+	}
+	for _, s := range b {
+		ok := false
+		for _, o := range a {
+			if o.Proto != s.Proto {
+				continue
+			}
+			switch s.Proto {
+			case "tcp", "udp":
+				if len(o.Ports) == 0 {
+					ok = true
+				} else if len(s.Ports) > 0 {
+					all := true
+					for _, p := range s.Ports {
+						in := false
+						for _, op := range o.Ports {
+							if p.Lo >= op.Lo && p.Hi <= op.Hi {
+								in = true
+							}
+						}
+						all = all && in
+					}
+					ok = all
+				}
+			case "icmp", "icmpv6":
+				ok = o.ICMPType == "" || o.ICMPType == s.ICMPType
+			case "num":
+				ok = o.ProtoNum == s.ProtoNum
+			}
+			if ok {
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
