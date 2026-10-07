@@ -353,3 +353,106 @@ func Lookup(c *config.Config, q Query) (*Result, error) {
 }
 
 // ---------------------------------------------------------------- analyzer
+
+type Finding struct {
+	Severity string `json:"severity"` // critical, warning, info
+	Code     string `json:"code"`
+	Policy   int    `json:"policy,omitempty"`
+	Related  int    `json:"related,omitempty"`
+	Object   string `json:"object,omitempty"`
+	Message  string `json:"message"`
+}
+
+// HitInfo is optional runtime information about policy usage.
+type HitInfo struct {
+	Packets uint64
+	LastHit time.Time
+	Since   time.Time
+}
+
+type rng struct{ lo, hi netip.Addr }
+
+func ranges(items []config.AddrItem) []rng {
+	var out []rng
+	for _, it := range items {
+		lo, hi := it.Bounds()
+		out = append(out, rng{lo, hi})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].lo.Less(out[j].lo) })
+	var m []rng
+	for _, r := range out {
+		if n := len(m); n > 0 && (!m[n-1].hi.Less(r.lo) || m[n-1].hi.Next() == r.lo) {
+			if m[n-1].hi.Less(r.hi) {
+				m[n-1].hi = r.hi
+			}
+			continue
+		}
+		m = append(m, r)
+	}
+	return m
+}
+
+func covered(outer []rng, inner []config.AddrItem) bool {
+	for _, it := range inner {
+		lo, hi := it.Bounds()
+		ok := false
+		for _, o := range outer {
+			if !lo.Less(o.lo) && !o.hi.Less(hi) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func addrCovers(c *config.Config, outer, inner []string) bool {
+	a, err1 := c.ResolveAddrs(outer)
+	b, err2 := c.ResolveAddrs(inner)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	if a.Any {
+		return true
+	}
+	if b.Any {
+		return false
+	}
+	names := map[string]bool{}
+	for _, f := range a.FQDNs {
+		names[f] = true
+	}
+	for _, f := range b.FQDNs {
+		if !names[f] {
+			return false
+		}
+	}
+	return covered(ranges(a.V4), b.V4) && covered(ranges(a.V6), b.V6)
+}
+
+func intfCovers(c *config.Config, outer, inner []string) bool {
+	a, aAny, err1 := c.ResolveIntfs(outer)
+	b, bAny, err2 := c.ResolveIntfs(inner)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	if aAny {
+		return true
+	}
+	if bAny {
+		return false
+	}
+	m := map[string]bool{}
+	for _, x := range a {
+		m[x] = true
+	}
+	for _, x := range b {
+		if !m[x] {
+			return false
+		}
+	}
+	return true
+}
