@@ -507,3 +507,159 @@ func svcCovers(c *config.Config, outer, inner []string) bool {
 	}
 	return true
 }
+
+func covers(c *config.Config, a, b config.Policy) bool {
+	return intfCovers(c, a.SrcIntf, b.SrcIntf) && intfCovers(c, a.DstIntf, b.DstIntf) &&
+		addrCovers(c, a.SrcAddr, b.SrcAddr) && addrCovers(c, a.DstAddr, b.DstAddr) &&
+		svcCovers(c, a.Service, b.Service) &&
+		(a.Schedule == "" || a.Schedule == "always" || a.Schedule == b.Schedule)
+}
+
+func isAll(xs []string, words ...string) bool {
+	if len(xs) == 0 {
+		return true
+	}
+	for _, x := range xs {
+		for _, w := range words {
+			if strings.EqualFold(x, w) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Analyze inspects the rule base. hits may be nil.
+func Analyze(c *config.Config, hits map[int]HitInfo) []Finding {
+	var f []Finding
+	add := func(sev, code string, p, rel int, obj, msg string, a ...any) {
+		f = append(f, Finding{Severity: sev, Code: code, Policy: p, Related: rel, Object: obj, Message: fmt.Sprintf(msg, a...)})
+	}
+	wan := map[string]bool{}
+	for _, ii := range c.AllInterfaces() {
+		if ii.Role == "wan" {
+			wan[ii.Name] = true
+		}
+	}
+	for j, pj := range c.Policies {
+		if !pj.Enabled {
+			add("info", "disabled", pj.ID, 0, "", "policy %d (%s) is disabled", pj.ID, pj.Name)
+			continue
+		}
+		for i := 0; i < j; i++ {
+			pi := c.Policies[i]
+			if !pi.Enabled || !covers(c, pi, pj) {
+				continue
+			}
+			if pi.Action == pj.Action {
+				add("warning", "redundant", pj.ID, pi.ID, "", "policy %d is redundant: policy %d above already matches all of its traffic with the same action", pj.ID, pi.ID)
+			} else {
+				add("critical", "shadowed", pj.ID, pi.ID, "", "policy %d can never match: it is shadowed by policy %d (%s)", pj.ID, pi.ID, pi.Action)
+			}
+			break
+		}
+		if pj.Action == "accept" && isAll(pj.SrcAddr, "all", "any") && isAll(pj.DstAddr, "all", "any") && isAll(pj.Service, "ALL", "any") {
+			src, srcAny, _ := c.ResolveIntfs(pj.SrcIntf)
+			fromWAN := srcAny
+			for _, s := range src {
+				fromWAN = fromWAN || wan[s]
+			}
+			if fromWAN {
+				add("critical", "permissive-wan", pj.ID, 0, "", "policy %d accepts any traffic that can arrive from a WAN interface", pj.ID)
+			} else {
+				add("warning", "permissive", pj.ID, 0, "", "policy %d accepts any source, destination and service", pj.ID)
+			}
+		}
+		if pj.Action == "accept" && !pj.Log {
+			add("info", "no-log", pj.ID, 0, "", "policy %d accepts traffic without logging", pj.ID)
+		}
+		src, srcAny, _ := c.ResolveIntfs(pj.SrcIntf)
+		dst, dstAny, _ := c.ResolveIntfs(pj.DstIntf)
+		if (!srcAny && len(src) == 0) || (!dstAny && len(dst) == 0) {
+			add("warning", "empty-zone", pj.ID, 0, "", "policy %d references a zone without interfaces and never matches", pj.ID)
+		}
+		if h, ok := hits[pj.ID]; ok && h.Packets == 0 && time.Since(h.Since) > 7*24*time.Hour {
+			add("info", "unused", pj.ID, 0, "", "policy %d had no hits since %s", pj.ID, h.Since.Format("2006-01-02"))
+		}
+	}
+	// unused objects
+	used := map[string]bool{}
+	mark := func(xs ...string) {
+		for _, x := range xs {
+			used[x] = true
+		}
+	}
+	for _, p := range c.Policies {
+		mark(p.SrcAddr...)
+		mark(p.DstAddr...)
+		mark(p.Service...)
+		mark(p.Schedule)
+	}
+	for _, g := range c.AddressGroups {
+		mark(g.Members...)
+	}
+	for _, g := range c.ServiceGroups {
+		mark(g.Members...)
+	}
+	for _, r := range c.NAT.SNAT {
+		mark(r.SrcAddr...)
+		mark(r.DstAddr...)
+	}
+	for _, r := range c.NAT.DNAT {
+		mark(r.SrcAddr...)
+	}
+	for _, a := range c.Addresses {
+		if !used[a.Name] {
+			add("info", "unused-object", 0, 0, a.Name, "address %q is not referenced", a.Name)
+		}
+	}
+	for _, g := range c.AddressGroups {
+		if !used[g.Name] {
+			add("info", "unused-object", 0, 0, g.Name, "address group %q is not referenced", g.Name)
+		}
+	}
+	for _, s := range c.Schedules {
+		if !used[s.Name] {
+			add("info", "unused-object", 0, 0, s.Name, "schedule %q is not referenced", s.Name)
+		}
+	}
+	vals := map[string]string{}
+	for _, a := range c.Addresses {
+		k := a.Type + ":" + a.Value
+		if o, ok := vals[k]; ok {
+			add("info", "duplicate-object", 0, 0, a.Name, "address %q duplicates %q (%s)", a.Name, o, a.Value)
+		}
+		vals[k] = a.Name
+	}
+	// overlapping port forwards
+	for i, a := range c.NAT.DNAT {
+		for _, b := range c.NAT.DNAT[i+1:] {
+			if !a.Enabled || !b.Enabled || a.ExtAddress != b.ExtAddress {
+				continue
+			}
+			pa, _ := config.ParsePorts(a.ExtPort)
+			pb, _ := config.ParsePorts(b.ExtPort)
+			if len(pa) == 1 && len(pb) == 1 && pa[0].Lo <= pb[0].Hi && pb[0].Lo <= pa[0].Hi &&
+				(a.Protocol == b.Protocol || a.Protocol == "tcp/udp" || b.Protocol == "tcp/udp") && intfCovers(c, a.InIntf, b.InIntf) {
+				add("warning", "dnat-overlap", 0, 0, b.Name, "port forward %d overlaps %d on port %s", b.ID, a.ID, b.ExtPort)
+			}
+		}
+	}
+	for _, ii := range c.AllInterfaces() {
+		if ii.Role == "wan" && ii.Enabled {
+			for _, a := range ii.Access {
+				if a == "https" || a == "ssh" {
+					if len(c.System.Admin.TrustedHosts) == 0 {
+						add("warning", "wan-admin", 0, 0, ii.Name, "administrative access (%s) is open on WAN interface %s without trusted hosts", a, ii.Name)
+					}
+				}
+				if a == "dns" {
+					add("critical", "wan-dns", 0, 0, ii.Name, "DNS is reachable on WAN interface %s (open resolver)", ii.Name)
+				}
+			}
+		}
+	}
+	sevRank := map[string]int{"critical": 0, "warning": 1, "info": 2}
+	sort.SliceStable(f, func(i, j int) bool { return sevRank[f[i].Severity] < sevRank[f[j].Severity] })
+	return f
+}
