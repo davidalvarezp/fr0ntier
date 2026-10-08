@@ -38,3 +38,40 @@ flowchart TB
 
 The binary is built with the Go standard library only (`CGO_ENABLED=0`) — no
 third-party code, small attack surface, trivial cross-compilation.
+
+## Declarative model and renderers
+
+The whole firewall is one JSON document (`/etc/vixia/running.json`). Renderers are
+pure functions turning it into native configuration:
+
+| Subsystem | Generated files |
+|---|---|
+| nftables | `/etc/vixia/nftables.nft` (tables `inet vixia`, `inet vixia_nat`), `/etc/vixia/fastpath.nft` (flowtable) |
+| networkd | `/etc/systemd/network/10-vixia-*.link`, `15-vixia-*.netdev`, `20-vixia-*.network` |
+| DHCP | `/etc/vixia/dnsmasq.conf` |
+| DNS | `/etc/vixia/dns.json` |
+| WireGuard | netdevs + `/etc/vixia/wireguard/*.key` |
+| OpenVPN | `/etc/vixia/openvpn/*.conf` + PKI in `/var/lib/vixia/pki` |
+| IPsec | `/etc/swanctl/conf.d/vixia.conf` + XFRM netdevs |
+| Wi-Fi | `/etc/vixia/hostapd/*.conf`, `/etc/vixia/wpa/*.conf` |
+| System | sysctl, chrony sources/allow, sshd port, hostname, time zone |
+
+The engine compares rendered files with what is on disk and only reloads the
+subsystems whose files changed — committing a new address object does not restart
+networking.
+
+## Boot sequence
+
+1. `vixia-firewall.service` loads the committed ruleset **before** networking
+   (`network-pre.target`); if it cannot, a restrictive fail-safe ruleset is loaded.
+2. systemd-networkd brings up interfaces, VLANs, bridges, WireGuard and XFRM.
+3. `vixia.service` starts, re-arms or executes a pending automatic rollback,
+   reconciles the system with the running configuration and loads the fast path.
+4. `vixia-dns`, `vixia-dhcp` and VPN/Wi-Fi units start as configured.
+
+## Monitoring pipeline
+
+Collectors run every 10 s (configurable) reading `/proc`, `/sys`, nftables counters,
+conntrack, `wg`, `swanctl`, OpenVPN status files, the DNS server and S.M.A.R.T.
+Gauges go into the embedded TSDB; events (firewall log via NFLOG, DNS queries, audit,
+alerts, flows, system) go through an internal bus to the log store and exporters.
