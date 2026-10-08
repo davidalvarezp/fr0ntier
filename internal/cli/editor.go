@@ -378,3 +378,61 @@ func (t *Term) RunInterruptible(ctx context.Context, fn func(context.Context)) {
 		}
 	}
 }
+
+// Shell attaches the terminal to an interactive login shell on a pty.
+func (t *Term) Shell(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "/bin/bash", "-l")
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "VIXIA_SHELL=1")
+	cmd.Dir = "/root"
+	if _, err := os.Stat(cmd.Dir); err != nil {
+		cmd.Dir = "/"
+	}
+	t.mu.Lock()
+	cols, rows := t.cols, t.rows
+	t.mu.Unlock()
+	f, err := pty.Start(cmd, cols, rows)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	t.ptyF = f
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		t.ptyF = nil
+		t.mu.Unlock()
+		f.Close()
+	}()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		buf := make([]byte, 8192)
+		for {
+			n, err := f.Read(buf)
+			if n > 0 {
+				_, _ = t.Out.Write(buf[:n])
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	waitErr := make(chan error, 1)
+	go func() { waitErr <- cmd.Wait() }()
+	for {
+		select {
+		case <-done:
+			<-waitErr
+			return nil
+		case err := <-waitErr:
+			<-done
+			return err
+		case b, ok := <-t.In:
+			if !ok {
+				_ = cmd.Process.Kill()
+				return nil
+			}
+			_, _ = f.Write(b)
+		}
+	}
+}
