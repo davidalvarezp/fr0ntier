@@ -151,3 +151,35 @@ export async function versions(page) {
       try { const r = await POST(`/versions/${v.id}/rollback`); toast(`Running v${r.version.id} (copy of v${v.id})`); renderRoute(); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); }
     } }, 'Roll back') : null] })));
 }
+
+export async function backup(page) {
+  page.appendChild(pageHead('Backup & Restore', 'Full backups include configuration, versions, administrators and VPN certificates'));
+  const file = h('input', { type: 'file', accept: '.tar.gz,.tgz,.json,application/gzip,application/json' });
+  const out = h('div');
+  page.append(h('div', { class: 'grid g2' },
+    card('Backup', h('div', { class: 'card-body' }, h('p', null, 'Download a complete archive. Keep it in a safe place: it contains password hashes and private keys.'),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', onclick: () => download('/system/backup', 'vixia-backup.tar.gz').catch(errToast) }, icon('download'), 'Download full backup'),
+        h('button', { class: 'btn', onclick: () => download('/config?source=running&download=1', 'vixia.json').catch(errToast) }, 'Export running config (JSON)'),
+        h('button', { class: 'btn', onclick: () => download('/config?download=1', 'vixia-candidate.json').catch(errToast) }, 'Export candidate (JSON)')))),
+    card('Restore', h('div', { class: 'card-body' }, h('p', null, 'Upload a backup archive or a JSON configuration. It is loaded into the ', h('b', null, 'candidate'), ' - review it and commit to apply.'), file, h('div', { class: 'btn-row mt' },
+      h('button', { class: 'btn primary', disabled: !can('write'), onclick: async () => {
+        if (!file.files[0]) return toast('Choose a file first', 'warn');
+        try { const r = await (await import('../core.js')).api('POST', '/system/restore', await file.files[0].arrayBuffer()); toast(r.status); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { clear(out).appendChild(errBox(e)); }
+      } }, icon('upload'), 'Load into candidate')), out))),
+  h('div', { class: 'mt' }, card('Factory reset', h('div', { class: 'card-body' }, h('p', null, 'Restores the configuration created by the installer (interfaces keep their names, administrators are kept). Useful if you locked yourself out of a feature.'),
+    h('button', { class: 'btn danger', disabled: !can('super'), onclick: async () => {
+      if (!(await confirmDialog('Factory reset', 'Apply the factory configuration now? This is committed immediately.', 'Reset', true))) return;
+      try { await POST('/system/factory-reset'); toast('Factory configuration applied'); renderRoute(); } catch (e) { errToast(e); }
+    } }, 'Factory reset')))));
+}
+
+export async function services(page) {
+  page.appendChild(pageHead('Services', 'systemd units managed by Vixia'));
+  const rows = await GET('/system/services');
+  page.appendChild(card(null, table({ columns: [{ label: 'Unit', k: 'unit', render: (s) => h('b', { class: 'mono' }, s.unit) }, { label: 'State', render: (s) => badge(s.active, s.active === 'active' ? 'ok' : s.active === 'inactive' ? 'muted' : 'crit') }, { label: 'Boot', k: 'enabled' }], rows,
+    actions: (s) => (can('super') ? [h('button', { class: 'btn sm', onclick: async () => { try { await POST(`/system/services/${s.unit}/restart`); toast('Restarted ' + s.unit); services(clear(page)); } catch (e) { errToast(e); } } }, 'Restart'),
+      h('button', { class: 'btn sm ghost', onclick: async () => { const r = await GET('/system/journal?unit=' + s.unit + '&lines=300'); drawer({ title: s.unit, wide: true, body: h('pre', { class: 'out', style: { maxHeight: 'none' } }, r.output) }); } }, 'Logs')] : null) })));
+  if (can('write')) page.appendChild(h('div', { class: 'btn-row mt' },
+    h('button', { class: 'btn', onclick: async () => { if (await confirmDialog('Reboot', 'Reboot the firewall now?', 'Reboot', true)) { await POST('/system/reboot'); toast('Rebooting…'); } } }, 'Reboot'),
+    h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Shut down', 'Power off the firewall? You will need physical access to start it again.', 'Shut down', true)) { await POST('/system/shutdown'); toast('Shutting down…'); } } }, 'Shut down')));
+}
