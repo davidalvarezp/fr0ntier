@@ -280,3 +280,49 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .errbox ul { margin: 6px 0 0; padding-left: 18px; }
 .note { border: 1px solid var(--border-2); background: var(--panel-2); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12.5px; color: var(--text-2); }
 .note.accent { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); }
+
+/* ------------------------------------------------------------ diff */
+.diff { font-family: var(--mono); font-size: 12px; white-space: pre; overflow-x: auto; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 0; max-height: 420px; }
+.diff div { padding: 0 12px; }
+.diff .add { background: rgba(31, 181, 44, .14); color: var(--ok); }
+.diff .del { background: rgba(239, 68, 68, .13); color: var(--crit); }
+.diff .hunk { color: var(--info); }
+details.file { border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 8px; }
+details.file summary { padding: 8px 12px; cursor: pointer; display: flex; gap: 10px; align-items: center; font-family: var(--mono); font-size: 12.5px; }
+details.file[open] summary { border-bottom: 1px solid var(--border); }
+details.file .diff { border: 0; border-radius: 0; }
+
+/* ------------------------------------------------------------ dashboard */
+.ports { display: flex; flex-wrap: wrap; gap: 10px; }
+.port { width: 74px; display: grid; justify-items: center; gap: 4px; padding: 8px 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel-2); cursor: pointer; }
+.port:hover { border-color: var(--accent); }
+.port svg { width: 40px; height: 32px; }
+.port .pname { font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
+.port .prole { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.port.up .jack { fill: var(--accent); }
+.port.down .jack { fill: var(--border-2); }
+.port.off { opacity: .45; }
+.gauge { display: grid; justify-items: center; }
+.gauge svg { width: 100%; max-width: 150px; }
+.gauge .gl { font-size: 12px; color: var(--muted); margin-top: -8px; }
+.bar { height: 6px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.bar.warn > i { background: var(--warn); }
+.bar.crit > i { background: var(--crit); }
+.list-row { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.list-row:last-child { border-bottom: 0; }
+.list-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ------------------------------------------------------------ charts */
+.chart { position: relative; width: 100%; }
+.chart canvas { display: block; width: 100%; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+.chart-legend span.off { opacity: .4; }
+.chart-legend i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+.chart-tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 7px 10px; font-size: 12px; box-shadow: var(--shadow); z-index: 5; white-space: nowrap; min-width: 140px; }
+.chart-tip .t { color: var(--muted); margin-bottom: 4px; font-size: 11.5px; }
+.chart-tip .r { display: flex; align-items: center; gap: 7px; justify-content: space-between; }
+.chart-tip .r i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.chart-tip .r b { font-variant-numeric: tabular-nums; margin-left: 12px; }
+.chart-empty { display: grid; place-items: center; color: var(--muted); font-size: 12.5px; }
