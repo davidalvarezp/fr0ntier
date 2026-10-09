@@ -326,3 +326,39 @@ details.file .diff { border: 0; border-radius: 0; }
 .chart-tip .r i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 .chart-tip .r b { font-variant-numeric: tabular-nums; margin-left: 12px; }
 .chart-empty { display: grid; place-items: center; color: var(--muted); font-size: 12.5px; }
+
+/* ------------------------------------------------------------ terminal */
+.term-wrap { background: #070908; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; height: calc(100vh - 215px); min-height: 360px; position: relative; overflow: hidden; }
+:root[data-theme="light"] .term-wrap { background: #0d120f; }
+.term { font-family: var(--mono); font-size: 13.5px; line-height: 1.32; color: #d7dfd9; height: 100%; overflow-y: auto; white-space: pre; outline: none; cursor: text; }
+.term .row { height: 1.32em; }
+.term .cur { background: #00dd00; color: #031a03; }
+.term:not(:focus-within) .cur { background: transparent; outline: 1px solid #00dd00; color: inherit; }
+.term-wrap textarea.kb { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
+.term-status { position: absolute; right: 14px; top: 10px; font-size: 11px; color: #6f7d74; font-family: var(--mono); }
+
+/* ------------------------------------------------------------ login */
+.login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(1200px 600px at 20% -10%, rgba(0, 221, 0, .09), transparent 60%), radial-gradient(900px 500px at 110% 110%, rgba(0, 102, 0, .18), transparent 60%), var(--bg); padding: 20px; }
+.login-card { width: min(400px, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 30px 28px 22px; box-shadow: var(--shadow); }
+.login-card .logo { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+.login-card .logo img { width: 46px; height: 46px; }
+.login-card .logo b { font-size: 24px; letter-spacing: .16em; display: block; }
+.login-card .logo span { color: var(--muted); font-size: 12px; }
+.login-card form { display: grid; gap: 14px; }
+.login-foot { margin-top: 18px; display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; }
+.loader { width: 18px; height: 18px; border: 2px solid var(--border-2); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; display: inline-block; }
+.loading { display: grid; place-items: center; padding: 60px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.qr { background: #fff; padding: 10px; border-radius: var(--radius-sm); width: 220px; height: 220px; }
+.qr svg { width: 100%; height: 100%; }
+pre.out { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; max-height: 520px; overflow: auto; margin: 0; white-space: pre-wrap; }
+.sev-critical { color: var(--crit); } .sev-warning { color: var(--warn); } .sev-info { color: var(--info); }
+.muted { color: var(--muted); }
+.mt { margin-top: 14px; }
+.right { text-align: right; }
+.nowrap { white-space: nowrap; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; display: inline-block; vertical-align: bottom; }
+.banner > svg { width: 20px; height: 20px; flex: none; color: var(--warn); }
+.note svg, .empty svg, .gauge-note svg { width: 16px; height: 16px; vertical-align: -3px; }
+.tbl td svg { width: 16px; height: 16px; vertical-align: middle; }
+.list-row svg { width: 16px; height: 16px; }
