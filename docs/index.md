@@ -49,3 +49,19 @@ from a fast, minimal web interface, with a **commit/rollback model**, a
     InfluxDB, syslog/CEF, Splunk, Elastic, Loki or a NAS.
 
 </div>
+
+## Design principles
+
+- **ARM first and light.** One static Go binary (standard library only, no cgo) plus
+  Debian base packages. The management daemon idles at roughly 20 MB of RSS (measured on amd64 with the demo config); the DNS server adds memory in proportion to the blocklists you load.
+- **Linux native.** nftables, systemd-networkd, dnsmasq, WireGuard, OpenVPN,
+  strongSwan, hostapd and chrony do the heavy lifting; Vixia renders their
+  configuration from a single declarative model.
+- **Safe changes.** Nothing touches the system until you commit, every commit is
+  validated with the native tools first, and a lost connection rolls back by itself.
+- **Observable.** Everything is measured locally and can be shipped anywhere.
+
+## License and author
+
+Vixia is free software under the [GNU AGPL v3](about/license.md), written by
+**dap** — [davidalvarezp.com](https://davidalvarezp.com).
