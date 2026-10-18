@@ -29,3 +29,36 @@ commit a banner counts down and you must click **Confirm changes**. If you canno
 change locked you out), Vixia rolls back automatically.
 
 ![Commit review](../assets/screenshots/commit-dark.png)
+
+## 4. Write your first policy
+
+**Policy & Objects → Firewall Policy → Create policy**:
+
+| Field | Example |
+|---|---|
+| Incoming | `LAN` (zone) |
+| Outgoing | `WAN` |
+| Source / Destination | `all` |
+| Service | `ALL` |
+| Action | ACCEPT, NAT enabled, logging on |
+
+Use **Policy lookup** to verify how any connection would be handled.
+
+## 5. Explore monitoring
+
+Open **Monitoring → Overview**. Metrics are collected every 10 seconds and stored on
+the device; configure exporters in **Monitoring → Exporters & Notifications**.
+
+## 6. Try the CLI
+
+The **CLI Console** (top bar `>_` icon) speaks a FortiOS-like language:
+
+```text
+vixia # get system status
+vixia # config firewall address
+vixia (firewall address) # edit nas
+vixia (nas) # set value 192.168.10.5
+vixia (nas) # next
+vixia (firewall address) # end
+vixia # execute commit confirm 5 "add NAS object"
+```
