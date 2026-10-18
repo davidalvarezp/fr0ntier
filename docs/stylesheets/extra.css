@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
+ * Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE. */
+/* Vixia documentation theme - accent #00dd00 / #006600 */
+:root, [data-md-color-scheme="default"] {
+  --md-primary-fg-color: #006600;
+  --md-primary-fg-color--light: #008a00;
+  --md-primary-fg-color--dark: #004d00;
+  --md-accent-fg-color: #00a000;
+  --md-typeset-a-color: #007a00;
+}
+[data-md-color-scheme="slate"] {
+  --md-hue: 140;
+  --md-default-bg-color: #0f1311;
+  --md-primary-fg-color: #0b1a0d;
+  --md-primary-fg-color--light: #123016;
+  --md-primary-fg-color--dark: #061008;
+  --md-accent-fg-color: #00dd00;
+  --md-typeset-a-color: #3ee83e;
+  --md-code-bg-color: #151a17;
+}
+[data-md-color-scheme="slate"] .md-header, [data-md-color-scheme="slate"] .md-tabs { background-color: #0b130d; border-bottom: 1px solid #1f2a22; }
+.md-header__title { letter-spacing: .12em; font-weight: 700; }
+.md-typeset h1 { font-weight: 650; }
+.md-typeset .grid.cards > ul > li { border-color: rgba(0, 221, 0, .25); }
+.md-typeset .grid.cards > ul > li:hover { border-color: #00dd00; box-shadow: 0 0 0 1px rgba(0, 221, 0, .25); }
+.md-typeset table:not([class]) th { background: rgba(0, 160, 0, .12); }
+.hero { text-align: center; padding: 1rem 0 .5rem; }
+.hero img { width: 96px; }
+.hero h1 { margin: .4rem 0 0; letter-spacing: .18em; }
