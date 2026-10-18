@@ -1,0 +1,118 @@
+site_name: Vixia
+site_description: Lightweight next-generation firewall for ARM - Raspberry Pi, ARM boards and mini-PCs
+site_author: dap
+site_url: https://davidalvarezp.github.io/vixia/
+repo_url: https://github.com/davidalvarezp/vixia
+repo_name: davidalvarezp/vixia
+edit_uri: edit/main/docs/
+copyright: Vixia | By <a href="https://davidalvarezp.com">dap</a> · Copyright &copy; 2026 · AGPL-3.0 with attribution terms
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/favicon.svg
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+    - toc.follow
+  icon:
+    repo: fontawesome/brands/github
+
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/davidalvarezp
+    - icon: fontawesome/solid/globe
+      link: https://davidalvarezp.com
+    - icon: fontawesome/solid/envelope
+      link: mailto:mail@davidalvarezp.com
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Hardware requirements: getting-started/requirements.md
+      - Installation: getting-started/installation.md
+      - First steps: getting-started/first-steps.md
+      - Upgrade & uninstall: getting-started/upgrade.md
+  - Concepts:
+      - Architecture: concepts/architecture.md
+      - Commit model & versions: concepts/commit-model.md
+      - Interfaces, ports & zones: concepts/interfaces.md
+      - Policies, objects & NAT: concepts/policies.md
+  - Features:
+      - DHCP & DNS: features/dhcp-dns.md
+      - VPN: features/vpn.md
+      - Monitoring & export: features/monitoring.md
+      - Web terminal & CLI: features/cli.md
+  - Guides:
+      - WAN over WireGuard (single NIC + VPS): guides/wireguard-wan.md
+      - Ethernet WAN + Wi-Fi LAN: guides/wifi-lan.md
+      - Multiple NICs, VLANs & multi-WAN: guides/multi-nic.md
+      - Remote access VPN: guides/remote-access.md
+      - Grafana, SIEM & NAS export: guides/siem.md
+  - Reference:
+      - CLI commands: reference/cli.md
+      - REST API: reference/api.md
+      - Configuration schema: reference/configuration.md
+      - Metrics: reference/metrics.md
+      - Files, services & ports: reference/files.md
+      - Security model: reference/security.md
+  - Help:
+      - Troubleshooting & recovery: troubleshooting.md
+      - FAQ: faq.md
+  - Development:
+      - Building & testing: development/building.md
+      - Code layout: development/layout.md
+      - Roadmap: development/roadmap.md
+  - About:
+      - License: about/license.md
+      - Changelog: about/changelog.md
+      - Author: about/author.md
