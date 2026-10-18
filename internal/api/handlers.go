@@ -814,3 +814,61 @@ func readTrim(p string) string {
 	b, _ := os.ReadFile(p)
 	return strings.TrimSpace(string(b))
 }
+
+// BackupArchive returns a tar.gz with configuration, versions and PKI.
+func (s *Server) BackupArchive() ([]byte, error) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	add := func(name, src string) {
+		b, err := os.ReadFile(src)
+		if err != nil {
+			return
+		}
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(b)), ModTime: time.Now()})
+		_, _ = tw.Write(b)
+	}
+	meta, _ := json.Marshal(map[string]any{"vixia": version.Version, "created": time.Now().UTC(), "hostname": s.Store.Running().System.Hostname})
+	_ = tw.WriteHeader(&tar.Header{Name: "backup.json", Mode: 0o600, Size: int64(len(meta)), ModTime: time.Now()})
+	_, _ = tw.Write(meta)
+	add("running.json", s.P.EtcFile("running.json"))
+	add("users.json", s.P.EtcFile("users.json"))
+	vs, _ := filepath.Glob(s.P.EtcFile("versions", "*.json"))
+	sort.Strings(vs)
+	for _, v := range vs {
+		add("versions/"+filepath.Base(v), v)
+	}
+	_ = filepath.Walk(s.P.StateFile("pki"), func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			rel, _ := filepath.Rel(s.P.StateFile(), p)
+			add(rel, p)
+		}
+		return nil
+	})
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	gz.Close()
+	return buf.Bytes(), nil
+}
+
+func configFromBackup(data []byte) (*config.Config, error) {
+	if len(data) > 0 && data[0] == '{' {
+		return config.Parse(data)
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, errors.New("expected a Vixia backup (.tar.gz) or configuration (.json)")
+	}
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			return nil, errors.New("running.json not found in backup")
+		}
+		if h.Name == "running.json" {
+			b, _ := io.ReadAll(io.LimitReader(tr, 16<<20))
+			return config.Parse(b)
+		}
+	}
+}
