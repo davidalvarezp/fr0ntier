@@ -1,0 +1,15 @@
+[Unit]
+Description=Vixia DHCP / router advertisement server (dnsmasq)
+Documentation=https://github.com/davidalvarezp/vixia
+After=network.target systemd-networkd.service
+ConditionPathExists=/etc/vixia/dnsmasq.conf
+
+[Service]
+ExecStartPre=/usr/sbin/dnsmasq --test --conf-file=/etc/vixia/dnsmasq.conf
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/etc/vixia/dnsmasq.conf --pid-file=/run/vixia-dhcp.pid
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
