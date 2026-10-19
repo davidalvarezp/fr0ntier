@@ -195,3 +195,41 @@ export async function dnsServer(page) {
   };
   show('settings');
 }
+
+export async function dnsFilter(page) {
+  page.appendChild(pageHead('DNS Filtering', 'Network-wide ad, tracker and malware blocking (Pi-hole / AdGuard compatible lists)',
+    can('write') ? h('button', { class: 'btn', onclick: async () => { try { await POST('/monitor/dns/update-lists'); toast('Blocklist update started'); } catch (e) { errToast(e); } } }, icon('refresh'), 'Update lists now') : null));
+  const host = h('div');
+  page.append(tabs([['settings', 'Filtering policy'], ['lists', 'Blocklists'], ['status', 'List status']], (t) => show(t), 'settings'), host);
+  const show = async (t) => {
+    clear(host);
+    const inner = h('div'); host.appendChild(inner);
+    if (t === 'settings') {
+      await objectForm(inner, { section: 'dns.blocking', fields: [
+        { k: 'enabled', label: 'Filtering', type: 'toggle', toggleLabel: 'Block domains from the lists and the deny list' },
+        { k: 'mode', label: 'Blocked answer', type: 'select', options: [['null', 'Null IP (0.0.0.0 / ::)'], ['nxdomain', 'NXDOMAIN'], ['refused', 'REFUSED']] },
+        { k: 'update_hours', label: 'Update lists every (hours)', type: 'number' },
+        { k: 'allow', label: 'Allow list', type: 'tags', help: 'Exact names, *.wildcards or /regex/ - always resolved.' },
+        { k: 'deny', label: 'Deny list', type: 'tags', help: 'Exact names, *.wildcards or /regex/ - always blocked.' }] });
+      const by = await GET('/config/dns');
+      inner.appendChild(h('div', { class: 'mt' }));
+      const f2 = h('div'); inner.appendChild(f2);
+      await objectForm(f2, { section: 'dns', title: 'Clients that bypass filtering', fields: [{ k: 'bypass_clients', label: 'Bypass clients (IP / CIDR)', type: 'tags', full: true }] });
+      void by;
+    } else if (t === 'lists') {
+      await crudPage(inner, { title: 'Blocklists', sub: 'hosts, plain domain, wildcard and Adblock (||domain^) formats are detected automatically.', section: 'dns.blocking.lists', itemLabel: 'Blocklist', newLabel: 'Add blocklist',
+        columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'URL', k: 'url', render: (r) => h('span', { class: 'mono ellipsis' }, r.url) }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
+        fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled' }, { k: 'url', label: 'URL', full: true, placeholder: 'https://…' }] });
+    } else {
+      try {
+        const r = await GET('/monitor/dns');
+        inner.appendChild(card(`Loaded lists · ${r.blocklist_domains.toLocaleString()} unique domains`, table({ columns: [
+          { label: 'List', k: 'name' }, { label: 'Domains', k: 'domains', num: true, render: (x) => x.domains.toLocaleString() },
+          { label: 'Updated', render: (x) => (x.updated ? ago(x.updated) : '–') }, { label: 'Status', render: (x) => (x.error ? badge(x.error, 'crit') : badge('ok', 'ok')) }], rows: r.lists || [] })));
+      } catch (e) { inner.appendChild(h('div', { class: 'note' }, 'DNS service not reachable: ' + e.message)); }
+    }
+  };
+  show('settings');
+}
+
+export { buildForm, PUT };
