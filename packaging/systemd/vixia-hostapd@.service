@@ -1,0 +1,12 @@
+[Unit]
+Description=Vixia Wi-Fi access point on %i (hostapd)
+After=sys-subsystem-net-devices-%i.device systemd-networkd.service
+BindsTo=sys-subsystem-net-devices-%i.device
+
+[Service]
+ExecStart=/usr/sbin/hostapd /etc/vixia/hostapd/%i.conf
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

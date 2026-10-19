@@ -795,3 +795,16 @@ func (v *validator) vpn() {
 		}
 	}
 }
+
+func (v *validator) firewall() {
+	f := v.c.Firewall
+	if !set("nflog", "kmsg")[f.LogBackend] {
+		v.add("firewall.log_backend", "must be nflog or kmsg")
+	}
+	if f.LogRate < 1 || f.LogRate > 10000 {
+		v.add("firewall.log_rate", "must be 1-10000")
+	}
+	if f.SynFloodRate < 1 {
+		v.add("firewall.synflood_rate", "must be > 0")
+	}
+}
