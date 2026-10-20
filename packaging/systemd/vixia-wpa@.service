@@ -1,0 +1,13 @@
+[Unit]
+Description=Vixia Wi-Fi client on %i (wpa_supplicant)
+After=sys-subsystem-net-devices-%i.device
+BindsTo=sys-subsystem-net-devices-%i.device
+Before=network.target
+
+[Service]
+ExecStart=/usr/sbin/wpa_supplicant -i %i -c /etc/vixia/wpa/%i.conf -D nl80211,wext
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
