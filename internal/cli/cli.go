@@ -79,3 +79,166 @@ func (s *Session) prompt() string {
 	}
 	return fmt.Sprintf("%s (%s) # ", s.host, s.stack[len(s.stack)-1].label)
 }
+
+// Run is the interactive loop.
+func (s *Session) Run(ctx context.Context) {
+	w := s.t.Writer()
+	fmt.Fprintf(w, "\x1b[1;32mVixia\x1b[0m %s | By dap (https://davidalvarezp.com) - type '?' for help, TAB to complete\n", version.Version)
+	if p := s.env.Engine.Pending(); p != nil {
+		fmt.Fprintf(w, "\x1b[33mCommit v%d awaits confirmation (auto-rollback at %s). Use: execute confirm\x1b[0m\n", p.Version, p.Deadline.Local().Format("15:04:05"))
+	}
+	for {
+		line, ok := s.t.ReadLine(ctx, s.prompt(), &s.hist, s.complete, s.help, false)
+		if !ok {
+			return
+		}
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if s.env.Audit != nil {
+			s.env.Audit(s.env.User, line)
+		}
+		var exit bool
+		s.t.RunInterruptible(ctx, func(cctx context.Context) {
+			exit = s.Exec(cctx, line, w)
+		})
+		if exit {
+			return
+		}
+	}
+}
+
+// Tokenize splits a command line honouring quotes.
+func Tokenize(line string) []string {
+	var out []string
+	var cur strings.Builder
+	q := rune(0)
+	has := false
+	for _, r := range line {
+		switch {
+		case q != 0:
+			if r == q {
+				q = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			q, has = r, true
+		case r == ' ' || r == '\t':
+			if cur.Len() > 0 || has {
+				out = append(out, cur.String())
+				cur.Reset()
+				has = false
+			}
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	if cur.Len() > 0 || has {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+var errPerm = errors.New("permission denied for your role")
+
+// Exec runs one command; returns true when the session should end.
+func (s *Session) Exec(ctx context.Context, line string, w io.Writer) bool {
+	args := Tokenize(line)
+	if len(args) == 0 {
+		return false
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintf(w, "internal error: %v\n", r)
+		}
+	}()
+	if len(s.stack) > 0 {
+		if s.configCmd(ctx, args, w) {
+			return false
+		}
+	}
+	var err error
+	switch args[0] {
+	case "exit", "quit", "logout":
+		if len(s.stack) > 0 {
+			fmt.Fprintln(w, "leave configuration mode first (end / abort)")
+			return false
+		}
+		return true
+	case "help":
+		s.printHelp(w)
+	case "get":
+		err = s.get(ctx, args[1:], w)
+	case "show":
+		err = s.show(args[1:], w)
+	case "config":
+		err = s.enterConfig(args[1:], w)
+	case "diagnose", "diag":
+		err = s.diagnose(ctx, args[1:], w)
+	case "execute", "exec":
+		err = s.execute(ctx, args[1:], w)
+	default:
+		err = fmt.Errorf("command parse error: unknown command %q (try 'help')", args[0])
+	}
+	if err != nil {
+		fmt.Fprintf(w, "\x1b[31m%v\x1b[0m\n", err)
+	}
+	return false
+}
+
+func (s *Session) printHelp(w io.Writer) {
+	fmt.Fprint(w, `Commands:
+  get        system status | system performance | system interface | system arp
+             router info routing-table all | router info gateway
+             vpn status | dhcp lease | dns statistics | monitor alerts
+  show       <section> [key] | full-configuration
+  config     <section>   (then: edit <key> / set / unset / append / next / end / abort)
+  diagnose   sniffer packet <iface> ['<filter>'] [count]
+             sys top | sys session list [ip] | sys session stat | sys session clear
+             firewall policy-lookup <src> <dst> <tcp|udp|icmp> [dport] [in-intf]
+             firewall analyze | firewall ruleset | firewall counters
+             hardware sysinfo | hardware temperature | hardware smart
+             vpn wireguard | vpn ipsec | vpn openvpn
+             dns stats | dns lookup <name> [type] | dns check <name> | dns cache-flush | dns blocklist-update
+             netlink interface list | netlink neighbor | debug log [lines] | debug service <unit>
+  execute    ping <host> [count] | ping6 <host> | traceroute <host> | nslookup <name>
+             commit [confirm <minutes>] [comment...] | confirm | discard | diff
+             revision list | revision diff <a> <b> | rollback <version> | load-revision <version>
+             backup | reboot | shutdown | factoryreset | shell
+  exit
+`)
+}
+
+// ---------------------------------------------------------------- sections
+
+func cliSections() []config.Section {
+	var out []config.Section
+	for _, s := range config.Sections {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CLI < out[j].CLI })
+	return out
+}
+
+// matchSection finds the longest CLI section path prefix of args.
+func matchSection(args []string) (config.Section, int, bool) {
+	best, n := config.Section{}, 0
+	for _, s := range config.Sections {
+		w := strings.Fields(s.CLI)
+		if len(w) <= len(args) && len(w) > n && strings.Join(args[:len(w)], " ") == s.CLI {
+			best, n = s, len(w)
+		}
+	}
+	return best, n, n > 0
+}
+
+func walkMap(m map[string]any, path string) (map[string]any, string) {
+	parts := strings.Split(path, ".")
+	cur := m
+	for _, p := range parts[:len(parts)-1] {
+		cur, _ = cur[p].(map[string]any)
+	}
+	return cur, parts[len(parts)-1]
+}
