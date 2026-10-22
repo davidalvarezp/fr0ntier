@@ -126,3 +126,29 @@ func build(data []byte, ver, ecl, ccBits int) *Code {
 	c.drawFormat(ecl, best)
 	return c
 }
+
+func (c *Code) set(x, y int, dark bool) {
+	c.mod[y][x] = dark
+	c.fn[y][x] = true
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func (c *Code) alignPositions() []int {
+	if c.ver == 1 {
+		return nil
+	}
+	na := c.ver/7 + 2
+	step := (c.ver*8 + na*3 + 5) / (na*4 - 4) * 2
+	res := make([]int, na)
+	res[0] = 6
+	for i := 0; i < na-1; i++ {
+		res[na-1-i] = c.Size - 7 - i*step
+	}
+	return res
+}
