@@ -255,3 +255,34 @@ export class Terminal {
 }
 
 // ---------------------------------------------------------------- page
+
+export async function terminalPage(page) {
+  const status = h('span', { class: 'term-status' }, 'connecting…');
+  const wrap = h('div', { class: 'term-wrap' }, status);
+  const reconnect = h('button', { class: 'btn', onclick: () => connect() }, icon('refresh'), 'Reconnect');
+  const shellBtn = state.me?.role === 'superadmin' ? h('button', { class: 'btn', onclick: () => { send('execute shell\r'); term.focus(); } }, icon('terminal'), 'System shell') : null;
+  page.append(pageHead('CLI Console', 'FortiOS-style command line - TAB completes, ? shows help, Ctrl-C interrupts', shellBtn,
+    h('button', { class: 'btn', onclick: () => { send('help\r'); term.focus(); } }, 'Help'), reconnect), wrap);
+  const term = new Terminal(wrap);
+  let ws = null;
+  const send = (d) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'in', d })); };
+  term.onData = send;
+  const fit = () => {
+    const [c, r] = term.measure();
+    term.resize(c, r);
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'resize', c, r }));
+  };
+  function connect() {
+    if (ws) try { ws.close(); } catch (e) { /* noop */ }
+    const [c, r] = term.measure();
+    term.resize(c, r);
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/terminal?cols=${c}&rows=${r}`);
+    ws.onopen = () => { status.textContent = 'connected'; term.focus(); };
+    ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.t === 'out') term.write(m.d); else if (m.t === 'exit') { term.write('\r\n\x1b[33m[session closed]\x1b[0m\r\n'); status.textContent = 'closed'; } };
+    ws.onclose = () => { status.textContent = 'disconnected'; };
+  }
+  const ro = new ResizeObserver(() => fit());
+  ro.observe(wrap);
+  connect();
+  return () => { ro.disconnect(); if (ws) ws.close(); };
+}

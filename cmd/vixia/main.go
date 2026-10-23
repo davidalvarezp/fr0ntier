@@ -390,3 +390,36 @@ func cmdConsole(args []string) error {
 		}
 	}
 }
+
+func cmdApply(args []string) error {
+	fs := flag.NewFlagSet("apply", flag.ExitOnError)
+	root := fs.String("root", "", "filesystem root")
+	writeOnly := fs.Bool("write-only", false, "write files without reloading services (installer)")
+	fs.Parse(args)
+	p := paths.New(*root)
+	if err := p.Ensure(); err != nil {
+		return err
+	}
+	store, err := config.Open(p)
+	if err != nil {
+		return err
+	}
+	var run sysx.Runner = sysx.Exec{}
+	if *root != "" {
+		run = &sysx.Dry{}
+	}
+	eng := engine.New(store, p, run, logger("info"))
+	var notes []string
+	if *writeOnly {
+		notes, err = eng.WriteOnly()
+	} else {
+		err = eng.Boot()
+	}
+	for _, n := range notes {
+		fmt.Println("note:", n)
+	}
+	if err == nil {
+		fmt.Println("configuration written")
+	}
+	return err
+}
