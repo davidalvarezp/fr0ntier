@@ -242,3 +242,44 @@ func walkMap(m map[string]any, path string) (map[string]any, string) {
 	}
 	return cur, parts[len(parts)-1]
 }
+
+func (s *Session) enterConfig(args []string, w io.Writer) error {
+	if !auth.Can(s.env.Role, "write") {
+		return errPerm
+	}
+	sec, n, ok := matchSection(args)
+	if !ok || n != len(args) {
+		return fmt.Errorf("unknown configuration section %q", strings.Join(args, " "))
+	}
+	if l := s.env.Store.Lock(); l != nil && l.User != s.env.User {
+		return fmt.Errorf("candidate is locked by %s", l.User)
+	}
+	s.work = config.ToMap(s.env.Store.Candidate())
+	t, _ := config.ElemType(sec.Path)
+	parent, last := walkMap(s.work, sec.Path)
+	f := &frame{label: sec.CLI, typ: t, path: sec.Path, cfg: true}
+	if sec.Collection {
+		f.coll, f.key, f.autoID = true, sec.Key, sec.AutoID
+		f.get = func() []any { a, _ := parent[last].([]any); return a }
+		f.set = func(a []any) { parent[last] = a }
+	} else {
+		f.obj, _ = parent[last].(map[string]any)
+		f.label = strings.Fields(sec.CLI)[len(strings.Fields(sec.CLI))-1]
+	}
+	s.stack = []*frame{f}
+	return nil
+}
+
+func keyOf(v any) string {
+	switch x := v.(type) {
+	case json.Number:
+		return x.String()
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(x)
+	case string:
+		return x
+	}
+	return fmt.Sprint(v)
+}
