@@ -152,3 +152,56 @@ func (c *Code) alignPositions() []int {
 	}
 	return res
 }
+
+func (c *Code) drawFunction() {
+	for i := 0; i < c.Size; i++ {
+		c.set(6, i, i%2 == 0)
+		c.set(i, 6, i%2 == 0)
+	}
+	for _, p := range [][2]int{{3, 3}, {c.Size - 4, 3}, {3, c.Size - 4}} {
+		for dy := -4; dy <= 4; dy++ {
+			for dx := -4; dx <= 4; dx++ {
+				x, y := p[0]+dx, p[1]+dy
+				if x >= 0 && x < c.Size && y >= 0 && y < c.Size {
+					d := abs(dx)
+					if abs(dy) > d {
+						d = abs(dy)
+					}
+					c.set(x, y, d != 2 && d != 4)
+				}
+			}
+		}
+	}
+	ap := c.alignPositions()
+	n := len(ap)
+	for i := 0; i < n; i++ {
+		for j := 0; j < n; j++ {
+			if (i == 0 && j == 0) || (i == 0 && j == n-1) || (i == n-1 && j == 0) {
+				continue
+			}
+			for dy := -2; dy <= 2; dy++ {
+				for dx := -2; dx <= 2; dx++ {
+					d := abs(dx)
+					if abs(dy) > d {
+						d = abs(dy)
+					}
+					c.set(ap[i]+dx, ap[j]+dy, d != 1)
+				}
+			}
+		}
+	}
+	c.drawFormat(0, 0) // reserve
+	if c.ver >= 7 {
+		rem := c.ver
+		for i := 0; i < 12; i++ {
+			rem = (rem << 1) ^ ((rem >> 11) * 0x1F25)
+		}
+		bits := c.ver<<12 | rem
+		for i := 0; i < 18; i++ {
+			bit := (bits>>i)&1 == 1
+			a, b := c.Size-11+i%3, i/3
+			c.set(a, b, bit)
+			c.set(b, a, bit)
+		}
+	}
+}
