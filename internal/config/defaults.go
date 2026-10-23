@@ -303,3 +303,26 @@ func Init(o InitOptions) (*Config, error) {
 	}
 	return c, nil
 }
+
+// dhcpRange derives a pool (.100-.200 style) and the gateway from an interface CIDR.
+func dhcpRange(cidr string) (start, end, gw string, err error) {
+	p, err := netip.ParsePrefix(cidr)
+	if err != nil || !p.Addr().Is4() {
+		return "", "", "", fmt.Errorf("need IPv4 CIDR")
+	}
+	gw = p.Addr().String()
+	base := p.Masked().Addr().As4()
+	size := uint32(1) << (32 - p.Bits())
+	if size < 8 {
+		return "", "", "", fmt.Errorf("subnet too small")
+	}
+	b := uint32(base[0])<<24 | uint32(base[1])<<16 | uint32(base[2])<<8 | uint32(base[3])
+	lo, hi := b+size/2-size/4+1, b+size-2
+	if size >= 256 {
+		lo, hi = b+100, b+200
+	}
+	u := func(v uint32) string {
+		return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}).String()
+	}
+	return u(lo), u(hi), gw, nil
+}
