@@ -48,3 +48,49 @@ ask() {
   read -r -p "$(printf '%s?%s %s %s[%s]%s: ' "$C_G" "$C_0" "$q" "$C_M" "$def" "$C_0")" ans || true
   printf -v "$__var" '%s' "${ans:-$def}"
 }
+
+# confirm "question" [default y|n]
+confirm() {
+  local a; ask a "$1 (y/n)" "${2:-y}"
+  [[ "$a" =~ ^[YySs] ]]
+}
+
+# backup_file PATH - keep a copy of a system file before Vixia touches it.
+backup_file() {
+  local f="$1"
+  [[ -e "$f" ]] || return 0
+  mkdir -p "${VIXIA_BACKUP}$(dirname "$f")"
+  [[ -e "${VIXIA_BACKUP}${f}" ]] || cp -a "$f" "${VIXIA_BACKUP}${f}"
+}
+
+# remember_service UNIT - record that a service was enabled before install.
+remember_service() {
+  local u="$1"
+  if systemctl is-enabled "$u" >/dev/null 2>&1; then
+    mkdir -p "$VIXIA_BACKUP"
+    grep -qx "$u" "$VIXIA_BACKUP/services-enabled" 2>/dev/null || echo "$u" >>"$VIXIA_BACKUP/services-enabled"
+  fi
+}
+
+vixia_arch() {
+  case "$(uname -m)" in
+    aarch64|arm64) echo arm64 ;;
+    x86_64|amd64)  echo amd64 ;;
+    armv7l|armv6l) echo armv7 ;;
+    *) uname -m ;;
+  esac
+}
+
+banner() {
+  cat <<EOF
+${C_G}
+   ██╗   ██╗██╗██╗  ██╗██╗ █████╗
+   ██║   ██║██║╚██╗██╔╝██║██╔══██╗
+   ██║   ██║██║ ╚███╔╝ ██║███████║
+   ╚██╗ ██╔╝██║ ██╔██╗ ██║██╔══██║
+    ╚████╔╝ ██║██╔╝ ██╗██║██║  ██║
+     ╚═══╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═╝${C_0}
+   ${C_B}Lightweight next-generation firewall for ARM${C_0}
+   ${C_M}v${VIXIA_VERSION:-?} | By dap (https://davidalvarezp.com) · AGPL-3.0${C_0}
+EOF
+}
