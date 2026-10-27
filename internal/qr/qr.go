@@ -258,3 +258,101 @@ func rsDivisor(degree int) []byte {
 	}
 	return r
 }
+
+func rsRemainder(data, div []byte) []byte {
+	r := make([]byte, len(div))
+	for _, b := range data {
+		f := b ^ r[0]
+		copy(r, r[1:])
+		r[len(r)-1] = 0
+		for i := range r {
+			r[i] ^= gfMul(div[i], f)
+		}
+	}
+	return r
+}
+
+func addECC(data []byte, ver, ecl int) []byte {
+	nb := numBlocks[ecl][ver]
+	el := eccPerBlock[ecl][ver]
+	raw := rawModules(ver) / 8
+	nShort := nb - raw%nb
+	shortLen := raw / nb
+	div := rsDivisor(el)
+	var blocks [][]byte
+	k := 0
+	for i := 0; i < nb; i++ {
+		n := shortLen - el
+		if i >= nShort {
+			n++
+		}
+		dat := append([]byte{}, data[k:k+n]...)
+		k += n
+		ecc := rsRemainder(dat, div)
+		if i < nShort {
+			dat = append(dat, 0)
+		}
+		blocks = append(blocks, append(dat, ecc...))
+	}
+	var out []byte
+	for i := range blocks[0] {
+		for j, b := range blocks {
+			if i != shortLen-el || j >= nShort {
+				out = append(out, b[i])
+			}
+		}
+	}
+	return out
+}
+
+func (c *Code) drawCodewords(data []byte) {
+	i := 0
+	for right := c.Size - 1; right >= 1; right -= 2 {
+		if right == 6 {
+			right = 5
+		}
+		for vert := 0; vert < c.Size; vert++ {
+			for j := 0; j < 2; j++ {
+				x := right - j
+				upward := (right+1)&2 == 0
+				y := vert
+				if upward {
+					y = c.Size - 1 - vert
+				}
+				if !c.fn[y][x] && i < len(data)*8 {
+					c.mod[y][x] = (data[i>>3]>>(7-uint(i&7)))&1 == 1
+					i++
+				}
+			}
+		}
+	}
+}
+
+func (c *Code) applyMask(m int) {
+	for y := 0; y < c.Size; y++ {
+		for x := 0; x < c.Size; x++ {
+			var inv bool
+			switch m {
+			case 0:
+				inv = (x+y)%2 == 0
+			case 1:
+				inv = y%2 == 0
+			case 2:
+				inv = x%3 == 0
+			case 3:
+				inv = (x+y)%3 == 0
+			case 4:
+				inv = (x/3+y/2)%2 == 0
+			case 5:
+				inv = x*y%2+x*y%3 == 0
+			case 6:
+				inv = (x*y%2+x*y%3)%2 == 0
+			case 7:
+				inv = ((x+y)%2+x*y%3)%2 == 0
+			}
+			if inv && !c.fn[y][x] {
+				c.mod[y][x] = !c.mod[y][x]
+			}
+		}
+	}
+}
