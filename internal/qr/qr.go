@@ -356,3 +356,80 @@ func (c *Code) applyMask(m int) {
 		}
 	}
 }
+
+// penalty is a simplified version of the standard mask evaluation.
+func (c *Code) penalty() int {
+	p := 0
+	n := c.Size
+	for y := 0; y < n; y++ {
+		run := 1
+		for x := 1; x < n; x++ {
+			if c.mod[y][x] == c.mod[y][x-1] {
+				run++
+				if run == 5 {
+					p += 3
+				} else if run > 5 {
+					p++
+				}
+			} else {
+				run = 1
+			}
+		}
+	}
+	for x := 0; x < n; x++ {
+		run := 1
+		for y := 1; y < n; y++ {
+			if c.mod[y][x] == c.mod[y-1][x] {
+				run++
+				if run == 5 {
+					p += 3
+				} else if run > 5 {
+					p++
+				}
+			} else {
+				run = 1
+			}
+		}
+	}
+	dark := 0
+	for y := 0; y < n; y++ {
+		for x := 0; x < n; x++ {
+			if c.mod[y][x] {
+				dark++
+			}
+			if x < n-1 && y < n-1 && c.mod[y][x] == c.mod[y][x+1] && c.mod[y][x] == c.mod[y+1][x] && c.mod[y][x] == c.mod[y+1][x+1] {
+				p += 3
+			}
+		}
+	}
+	total := n * n
+	k := (abs(dark*20-total*10)+total-1)/total - 1
+	return p + k*10
+}
+
+func (c *Code) Dark(x, y int) bool { return c.mod[y][x] }
+
+// SVG renders the code with a quiet zone of 4 modules.
+func (c *Code) SVG() string {
+	n := c.Size + 8
+	var sb strings.Builder
+	fmt.Fprintf(&sb, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges"><rect width="100%%" height="100%%" fill="#fff"/><path fill="#000" d="`, n, n)
+	for y := 0; y < c.Size; y++ {
+		for x := 0; x < c.Size; x++ {
+			if c.mod[y][x] {
+				fmt.Fprintf(&sb, "M%d,%dh1v1h-1z", x+4, y+4)
+			}
+		}
+	}
+	sb.WriteString(`"/></svg>`)
+	return sb.String()
+}
+
+// SVG is a convenience wrapper.
+func SVG(text string) (string, error) {
+	c, err := Encode(text)
+	if err != nil {
+		return "", err
+	}
+	return c.SVG(), nil
+}
