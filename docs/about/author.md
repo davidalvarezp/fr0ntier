@@ -1,0 +1,9 @@
+# Author
+
+Vixia is designed and developed by **dap**.
+
+- Web: [davidalvarezp.com](https://davidalvarezp.com)
+- GitHub: [github.com/davidalvarezp](https://github.com/davidalvarezp)
+- E-mail: [mail@davidalvarezp.com](mailto:mail@davidalvarezp.com)
+
+Security issues: see [SECURITY.md](https://github.com/davidalvarezp/vixia/blob/main/SECURITY.md).
