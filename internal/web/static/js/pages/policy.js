@@ -173,3 +173,27 @@ export async function lookup(page) {
   };
   page.append(card('Connection', h('div', { class: 'card-body' }, form.el, h('div', { class: 'btn-row mt' }, h('button', { class: 'btn primary', onclick: run }, icon('search'), 'Run lookup')))), out);
 }
+
+export async function analyzer(page) {
+  page.appendChild(pageHead('Rule Analyzer', 'Detects shadowed, redundant and overly permissive rules, unused objects and risky exposure',
+    h('button', { class: 'btn', onclick: () => load() }, icon('refresh'), 'Re-run')));
+  const out = h('div');
+  page.appendChild(out);
+  const load = async () => {
+    clear(out).appendChild(loading());
+    const f = await GET('/tools/analyze');
+    clear(out);
+    const by = (s) => f.filter((x) => x.severity === s).length;
+    out.append(h('div', { class: 'grid g3' },
+      ...[['critical', 'crit'], ['warning', 'warn'], ['info', 'info']].map(([s, k]) => card(null, h('div', { class: 'stat' }, h('div', { class: 'label' }, badge(s, k)), h('div', { class: 'value' }, by(s)))))));
+    out.append(h('div', { class: 'mt' }, card(`Findings (${f.length})`, table({ columns: [
+      { label: 'Severity', k: 'severity', render: (x) => badge(x.severity, x.severity === 'critical' ? 'crit' : x.severity === 'warning' ? 'warn' : 'info') },
+      { label: 'Check', k: 'code', render: (x) => h('code', null, x.code) },
+      { label: 'Policy', k: 'policy', num: true, render: (x) => x.policy || '–' },
+      { label: 'Finding', k: 'message' }], rows: f, empty: 'No findings - the rule base looks clean',
+    onRow: (x) => { if (x.policy) navigate('/policy/firewall'); } }))));
+  };
+  await load();
+}
+
+export { PUT, toast, errToast, can };
