@@ -1,0 +1,16 @@
+# Roadmap
+
+Ideas for the next releases (contributions welcome):
+
+- [ ] Policy-based routing (route by source/policy) and per-WAN load balancing
+- [ ] DHCP relay and DHCPv6 stateful pools
+- [ ] IPsec road warriors (IKEv2 EAP / certificates)
+- [ ] LDAP / RADIUS administrator authentication
+- [ ] Captive portal for guest networks
+- [ ] High availability (keepalived + conntrackd)
+- [ ] Dynamic routing with FRR (OSPF/BGP)
+- [ ] Optional IDS/IPS module (Suricata) for boards with enough CPU
+- [ ] ACME certificates for the web UI
+- [ ] Scheduled configuration backups to remote storage
+- [ ] Per-host bandwidth history and quotas
+- [ ] Translations of the web UI
