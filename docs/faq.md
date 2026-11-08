@@ -1,0 +1,32 @@
+# FAQ
+
+**Is Vixia a Linux distribution?**
+No. It installs on top of standard Debian 13 and keeps it a normal Debian system you
+can update with `apt`.
+
+**Why Go and Bash only?**
+A single static binary with no third-party dependencies is easy to audit, cross-compile
+and ship to small ARM boards. Bash handles installation glue.
+
+**Why not apply changes immediately like FortiGate?**
+Remote firewalls on small boards are often managed over the very link you are changing.
+A candidate + commit-confirmed model makes mistakes reversible by design.
+
+**Does it work without a Raspberry Pi?**
+Yes, on any arm64 system running Debian 13, and on amd64 for labs.
+
+**Can I use the Pi on-board Wi-Fi as LAN?**
+Yes (preset `wifi-lan`), with modest performance and client count. A dedicated AP is
+better for busy networks.
+
+**Does the DNS filter replace Pi-hole / AdGuard Home?**
+For most homes and small offices, yes: blocklists, allow/deny lists, regex, per-client
+bypass, query log and statistics are built in.
+
+**Is there an IDS/IPS?**
+Not in this beta. The focus is a light, solid core; see the [roadmap](development/roadmap.md).
+
+**Can companies use it?**
+Yes — the AGPL allows any use. If you modify Vixia and provide it to users over a
+network you must offer them the modified source code, and every copy must keep the
+`Vixia | By dap` attribution (see [License](about/license.md)).
