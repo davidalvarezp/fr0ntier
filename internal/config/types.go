@@ -421,3 +421,42 @@ type Alert struct {
 	Severity  string   `json:"severity"` // info, warning, critical
 	Notify    []string `json:"notify"`
 }
+
+type Notifier struct {
+	Name     string `json:"name"`
+	Enabled  bool   `json:"enabled"`
+	Type     string `json:"type"` // webhook, slack, discord, telegram, ntfy, email
+	URL      string `json:"url"`
+	Token    string `json:"token"`
+	ChatID   string `json:"chat_id"`
+	SMTPHost string `json:"smtp_host"`
+	SMTPPort int    `json:"smtp_port"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+}
+
+type Exporter struct {
+	Name        string   `json:"name"`
+	Enabled     bool     `json:"enabled"`
+	Type        string   `json:"type"`    // prometheus, influxdb, graphite, syslog, http, file
+	Streams     []string `json:"streams"` // metrics, firewall, dns, audit, alert, flow, system
+	Address     string   `json:"address"`
+	URL         string   `json:"url"`
+	Protocol    string   `json:"protocol"` // udp, tcp, tls
+	Format      string   `json:"format"`
+	Token       string   `json:"token"`
+	Username    string   `json:"username"`
+	Password    string   `json:"password"`
+	Org         string   `json:"org"`
+	Bucket      string   `json:"bucket"`
+	Database    string   `json:"database"`
+	Prefix      string   `json:"prefix"`
+	Path        string   `json:"path"`
+	IntervalSec int      `json:"interval_sec"`
+	AllowFrom   []string `json:"allow_from"`
+	TLSInsecure bool     `json:"tls_insecure"`
+	Header      string   `json:"header"`
+	KeepDays    int      `json:"keep_days"`
+}
