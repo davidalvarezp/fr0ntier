@@ -183,3 +183,51 @@ export async function services(page) {
     h('button', { class: 'btn', onclick: async () => { if (await confirmDialog('Reboot', 'Reboot the firewall now?', 'Reboot', true)) { await POST('/system/reboot'); toast('Rebooting…'); } } }, 'Reboot'),
     h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Shut down', 'Power off the firewall? You will need physical access to start it again.', 'Shut down', true)) { await POST('/system/shutdown'); toast('Shutting down…'); } } }, 'Shut down')));
 }
+
+export async function diagnostics(page) {
+  page.appendChild(pageHead('Diagnostics', 'Network tools, packet capture and logs'));
+  const target = h('input', { placeholder: 'host or IP', style: { width: '260px' } });
+  const out = h('pre', { class: 'out', style: { minHeight: '200px' } }, 'Output appears here.');
+  const run = async (cmd) => {
+    out.textContent = 'Running: ' + cmd + ' …';
+    try { const r = await POST('/tools/cli', { command: cmd }); out.textContent = r.output || '(no output)'; } catch (e) { out.textContent = e.message; }
+  };
+  const opts = await GET('/meta/options');
+  const iface = h('select', { style: { width: '160px' } }, ['any', ...opts.interfaces.map((i) => i.name)].map((n) => h('option', null, n)));
+  const filter = h('input', { placeholder: 'tcpdump filter, e.g. port 53', style: { width: '260px' } });
+  const count = h('input', { type: 'number', value: 2000, style: { width: '100px' } });
+  const secs = h('input', { type: 'number', value: 30, style: { width: '90px' } });
+  page.append(card('Network tools', h('div', { class: 'card-body' }, h('div', { class: 'btn-row' }, target,
+    h('button', { class: 'btn', onclick: () => run('execute ping ' + target.value + ' 4') }, 'Ping'),
+    h('button', { class: 'btn', onclick: () => run('execute ping6 ' + target.value) }, 'Ping6'),
+    h('button', { class: 'btn', onclick: () => run('execute traceroute ' + target.value) }, 'Traceroute'),
+    h('button', { class: 'btn', onclick: () => run('diagnose dns lookup ' + target.value) }, 'DNS lookup'),
+    h('button', { class: 'btn', onclick: () => run('get router info routing-table all') }, 'Routing table'),
+    h('button', { class: 'btn', onclick: () => run('get system arp') }, 'ARP / neighbours'),
+    h('button', { class: 'btn', onclick: () => run('diagnose sys session stat') }, 'Session stats'),
+    h('button', { class: 'btn', onclick: () => run('diagnose firewall ruleset') }, 'nftables ruleset')), h('div', { class: 'mt' }, out))),
+  h('div', { class: 'mt' }, card('Packet capture (pcap)', h('div', { class: 'card-body' }, h('p', { class: 'muted' }, 'Captures with tcpdump and downloads a .pcap you can open in Wireshark.'),
+    h('div', { class: 'btn-row' }, iface, filter, h('span', { class: 'muted' }, 'packets'), count, h('span', { class: 'muted' }, 'max s'), secs,
+      h('button', { class: 'btn primary', disabled: !can('write'), onclick: () => { toast(`Capturing on ${iface.value} for up to ${secs.value}s…`); download(`/tools/capture?iface=${iface.value}&filter=${encodeURIComponent(filter.value)}&count=${count.value}&seconds=${secs.value}`, 'capture.pcap').catch(errToast); } }, icon('download'), 'Capture'))))),
+  can('super') ? h('div', { class: 'mt' }, card('System journal', h('div', { class: 'card-body' }, h('div', { class: 'btn-row' }, ...['vixia', 'vixia-dns', 'vixia-dhcp', 'systemd-networkd', 'strongswan', 'kernel'].map((u) =>
+    h('button', { class: 'btn sm', onclick: async () => { const r = await GET('/system/journal?lines=300' + (u === 'kernel' ? '' : '&unit=' + u)); out.textContent = r.output; out.scrollIntoView({ behavior: 'smooth' }); } }, u)))))) : null);
+}
+
+export async function about(page) {
+  const i = await GET('/system/info');
+  page.appendChild(pageHead('About Vixia', ''));
+  page.append(h('div', { class: 'grid g2' },
+    card(null, h('div', { class: 'card-body' }, h('div', { style: { display: 'flex', gap: '18px', alignItems: 'center', marginBottom: '16px' } }, h('img', { src: '/img/logo.svg', alt: '', style: { width: '72px' } }),
+      h('div', null, h('h2', { style: { fontSize: '26px', letterSpacing: '.14em' } }, 'VIXIA'), h('div', { class: 'muted' }, 'Lightweight next-generation firewall for ARM · "vixía" means lookout in Galician'))),
+    h('dl', { class: 'kv' }, h('dt', null, 'Version'), h('dd', null, i.version), h('dt', null, 'Build'), h('dd', null, `${i.commit} · ${i.build_date}`),
+      h('dt', null, 'Author'), h('dd', null, 'By ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'dap'), ' · ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'davidalvarezp.com'), ' · ', h('a', { href: 'mailto:' + i.email }, i.email)),
+      h('dt', null, 'Source code'), h('dd', null, h('a', { href: i.repo, target: '_blank', rel: 'noopener' }, i.repo)),
+      h('dt', null, 'License'), h('dd', null, 'GNU Affero General Public License v3.0 with additional terms (section 7)')))),
+    card('License notice', h('div', { class: 'card-body' }, h('p', { style: { marginTop: 0 } }, 'Vixia is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3.'),
+      h('p', null, 'This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.'),
+      h('p', null, 'If you modify Vixia and let users interact with it over a network, AGPL section 13 requires you to offer them the corresponding source code. The complete source of this version is available at ', h('a', { href: i.repo, target: '_blank', rel: 'noopener' }, i.repo), '.'),
+      h('p', null, h('b', null, 'Additional terms (AGPL-3.0 section 7). '), 'Copies and modified versions must keep the author attribution "By dap" linked to ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'https://davidalvarezp.com'), ' in the footer of the web interface and on this page, and must be marked as modified; no rights to the Vixia name or logo are granted beyond stating that a work is based on Vixia. See the NOTICE file for the full terms.'),
+      h('p', { class: 'muted' }, 'Built on Linux, nftables, systemd-networkd, dnsmasq, WireGuard, OpenVPN, strongSwan, hostapd and chrony - thanks to their authors.')))));
+}
+
+export { loading, fmtBytes, chips };
