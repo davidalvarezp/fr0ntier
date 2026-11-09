@@ -33,3 +33,37 @@ The installer is **modular** (`scripts/install.d/NN-*.sh`) and logs everything t
 | `60-services` | Installs and enables the systemd units |
 | `70-raspberry` | `noatime` on SD cards, watchdog, CPU governor |
 | `90-finalize` | Prints the URL and credentials, offers to reboot |
+
+### Presets
+
+| Preset | Result |
+|---|---|
+| `mgmt` *(default)* | Keeps the current addressing of the management interface; nothing is forwarded yet. Safest choice: configure the rest in the web UI. |
+| `router` | `port1` = WAN (DHCP, gateway monitoring), `port2` = LAN `192.168.10.1/24` with DHCP, DNS, NTP; policy LAN→WAN with NAT. |
+| `wifi-lan` | Ethernet = WAN (DHCP), Wi-Fi = LAN access point (SSID `vixia`, **change the passphrase**). |
+| `wg-wan` | Single Ethernet = LAN, WireGuard tunnel `wgwan` prepared as WAN towards a VPS (fill in the peer and enable it). |
+
+### Non-interactive installation
+
+```bash
+sudo ./install.sh --yes --preset router --lan-addr 10.10.0.1/24 \
+  --hostname fw-home --timezone Europe/Madrid --no-reboot
+```
+
+All options: `./install.sh --help`.
+
+## 3. Reboot and log in
+
+A reboot is required so the ports get their new names and networking moves to
+systemd-networkd. Then browse to:
+
+```
+https://<firewall-ip>:8443
+```
+
+The certificate is self-signed (generated on the device); accept it or upload your
+own later. The administrator password is printed at the end of the installation and
+saved in `/root/vixia-credentials.txt`; you must change it at first login.
+
+!!! tip "Lost the password?"
+    On the console or via SSH run `sudo vixia passwd admin`.
