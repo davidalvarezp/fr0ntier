@@ -235,3 +235,101 @@ func cliSocket(ctx context.Context, p *paths.Paths, srv *api.Server, log *slog.L
 		go handleCLIConn(ctx, c, srv)
 	}
 }
+
+func handleCLIConn(ctx context.Context, c net.Conn, srv *api.Server) {
+	defer c.Close()
+	if uc, ok := c.(*net.UnixConn); ok {
+		if raw, err := uc.SyscallConn(); err == nil {
+			var cred *syscall.Ucred
+			_ = raw.Control(func(fd uintptr) { cred, _ = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED) })
+			if cred == nil || cred.Uid != 0 {
+				fmt.Fprintln(c, "ERR root required")
+				return
+			}
+		}
+	}
+	br := bufio.NewReader(c)
+	hdr, err := br.ReadString('\n')
+	if err != nil {
+		return
+	}
+	f := strings.Fields(strings.TrimSpace(hdr))
+	if len(f) < 2 || f[0] != "VIXIA/1" {
+		fmt.Fprintln(c, "ERR bad protocol")
+		return
+	}
+	user := "root@console"
+	env := srv.CLIEnv(user, auth.RoleSuper)
+	switch f[1] {
+	case "PASSWD":
+		if len(f) != 4 {
+			fmt.Fprintln(c, "ERR usage")
+			return
+		}
+		if err := srv.Auth.ForcePassword(f[2], f[3]); err != nil {
+			fmt.Fprintln(c, "ERR "+err.Error())
+			return
+		}
+		srv.Mon.Publish(monitor.NewEvent("audit", map[string]any{"action": "password-reset-console", "target": f[2], "user": user, "severity": "warning"}))
+		fmt.Fprintln(c, "OK")
+	case "EXEC":
+		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(hdr), "VIXIA/1 EXEC"))
+		env.Audit(user, line)
+		switch {
+		case strings.HasPrefix(line, "execute rollback-now "):
+			v, _ := strconv.Atoi(strings.TrimPrefix(line, "execute rollback-now "))
+			if res, err := srv.Engine.Rollback(user, v); err != nil {
+				fmt.Fprintln(c, "error:", err)
+			} else {
+				fmt.Fprintf(c, "rolled back: running v%d\n", res.Version.ID)
+			}
+		case line == "execute factoryreset-now":
+			if err := srv.Factory(user); err != nil {
+				fmt.Fprintln(c, "error:", err)
+			} else {
+				fmt.Fprintln(c, "factory configuration applied")
+			}
+		default:
+			out := cli.RunOnce(ctx, env, line)
+			c.Write([]byte(out))
+		}
+	case "TERM":
+		cols, rows := 80, 24
+		if len(f) >= 4 {
+			cols, _ = strconv.Atoi(f[2])
+			rows, _ = strconv.Atoi(f[3])
+		}
+		in := make(chan []byte, 64)
+		term := cli.NewTerm(in, c, cols, rows)
+		cctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			defer close(in)
+			buf := make([]byte, 4096)
+			for {
+				n, err := br.Read(buf)
+				if err != nil {
+					cancel()
+					return
+				}
+				data := append([]byte{}, buf[:n]...)
+				for _, m := range reResize.FindAllSubmatch(data, -1) {
+					cc, _ := strconv.Atoi(string(m[1]))
+					rr, _ := strconv.Atoi(string(m[2]))
+					term.Resize(cc, rr)
+				}
+				data = reResize.ReplaceAll(data, nil)
+				if len(data) > 0 {
+					select {
+					case in <- data:
+					case <-cctx.Done():
+						return
+					}
+				}
+			}
+		}()
+		cli.NewSession(env, term).Run(cctx)
+	default:
+		fmt.Fprintln(c, "ERR unknown mode")
+	}
+}
