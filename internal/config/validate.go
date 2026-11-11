@@ -808,3 +808,87 @@ func (v *validator) firewall() {
 		v.add("firewall.synflood_rate", "must be > 0")
 	}
 }
+
+func (v *validator) monitoring() {
+	m := v.c.Monitoring
+	if m.IntervalSec < 5 || m.IntervalSec > 300 {
+		v.add("monitoring.interval_sec", "must be 5-300")
+	}
+	if m.RawHours < 1 || m.MinuteDays < 1 || m.FiveMinDays < 1 || m.HourDays < 1 {
+		v.add("monitoring", "retention values must be >= 1")
+	}
+	notifiers := map[string]bool{}
+	for i, n := range m.Notifiers {
+		p := fmt.Sprintf("monitoring.notifiers[%d]", i)
+		if !reObjName.MatchString(n.Name) || notifiers[n.Name] {
+			v.add(p+".name", "invalid or duplicate name")
+		}
+		notifiers[n.Name] = true
+		switch n.Type {
+		case "webhook", "slack", "discord", "ntfy", "telegram":
+			if _, err := url.ParseRequestURI(n.URL); err != nil && n.Type != "telegram" {
+				v.add(p+".url", "URL required")
+			}
+			if n.Type == "telegram" && (n.Token == "" || n.ChatID == "") {
+				v.add(p, "telegram needs token and chat_id")
+			}
+		case "email":
+			if n.SMTPHost == "" || n.To == "" || n.From == "" {
+				v.add(p, "email needs smtp_host, from and to")
+			}
+		default:
+			v.add(p+".type", "unknown notifier type")
+		}
+	}
+	for i, a := range m.Alerts {
+		p := fmt.Sprintf("monitoring.alerts[%d]", i)
+		if !set(">", "<", ">=", "<=", "==", "!=")[a.Operator] {
+			v.add(p+".operator", "invalid operator")
+		}
+		if !set("info", "warning", "critical")[a.Severity] {
+			v.add(p+".severity", "must be info, warning or critical")
+		}
+		for _, n := range a.Notify {
+			if !notifiers[n] {
+				v.add(p+".notify", "unknown notifier %q", n)
+			}
+		}
+	}
+	streams := set("metrics", "firewall", "dns", "audit", "alert", "flow", "system", "events")
+	en := map[string]bool{}
+	for i, e := range m.Exporters {
+		p := fmt.Sprintf("monitoring.exporters[%d]", i)
+		if !reObjName.MatchString(e.Name) || en[e.Name] {
+			v.add(p+".name", "invalid or duplicate name")
+		}
+		en[e.Name] = true
+		for _, s := range e.Streams {
+			if !streams[s] {
+				v.add(p+".streams", "unknown stream %q", s)
+			}
+		}
+		switch e.Type {
+		case "prometheus":
+			if _, _, err := net.SplitHostPort(e.Address); err != nil {
+				v.add(p+".address", "listen address like :9273")
+			}
+		case "influxdb", "http":
+			if u, err := url.Parse(e.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+				v.add(p+".url", "http(s) URL required")
+			}
+		case "graphite", "syslog":
+			if _, _, err := net.SplitHostPort(e.Address); err != nil {
+				v.add(p+".address", "host:port required")
+			}
+			if e.Type == "syslog" && !set("udp", "tcp", "tls")[e.Protocol] {
+				v.add(p+".protocol", "must be udp, tcp or tls")
+			}
+		case "file":
+			if !strings.HasPrefix(e.Path, "/") {
+				v.add(p+".path", "absolute directory path required (e.g. NAS mount)")
+			}
+		default:
+			v.add(p+".type", "unknown exporter type")
+		}
+	}
+}
