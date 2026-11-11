@@ -1,0 +1,46 @@
+# VPN
+
+All VPN interfaces behave like any other interface: add them to zones, write policies,
+monitor them, use them as WAN.
+
+## WireGuard
+
+**VPN → WireGuard** manages kernel WireGuard tunnels via systemd-networkd.
+
+- **Generate** creates the tunnel key pair (the public key is shown).
+- **Add road warrior** generates a key pair and preshared key for a client, assigns
+  the next free tunnel address and stores the client key so you can export the
+  configuration as a **`.conf` file or QR code** (WireGuard mobile apps).
+- Site-to-site peers: endpoint, allowed IPs and *install routes*.
+- **Default route** turns the tunnel into the WAN: Internet traffic leaves through the
+  tunnel; Vixia adds a host route to the peer endpoint through the *underlay*
+  interface. See [WAN over WireGuard](../guides/wireguard-wan.md).
+- The listen port is opened automatically in the input chain.
+
+## OpenVPN
+
+**VPN → OpenVPN** — server or client instances.
+
+- Server: UDP/TCP, tunnel network (topology subnet), AES-256-GCM / AES-128-GCM /
+  ChaCha20-Poly1305, `tls-crypt`, pushed routes and DNS, optional full tunnel.
+- Built-in PKI per instance (ECDSA P-256): CA, server certificate, one certificate per
+  client, **CRL** — disabling or deleting a client revokes it at the next commit.
+- Download inline `.ovpn` profiles from the client list.
+- Client mode: paste a provider profile; Vixia manages the tunnel interface.
+
+## IPsec
+
+**VPN → IPsec** — IKEv2 **route-based** site-to-site tunnels with strongSwan (`swanctl`)
+and XFRM interfaces (`ipsec1`, …):
+
+- PSK authentication, local/remote IDs, proposals (defaults: AES-256-GCM, ECP-384 /
+  AES-256-SHA256 MODP-2048), DPD, start action.
+- Remote subnets are routed through the XFRM interface automatically; filter the
+  traffic with normal policies.
+- UDP 500/4500 and ESP are opened automatically.
+
+## VPN status
+
+**VPN → VPN Status** and **Monitoring** show WireGuard handshakes and transfer,
+connected OpenVPN clients and IPsec SA state; metrics are exported as
+`vixia_wg_peer_*`, `vixia_openvpn_clients` and `vixia_ipsec_up`.
