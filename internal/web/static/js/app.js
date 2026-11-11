@@ -299,3 +299,24 @@ async function openCommit() {
     commitBtn.disabled = !p.valid;
   } catch (e) { clear(body).appendChild(errBox(e)); }
 }
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  try {
+    state.me = await GET('/auth/me', { noAuthRedirect: true });
+    state.csrf = state.me.csrf;
+  } catch (e) { loginView(); return; }
+  if (state.me.must_change) { shell(); passwordDialog(true); return; }
+  try { state.sections = await GET('/meta/sections'); state.options = await GET('/meta/options'); } catch (e) { /* ignore */ }
+  shell();
+  if (!registered) { registerRoutes(); registered = true; window.addEventListener('hashchange', renderRoute); }
+  renderRoute();
+  pollStatus();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(pollStatus, 8000);
+}
+let registered = false;
+window.addEventListener('vixia:changed', pollStatus);
+window.addEventListener('vixia:logout', () => { if (state.me) { state.me = null; loginView('Your session expired. Please log in again.'); } });
+window.addEventListener('vixia:mustchange', () => passwordDialog(true));
+boot();
