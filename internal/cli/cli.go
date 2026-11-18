@@ -460,3 +460,112 @@ func (s *Session) validateWork() config.Errors {
 	}
 	return config.Validate(c)
 }
+
+func zeroMap(t reflect.Type) map[string]any {
+	z := reflect.New(t).Elem()
+	b, _ := json.Marshal(z.Interface())
+	var m map[string]any
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	_ = d.Decode(&m)
+	if f, ok := t.FieldByName("Enabled"); ok && f.Type.Kind() == reflect.Bool {
+		m["enabled"] = true
+	}
+	for k, v := range m {
+		if v == nil {
+			m[k] = []any{}
+		}
+	}
+	return m
+}
+
+func setField(f *frame, op, field string, vals []string) error {
+	ft, ok := config.FieldType(f.typ, field)
+	if !ok {
+		return fmt.Errorf("unknown field %q (try 'get' to list fields)", field)
+	}
+	parts := strings.Split(field, ".")
+	obj := f.obj
+	for _, p := range parts[:len(parts)-1] {
+		nx, ok := obj[p].(map[string]any)
+		if !ok {
+			nx = map[string]any{}
+			obj[p] = nx
+		}
+		obj = nx
+	}
+	last := parts[len(parts)-1]
+	if op == "unset" {
+		switch ft.Kind() {
+		case reflect.Slice:
+			obj[last] = []any{}
+		case reflect.Bool:
+			obj[last] = false
+		case reflect.Int, reflect.Float64:
+			obj[last] = 0
+		default:
+			obj[last] = ""
+		}
+		return nil
+	}
+	switch ft.Kind() {
+	case reflect.String:
+		obj[last] = strings.Join(vals, " ")
+	case reflect.Int:
+		n, err := strconv.Atoi(vals[0])
+		if err != nil {
+			return fmt.Errorf("%s expects an integer", field)
+		}
+		obj[last] = n
+	case reflect.Float64:
+		n, err := strconv.ParseFloat(vals[0], 64)
+		if err != nil {
+			return fmt.Errorf("%s expects a number", field)
+		}
+		obj[last] = n
+	case reflect.Bool:
+		switch strings.ToLower(vals[0]) {
+		case "enable", "true", "yes", "on", "1":
+			obj[last] = true
+		case "disable", "false", "no", "off", "0":
+			obj[last] = false
+		default:
+			return fmt.Errorf("%s expects enable|disable", field)
+		}
+	case reflect.Slice:
+		if ft.Elem().Kind() != reflect.String {
+			return fmt.Errorf("%s is a table: use 'config %s'", field, field)
+		}
+		cur := []any{}
+		if a, ok := obj[last].([]any); ok && op != "set" {
+			cur = a
+		}
+		switch op {
+		case "set", "append":
+			for _, v := range vals {
+				cur = append(cur, v)
+			}
+		case "unselect":
+			rm := map[string]bool{}
+			for _, v := range vals {
+				rm[v] = true
+			}
+			var n []any
+			for _, v := range cur {
+				if !rm[fmt.Sprint(v)] {
+					n = append(n, v)
+				}
+			}
+			cur = n
+			if cur == nil {
+				cur = []any{}
+			}
+		}
+		obj[last] = cur
+	default:
+		return fmt.Errorf("%s cannot be set directly", field)
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- printing
