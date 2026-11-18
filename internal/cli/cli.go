@@ -569,3 +569,23 @@ func setField(f *frame, op, field string, vals []string) error {
 }
 
 // ---------------------------------------------------------------- printing
+
+func fmtValue(v any) string {
+	switch x := v.(type) {
+	case []any:
+		var p []string
+		for _, e := range x {
+			p = append(p, quoteIf(fmt.Sprint(e)))
+		}
+		return strings.Join(p, " ")
+	case bool:
+		if x {
+			return "enable"
+		}
+		return "disable"
+	case string:
+		return quoteIf(x)
+	default:
+		return fmt.Sprint(x)
+	}
+}
