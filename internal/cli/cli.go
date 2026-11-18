@@ -589,3 +589,83 @@ func fmtValue(v any) string {
 		return fmt.Sprint(x)
 	}
 }
+
+func quoteIf(s string) string {
+	if s == "" || strings.ContainsAny(s, " \t\"'") {
+		return strconv.Quote(s)
+	}
+	return s
+}
+
+func isZero(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return x == ""
+	case bool:
+		return !x
+	case json.Number:
+		return x.String() == "0"
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		for _, e := range x {
+			if !isZero(e) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+var secretKeys = map[string]bool{"psk": true, "private_key": true, "preshared_key": true, "password": true, "token": true}
+
+func printObject(w io.Writer, m map[string]any, t reflect.Type, depth int, all bool, path string) {
+	ind := strings.Repeat("    ", depth)
+	for i := 0; i < t.NumField(); i++ {
+		sf := t.Field(i)
+		name := strings.Split(sf.Tag.Get("json"), ",")[0]
+		if path != "" {
+			if _, sub := config.SectionByPath(path + "." + name); sub {
+				continue
+			}
+		}
+		v := m[name]
+		if !all && isZero(v) && sf.Type.Kind() != reflect.Bool {
+			continue
+		}
+		if !all && sf.Type.Kind() == reflect.Bool && v == false {
+			if name != "enabled" {
+				continue
+			}
+		}
+		switch {
+		case sf.Type.Kind() == reflect.Struct:
+			sub, _ := v.(map[string]any)
+			if !all && isZero(sub) {
+				continue
+			}
+			fmt.Fprintf(w, "%sconfig %s\n", ind, name)
+			printObject(w, sub, sf.Type, depth+1, all, "")
+			fmt.Fprintf(w, "%send\n", ind)
+		case sf.Type.Kind() == reflect.Slice && sf.Type.Elem().Kind() == reflect.Struct:
+			arr, _ := v.([]any)
+			if len(arr) == 0 && !all {
+				continue
+			}
+			fmt.Fprintf(w, "%sconfig %s\n", ind, name)
+			for _, it := range arr {
+				printItem(w, it.(map[string]any), sf.Type.Elem(), "name", depth+1, all)
+			}
+			fmt.Fprintf(w, "%send\n", ind)
+		default:
+			val := fmtValue(v)
+			if secretKeys[name] && !isZero(v) {
+				val = "ENC ******"
+			}
+			fmt.Fprintf(w, "%sset %s %s\n", ind, name, val)
+		}
+	}
+}
