@@ -283,3 +283,180 @@ func keyOf(v any) string {
 	}
 	return fmt.Sprint(v)
 }
+
+// configCmd handles commands valid inside config mode; false = not handled.
+func (s *Session) configCmd(ctx context.Context, args []string, w io.Writer) bool {
+	f := s.stack[len(s.stack)-1]
+	fail := func(e string, a ...any) bool { fmt.Fprintf(w, "\x1b[31m"+e+"\x1b[0m\n", a...); return true }
+	switch args[0] {
+	case "edit":
+		if !f.coll {
+			return fail("edit is only valid in a table")
+		}
+		if len(args) != 2 {
+			return fail("usage: edit <%s>", f.key)
+		}
+		key := args[1]
+		arr := f.get()
+		var item map[string]any
+		for _, it := range arr {
+			if m, ok := it.(map[string]any); ok && keyOf(m[f.key]) == key {
+				item = m
+			}
+		}
+		if item == nil {
+			if f.autoID && key == "0" {
+				max := 0
+				for _, it := range arr {
+					if n, err := strconv.Atoi(keyOf(it.(map[string]any)[f.key])); err == nil && n > max {
+						max = n
+					}
+				}
+				key = strconv.Itoa(max + 1)
+			}
+			if f.path != "" {
+				item = config.Template(f.path)
+			} else {
+				item = zeroMap(f.typ)
+			}
+			if f.autoID {
+				n, _ := strconv.Atoi(key)
+				item[f.key] = n
+			} else {
+				item[f.key] = key
+			}
+			f.set(append(arr, item))
+			fmt.Fprintf(w, "new entry '%s' added\n", key)
+		}
+		s.stack = append(s.stack, &frame{label: key, typ: f.typ, obj: item, path: f.path})
+	case "delete":
+		if !f.coll || len(args) != 2 {
+			return fail("usage: delete <%s>", f.key)
+		}
+		arr := f.get()
+		for i, it := range arr {
+			if keyOf(it.(map[string]any)[f.key]) == args[1] {
+				f.set(append(arr[:i:i], arr[i+1:]...))
+				return true
+			}
+		}
+		return fail("entry not found: %s", args[1])
+	case "move":
+		if !f.coll || len(args) != 4 || (args[2] != "before" && args[2] != "after") {
+			return fail("usage: move <key> before|after <key>")
+		}
+		arr := f.get()
+		idx, ref := -1, -1
+		for i, it := range arr {
+			k := keyOf(it.(map[string]any)[f.key])
+			if k == args[1] {
+				idx = i
+			}
+		}
+		if idx < 0 {
+			return fail("entry not found: %s", args[1])
+		}
+		it := arr[idx]
+		arr = append(arr[:idx:idx], arr[idx+1:]...)
+		for i, x := range arr {
+			if keyOf(x.(map[string]any)[f.key]) == args[3] {
+				ref = i
+			}
+		}
+		if ref < 0 {
+			return fail("entry not found: %s", args[3])
+		}
+		if args[2] == "after" {
+			ref++
+		}
+		arr = append(arr[:ref], append([]any{it}, arr[ref:]...)...)
+		f.set(arr)
+	case "set", "unset", "append", "unselect":
+		if f.coll {
+			return fail("use 'edit <%s>' first", f.key)
+		}
+		if len(args) < 2 || (args[0] != "unset" && len(args) < 3) {
+			return fail("usage: %s <field> <value...>", args[0])
+		}
+		if err := setField(f, args[0], args[1], args[2:]); err != nil {
+			return fail("%v", err)
+		}
+	case "config":
+		if f.coll || len(args) != 2 {
+			return fail("usage: config <table-field> (inside an entry)")
+		}
+		ft, ok := config.FieldType(f.typ, args[1])
+		if !ok || ft.Kind() != reflect.Slice || ft.Elem().Kind() != reflect.Struct {
+			return fail("%s is not a table", args[1])
+		}
+		obj, field := f.obj, args[1]
+		s.stack = append(s.stack, &frame{label: field, typ: ft.Elem(), coll: true, key: "name", cfg: true,
+			get: func() []any { a, _ := obj[field].([]any); return a },
+			set: func(a []any) { obj[field] = a }})
+	case "show", "get":
+		if len(args) > 1 && args[1] != "full" {
+			return false
+		}
+		if f.coll {
+			for _, it := range f.get() {
+				printItem(w, it.(map[string]any), f.typ, f.key, 1, args[0] == "get" || len(args) > 1)
+			}
+		} else {
+			printObject(w, f.obj, f.typ, 1, args[0] == "get" || len(args) > 1, f.path)
+		}
+	case "next":
+		if f.coll || len(s.stack) < 2 {
+			return fail("next is only valid inside an entry")
+		}
+		if errs := s.validateWork(); len(errs) > 0 && len(s.stack) == 2 {
+			for _, e := range errs {
+				fmt.Fprintf(w, "\x1b[33m  %s\x1b[0m\n", e.Error())
+			}
+			return fail("entry not saved: fix the errors above (or 'abort')")
+		}
+		s.stack = s.stack[:len(s.stack)-1]
+	case "end":
+		for len(s.stack) > 0 {
+			top := s.stack[len(s.stack)-1]
+			if len(s.stack) > 1 && top.cfg {
+				s.stack = s.stack[:len(s.stack)-1]
+				return true
+			}
+			if len(s.stack) == 1 {
+				c, err := config.FromMap(s.work)
+				if err != nil {
+					return fail("%v", err)
+				}
+				errs, err := s.env.Store.ReplaceCandidate(s.env.User, c, "cli")
+				if err != nil {
+					return fail("%v", err)
+				}
+				if len(errs) > 0 {
+					for _, e := range errs {
+						fmt.Fprintf(w, "\x1b[33m  %s\x1b[0m\n", e.Error())
+					}
+					return fail("configuration not applied to the candidate; fix the errors or 'abort'")
+				}
+				if s.env.Store.Dirty() {
+					fmt.Fprintln(w, "candidate updated - run 'execute commit' to apply")
+				}
+			}
+			s.stack = s.stack[:len(s.stack)-1]
+		}
+		s.work = nil
+	case "abort":
+		s.stack, s.work = nil, nil
+		fmt.Fprintln(w, "changes discarded")
+	default:
+		return false
+	}
+	return true
+}
+
+func (s *Session) validateWork() config.Errors {
+	c, err := config.FromMap(s.work)
+	if err != nil {
+		return config.Errors{{Path: "*", Msg: err.Error()}}
+	}
+	return config.Validate(c)
+}
