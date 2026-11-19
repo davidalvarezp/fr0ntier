@@ -669,3 +669,40 @@ func printObject(w io.Writer, m map[string]any, t reflect.Type, depth int, all b
 		}
 	}
 }
+
+func printItem(w io.Writer, m map[string]any, t reflect.Type, key string, depth int, all bool) {
+	ind := strings.Repeat("    ", depth)
+	k := keyOf(m[key])
+	if _, isStr := m[key].(string); isStr {
+		k = strconv.Quote(k) // FortiOS style: edit "name", edit 3
+	}
+	fmt.Fprintf(w, "%sedit %s\n", ind, k)
+	cp := map[string]any{}
+	for k, v := range m {
+		if k != key {
+			cp[k] = v
+		}
+	}
+	printObject(w, cp, t, depth+1, all, "")
+	fmt.Fprintf(w, "%snext\n", ind)
+}
+
+func (s *Session) show(args []string, w io.Writer) error {
+	cand := config.ToMap(s.env.Store.Candidate())
+	if len(args) == 0 || args[0] == "full-configuration" {
+		for _, sec := range config.Sections {
+			s.showSection(w, cand, sec, "", len(args) > 0)
+		}
+		return nil
+	}
+	sec, n, ok := matchSection(args)
+	if !ok {
+		return fmt.Errorf("unknown section %q", strings.Join(args, " "))
+	}
+	key := ""
+	if n < len(args) {
+		key = args[n]
+	}
+	s.showSection(w, cand, sec, key, false)
+	return nil
+}
