@@ -844,3 +844,127 @@ func (s *Session) candidates(line string) []string {
 	}
 	return nil
 }
+
+func (s *Session) valueHints(field string) []string {
+	c := s.env.Store.Candidate()
+	var out []string
+	switch {
+	case strings.Contains(field, "intf") || field == "interfaces" || field == "interface" || field == "parent" || field == "members" || field == "underlay":
+		for _, i := range c.AllInterfaces() {
+			out = append(out, i.Name)
+		}
+		for _, z := range c.Zones {
+			out = append(out, z.Name)
+		}
+		out = append(out, "any")
+	case strings.HasSuffix(field, "addr"):
+		out = append(out, "all")
+		for _, a := range c.Addresses {
+			out = append(out, a.Name)
+		}
+		for _, a := range c.AddressGroups {
+			out = append(out, a.Name)
+		}
+	case field == "service":
+		for _, a := range c.Services {
+			out = append(out, a.Name)
+		}
+		for _, a := range c.ServiceGroups {
+			out = append(out, a.Name)
+		}
+	case field == "schedule":
+		out = append(out, "always")
+		for _, a := range c.Schedules {
+			out = append(out, a.Name)
+		}
+	case field == "action":
+		out = []string{"accept", "deny", "reject"}
+	case field == "mode":
+		out = []string{"dhcp", "none", "static"}
+	case field == "role":
+		out = []string{"dmz", "lan", "mgmt", "undefined", "vpn", "wan"}
+	case field == "allow_access":
+		out = []string{"dhcp", "dns", "https", "ntp", "ping", "prometheus", "ssh"}
+	case field == "type":
+		out = []string{"bridge", "physical", "vlan", "wifi", "subnet", "range", "fqdn", "A", "AAAA", "CNAME", "TXT", "MX", "PTR", "SRV"}
+	case field == "protocol":
+		out = []string{"icmp", "icmpv6", "ip", "tcp", "tcp/udp", "udp"}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func fieldPaths(t reflect.Type, prefix string) []string {
+	var out []string
+	for i := 0; i < t.NumField(); i++ {
+		sf := t.Field(i)
+		n := prefix + strings.Split(sf.Tag.Get("json"), ",")[0]
+		if sf.Type.Kind() == reflect.Struct {
+			out = append(out, fieldPaths(sf.Type, n+".")...)
+			continue
+		}
+		if sf.Type.Kind() == reflect.Slice && sf.Type.Elem().Kind() == reflect.Struct {
+			continue
+		}
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (s *Session) complete(line string) (string, []string) {
+	cands := s.candidates(line)
+	cur := ""
+	if !strings.HasSuffix(line, " ") {
+		if w := Tokenize(line); len(w) > 0 {
+			cur = w[len(w)-1]
+		}
+	}
+	var m []string
+	for _, c := range cands {
+		if strings.HasPrefix(c, cur) {
+			m = append(m, c)
+		}
+	}
+	if len(m) == 1 {
+		return m[0][len(cur):] + " ", m
+	}
+	if len(m) > 1 {
+		p := m[0]
+		for _, x := range m[1:] {
+			for !strings.HasPrefix(x, p) {
+				p = p[:len(p)-1]
+			}
+		}
+		if len(p) > len(cur) {
+			return p[len(cur):], m
+		}
+	}
+	return "", m
+}
+
+func (s *Session) help(line string) []string {
+	_, m := s.complete(line)
+	return m
+}
+
+// ---------------------------------------------------------------- get
+
+func human(b float64) string {
+	u := []string{"B", "KB", "MB", "GB", "TB"}
+	i := 0
+	for b >= 1024 && i < len(u)-1 {
+		b /= 1024
+		i++
+	}
+	return fmt.Sprintf("%.1f %s", b, u[i])
+}
+
+func (s *Session) metric(name string) (float64, bool) {
+	for _, x := range s.env.Mon.Latest() {
+		if x.Name == name && len(x.Labels) == 0 {
+			return x.Value, true
+		}
+	}
+	return 0, false
+}
