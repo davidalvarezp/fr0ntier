@@ -754,3 +754,93 @@ var commandTree = map[string][]string{
 	"execute revision":              {"diff", "list"},
 	"execute commit":                {"confirm"},
 }
+
+func (s *Session) candidates(line string) []string {
+	words := Tokenize(line)
+	if len(s.stack) > 0 {
+		f := s.stack[len(s.stack)-1]
+		if len(words) == 0 || (len(words) == 1 && !strings.HasSuffix(line, " ")) {
+			if f.coll {
+				return []string{"abort", "delete", "edit", "end", "get", "move", "show"}
+			}
+			return []string{"abort", "append", "config", "end", "get", "next", "set", "show", "unselect", "unset"}
+		}
+		switch words[0] {
+		case "edit", "delete", "move":
+			if f.coll {
+				var keys []string
+				for _, it := range f.get() {
+					keys = append(keys, keyOf(it.(map[string]any)[f.key]))
+				}
+				if words[0] == "move" && len(words) >= 2 && (len(words) > 2 || strings.HasSuffix(line, " ")) && len(words) <= 3 {
+					if len(words) == 2 || (len(words) == 3 && !strings.HasSuffix(line, " ")) {
+						return []string{"after", "before"}
+					}
+				}
+				return keys
+			}
+		case "set", "unset", "append", "unselect":
+			if !f.coll && (len(words) == 1 || (len(words) == 2 && !strings.HasSuffix(line, " "))) {
+				return fieldPaths(f.typ, "")
+			}
+			if len(words) >= 2 {
+				if ft, ok := config.FieldType(f.typ, words[1]); ok && ft.Kind() == reflect.Bool {
+					return []string{"disable", "enable"}
+				}
+				return s.valueHints(words[1])
+			}
+		case "config":
+			var out []string
+			for i := 0; i < f.typ.NumField(); i++ {
+				sf := f.typ.Field(i)
+				if sf.Type.Kind() == reflect.Slice && sf.Type.Elem().Kind() == reflect.Struct {
+					out = append(out, strings.Split(sf.Tag.Get("json"), ",")[0])
+				}
+			}
+			return out
+		}
+		return nil
+	}
+	ctxWords := words
+	if !strings.HasSuffix(line, " ") && len(ctxWords) > 0 {
+		ctxWords = ctxWords[:len(ctxWords)-1]
+	}
+	k := strings.Join(ctxWords, " ")
+	if len(ctxWords) >= 1 && (ctxWords[0] == "config" || ctxWords[0] == "show") {
+		prefix := strings.Join(ctxWords[1:], " ")
+		seen := map[string]bool{}
+		var out []string
+		if ctxWords[0] == "show" && len(ctxWords) == 1 {
+			out = append(out, "full-configuration")
+		}
+		for _, sec := range cliSections() {
+			w := strings.Fields(sec.CLI)
+			pw := strings.Fields(prefix)
+			if len(pw) < len(w) && strings.Join(w[:len(pw)], " ") == prefix {
+				if nx := w[len(pw)]; !seen[nx] {
+					seen[nx] = true
+					out = append(out, nx)
+				}
+			}
+		}
+		return out
+	}
+	if opts, ok := commandTree[k]; ok {
+		return opts
+	}
+	if k == "diagnose sniffer packet" || k == "diagnose sys session list" {
+		var out []string
+		for _, ii := range s.env.Store.Running().AllInterfaces() {
+			out = append(out, ii.Name)
+		}
+		return append(out, "any")
+	}
+	if k == "execute rollback" || k == "execute load-revision" || k == "execute revision diff" {
+		var out []string
+		for _, v := range s.env.Store.Versions() {
+			out = append(out, strconv.Itoa(v.ID))
+		}
+		return out
+	}
+	return nil
+}
