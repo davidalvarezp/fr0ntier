@@ -968,3 +968,20 @@ func (s *Session) metric(name string) (float64, bool) {
 	}
 	return 0, false
 }
+
+func run(ctx context.Context, w io.Writer, name string, args ...string) error {
+	if _, err := exec.LookPath(name); err != nil {
+		return fmt.Errorf("%s is not installed", name)
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdout, cmd.Stderr = w, w
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		fmt.Fprintln(w, "^C")
+		return nil
+	}
+	return err
+}
+
+func tab(w io.Writer) *tabwriter.Writer { return tabwriter.NewWriter(w, 2, 4, 2, ' ', 0) }
