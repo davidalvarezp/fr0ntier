@@ -706,3 +706,51 @@ func (s *Session) show(args []string, w io.Writer) error {
 	s.showSection(w, cand, sec, key, false)
 	return nil
 }
+
+func (s *Session) showSection(w io.Writer, m map[string]any, sec config.Section, key string, all bool) {
+	parent, last := walkMap(m, sec.Path)
+	t, _ := config.ElemType(sec.Path)
+	fmt.Fprintf(w, "config %s\n", sec.CLI)
+	if sec.Collection {
+		arr, _ := parent[last].([]any)
+		for _, it := range arr {
+			im := it.(map[string]any)
+			if key == "" || keyOf(im[sec.Key]) == key {
+				printItem(w, im, t, sec.Key, 1, all)
+			}
+		}
+	} else {
+		obj, _ := parent[last].(map[string]any)
+		printObject(w, obj, t, 1, all, sec.Path)
+	}
+	fmt.Fprintln(w, "end")
+}
+
+// ---------------------------------------------------------------- completion & help
+
+var commandTree = map[string][]string{
+	"":                              {"config", "diagnose", "execute", "exit", "get", "help", "show"},
+	"get":                           {"dhcp", "dns", "monitor", "router", "system", "vpn"},
+	"get system":                    {"arp", "interface", "performance", "status"},
+	"get router":                    {"info"},
+	"get router info":               {"gateway", "routing-table"},
+	"get router info routing-table": {"all"},
+	"get vpn":                       {"status"},
+	"get dhcp":                      {"lease"},
+	"get dns":                       {"statistics"},
+	"get monitor":                   {"alerts"},
+	"diagnose":                      {"debug", "dns", "firewall", "hardware", "netlink", "sniffer", "sys", "vpn"},
+	"diagnose sniffer":              {"packet"},
+	"diagnose sys":                  {"session", "top"},
+	"diagnose sys session":          {"clear", "list", "stat"},
+	"diagnose firewall":             {"analyze", "counters", "policy-lookup", "ruleset"},
+	"diagnose hardware":             {"smart", "sysinfo", "temperature"},
+	"diagnose vpn":                  {"ipsec", "openvpn", "wireguard"},
+	"diagnose dns":                  {"blocklist-update", "cache-flush", "check", "lookup", "stats"},
+	"diagnose netlink":              {"interface", "neighbor"},
+	"diagnose netlink interface":    {"list"},
+	"diagnose debug":                {"log", "service"},
+	"execute":                       {"backup", "commit", "confirm", "diff", "discard", "factoryreset", "load-revision", "nslookup", "ping", "ping6", "reboot", "revision", "rollback", "shell", "shutdown", "traceroute"},
+	"execute revision":              {"diff", "list"},
+	"execute commit":                {"confirm"},
+}
