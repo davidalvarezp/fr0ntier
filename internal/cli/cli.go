@@ -1340,3 +1340,192 @@ func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
 }
 
 // ---------------------------------------------------------------- execute
+
+func (s *Session) execute(ctx context.Context, a []string, w io.Writer) error {
+	if len(a) == 0 {
+		return errors.New("incomplete command (try 'execute ?')")
+	}
+	writeCmd := map[string]bool{"commit": true, "confirm": true, "discard": true, "rollback": true, "load-revision": true, "reboot": true, "shutdown": true, "factoryreset": true, "backup": true}
+	if writeCmd[a[0]] && !auth.Can(s.env.Role, "write") {
+		return errPerm
+	}
+	switch a[0] {
+	case "ping", "ping6":
+		if len(a) < 2 {
+			return errors.New("usage: execute ping <host> [count]")
+		}
+		count := "5"
+		if len(a) > 2 {
+			count = a[2]
+		}
+		args := []string{"-c", count, "-W", "2", a[1]}
+		if a[0] == "ping6" {
+			args = append([]string{"-6"}, args...)
+		}
+		return run(ctx, w, "ping", args...)
+	case "traceroute":
+		if len(a) < 2 {
+			return errors.New("usage: execute traceroute <host>")
+		}
+		if _, err := exec.LookPath("traceroute"); err == nil {
+			return run(ctx, w, "traceroute", "-n", "-w", "2", a[1])
+		}
+		return run(ctx, w, "tracepath", "-n", a[1])
+	case "nslookup":
+		if len(a) < 2 {
+			return errors.New("usage: execute nslookup <name>")
+		}
+		return s.diagnose(ctx, []string{"dns", "lookup", a[1]}, w)
+	case "commit":
+		cfg := s.env.Store.Running().System.Commit
+		confirm := 0
+		if cfg.ConfirmByDefault {
+			confirm = cfg.ConfirmTimeoutMin
+		}
+		rest := a[1:]
+		if len(rest) >= 2 && rest[0] == "confirm" {
+			confirm, _ = strconv.Atoi(rest[1])
+			rest = rest[2:]
+		} else if len(rest) >= 1 && rest[0] == "noconfirm" {
+			confirm = 0
+			rest = rest[1:]
+		}
+		if !s.env.Store.Dirty() {
+			fmt.Fprintln(w, "nothing to commit: candidate equals running configuration")
+			return nil
+		}
+		for _, d := range config.Diff(s.env.Store.Running(), s.env.Store.Candidate()) {
+			fmt.Fprintf(w, "  %-9s %s %s\n", d.Kind, d.Title, d.Key)
+		}
+		res, err := s.env.Engine.Commit(engine.CommitOptions{User: s.env.User, Comment: strings.Join(rest, " "), ConfirmMin: confirm})
+		if err != nil {
+			var ve config.Errors
+			if errors.As(err, &ve) {
+				for _, e := range ve {
+					fmt.Fprintf(w, "  %s\n", e.Error())
+				}
+				return errors.New("commit failed: validation errors")
+			}
+			return fmt.Errorf("commit failed: %v", err)
+		}
+		fmt.Fprintf(w, "\x1b[32mcommit complete: version %d\x1b[0m\n", res.Version.ID)
+		for _, n := range res.Notes {
+			fmt.Fprintf(w, "note: %s\n", n)
+		}
+		if res.Pending != nil {
+			fmt.Fprintf(w, "\x1b[33mconfirm within %d min with 'execute confirm' or the firewall rolls back to v%d\x1b[0m\n", confirm, res.Pending.Previous)
+		}
+		return nil
+	case "confirm":
+		if err := s.env.Engine.Confirm(s.env.User); err != nil {
+			return err
+		}
+		fmt.Fprintln(w, "commit confirmed")
+		return nil
+	case "discard":
+		if err := s.env.Store.Discard(s.env.User); err != nil {
+			return err
+		}
+		fmt.Fprintln(w, "candidate reset to running configuration")
+		return nil
+	case "diff":
+		d := config.Diff(s.env.Store.Running(), s.env.Store.Candidate())
+		if len(d) == 0 {
+			fmt.Fprintln(w, "no differences")
+		}
+		printDiff(w, d)
+		return nil
+	case "revision":
+		if len(a) >= 2 && a[1] == "list" {
+			tw := tab(w)
+			fmt.Fprintln(tw, "ID\tDATE\tUSER\tKIND\tSTATUS\tCOMMENT")
+			for _, v := range s.env.Store.Versions() {
+				fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", v.ID, v.Time.Local().Format("2006-01-02 15:04:05"), v.User, v.Kind, v.Status, v.Comment)
+			}
+			return tw.Flush()
+		}
+		if len(a) == 4 && a[1] == "diff" {
+			x, _ := strconv.Atoi(a[2])
+			y, _ := strconv.Atoi(a[3])
+			ca, _, err1 := s.env.Store.Version(x)
+			cb, _, err2 := s.env.Store.Version(y)
+			if err1 != nil || err2 != nil {
+				return errors.New("unknown version")
+			}
+			printDiff(w, config.Diff(ca, cb))
+			return nil
+		}
+		return errors.New("usage: execute revision list | diff <a> <b>")
+	case "rollback":
+		if len(a) != 2 {
+			return errors.New("usage: execute rollback <version>")
+		}
+		v, _ := strconv.Atoi(a[1])
+		t := s.t
+		if t != nil && !t.Confirm(ctx, fmt.Sprintf("Roll back the running configuration to v%d?", v)) {
+			return nil
+		}
+		res, err := s.env.Engine.Rollback(s.env.User, v)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "rolled back: now running v%d (copy of v%d)\n", res.Version.ID, v)
+		return nil
+	case "load-revision":
+		if len(a) != 2 {
+			return errors.New("usage: execute load-revision <version>")
+		}
+		v, _ := strconv.Atoi(a[1])
+		c, _, err := s.env.Store.Version(v)
+		if err != nil {
+			return err
+		}
+		errs, err := s.env.Store.ReplaceCandidate(s.env.User, c, "load-revision")
+		if err != nil {
+			return err
+		}
+		if len(errs) > 0 {
+			return errs
+		}
+		fmt.Fprintf(w, "v%d loaded into the candidate - review with 'execute diff', then 'execute commit'\n", v)
+		return nil
+	case "backup":
+		p, err := s.env.Backup()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "backup written to %s\n", p)
+		return nil
+	case "reboot", "shutdown":
+		if s.t != nil && !s.t.Confirm(ctx, "This operation will "+a[0]+" the system. Do you want to continue?") {
+			return nil
+		}
+		if a[0] == "reboot" {
+			return run(ctx, w, "systemctl", "reboot")
+		}
+		return run(ctx, w, "systemctl", "poweroff")
+	case "factoryreset":
+		if !auth.Can(s.env.Role, "super") {
+			return errPerm
+		}
+		if s.t != nil && !s.t.Confirm(ctx, "This will reset the configuration to factory defaults. Continue?") {
+			return nil
+		}
+		return s.env.Factory(s.env.User)
+	case "shell":
+		if !auth.Can(s.env.Role, "super") {
+			return errPerm
+		}
+		if s.t == nil {
+			return errors.New("shell requires an interactive terminal")
+		}
+		fmt.Fprintln(w, "\x1b[33mEntering system shell - every action is audited. Type 'exit' to return.\x1b[0m")
+		if s.env.Audit != nil {
+			s.env.Audit(s.env.User, "[shell session started]")
+		}
+		err := s.t.Shell(ctx)
+		fmt.Fprintln(w, "\nback to Vixia CLI")
+		return err
+	}
+	return fmt.Errorf("unknown execute command %q", a[0])
+}
