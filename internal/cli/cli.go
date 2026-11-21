@@ -1529,3 +1529,26 @@ func (s *Session) execute(ctx context.Context, a []string, w io.Writer) error {
 	}
 	return fmt.Errorf("unknown execute command %q", a[0])
 }
+
+func printDiff(w io.Writer, d []config.DiffEntry) {
+	for _, e := range d {
+		col := map[string]string{"added": "32", "removed": "31", "modified": "33", "reordered": "36"}[e.Kind]
+		fmt.Fprintf(w, "\x1b[%sm%-9s\x1b[0m %s %s\n", col, e.Kind, e.Title, e.Key)
+		for _, f := range e.Fields {
+			fmt.Fprintf(w, "            %s: %q -> %q\n", f.Field, f.Old, f.New)
+		}
+	}
+}
+
+// RunOnce executes a single non-interactive command (REST "cli" endpoint).
+func RunOnce(ctx context.Context, env Env, line string) string {
+	var b bytes.Buffer
+	s := &Session{env: env}
+	if fs := strings.Fields(line); len(fs) > 0 && (fs[0] == "config" || (fs[0] == "execute" && len(fs) > 1 && (fs[1] == "shell" || fs[1] == "reboot" || fs[1] == "shutdown" || fs[1] == "factoryreset" || fs[1] == "rollback"))) {
+		return "this command requires the interactive terminal\n"
+	}
+	s.Exec(ctx, line, &b)
+	return b.String()
+}
+
+var _ = netip.Addr{}
