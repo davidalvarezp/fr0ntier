@@ -985,3 +985,358 @@ func run(ctx context.Context, w io.Writer, name string, args ...string) error {
 }
 
 func tab(w io.Writer) *tabwriter.Writer { return tabwriter.NewWriter(w, 2, 4, 2, ' ', 0) }
+
+func (s *Session) get(ctx context.Context, a []string, w io.Writer) error {
+	k := strings.Join(a, " ")
+	run_ := s.env.Store.Running()
+	switch k {
+	case "system status":
+		h := hw.Detect()
+		av, _ := s.env.Store.ActiveVersion()
+		up, _ := s.metric("vixia_uptime_seconds")
+		tw := tab(w)
+		fmt.Fprintf(tw, "Version:\tVixia %s (%s)\n", version.Version, version.Commit)
+		fmt.Fprintf(tw, "Author:\tBy dap - https://davidalvarezp.com\n")
+		fmt.Fprintf(tw, "Hostname:\t%s\n", run_.System.Hostname)
+		fmt.Fprintf(tw, "Model:\t%s\n", h.Model)
+		fmt.Fprintf(tw, "Serial:\t%s\n", h.Serial)
+		fmt.Fprintf(tw, "CPU:\t%d x %s (%s)\n", h.CPUs, h.CPUModel, h.Arch)
+		fmt.Fprintf(tw, "Memory:\t%s\n", human(float64(h.MemTotal)))
+		fmt.Fprintf(tw, "OS / Kernel:\t%s / %s\n", h.OS, h.Kernel)
+		fmt.Fprintf(tw, "Uptime:\t%s\n", (time.Duration(up) * time.Second).String())
+		fmt.Fprintf(tw, "Running config:\tv%d (%s by %s)\n", av.ID, av.Time.Local().Format("2006-01-02 15:04"), av.User)
+		fmt.Fprintf(tw, "Candidate:\t%s\n", map[bool]string{true: "has uncommitted changes", false: "in sync"}[s.env.Store.Dirty()])
+		if p := s.env.Engine.Pending(); p != nil {
+			fmt.Fprintf(tw, "Pending confirm:\tv%d until %s\n", p.Version, p.Deadline.Local().Format("15:04:05"))
+		}
+		return tw.Flush()
+	case "system performance":
+		tw := tab(w)
+		for _, n := range []string{"vixia_cpu_usage_percent", "vixia_memory_used_percent", "vixia_load1", "vixia_load5", "vixia_load15",
+			"vixia_temperature_max_celsius", "vixia_cpu_frequency_mhz", "vixia_conntrack_entries", "vixia_conntrack_used_percent", "vixia_throttled_now"} {
+			if v, ok := s.metric(n); ok {
+				fmt.Fprintf(tw, "%s:\t%.2f\n", strings.TrimPrefix(n, "vixia_"), v)
+			}
+		}
+		return tw.Flush()
+	case "system interface":
+		tw := tab(w)
+		fmt.Fprintln(tw, "NAME\tKIND\tROLE\tSTATUS\tADDRESSES\tACCESS")
+		up := map[string]float64{}
+		for _, x := range s.env.Mon.Latest() {
+			if x.Name == "vixia_iface_up" {
+				up[x.Labels["iface"]] = x.Value
+			}
+		}
+		for _, i := range run_.AllInterfaces() {
+			st := "down"
+			if up[i.Name] == 1 {
+				st = "up"
+			}
+			if !i.Enabled {
+				st = "disabled"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", i.Name, i.Kind, i.Role, st, strings.Join(i.Addresses, ","), strings.Join(i.Access, ","))
+		}
+		return tw.Flush()
+	case "system arp":
+		return run(ctx, w, "ip", "neigh", "show")
+	case "router info routing-table all":
+		if err := run(ctx, w, "ip", "route", "show", "table", "main"); err != nil {
+			return err
+		}
+		return run(ctx, w, "ip", "-6", "route", "show", "table", "main")
+	case "router info gateway":
+		tw := tab(w)
+		fmt.Fprintln(tw, "IFACE\tTARGET\tSTATE\tRTT(ms)\tLOSS%\tDEMOTED")
+		for _, g := range s.env.Mon.GW.Status() {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%.1f\t%.0f\t%v\n", g.Iface, g.Target, map[bool]string{true: "up", false: "DOWN"}[g.Up], g.RTT, g.Loss, g.Demoted)
+		}
+		return tw.Flush()
+	case "vpn status":
+		wg, ov, is := s.env.Mon.Coll.VPNStatus()
+		tw := tab(w)
+		fmt.Fprintln(tw, "TYPE\tTUNNEL\tPEER\tSTATE\tENDPOINT\tRX\tTX")
+		for _, p := range wg {
+			fmt.Fprintf(tw, "wireguard\t%s\t%s\t%s\t%s\t%s\t%s\n", p.Tunnel, p.Peer, map[bool]string{true: "up", false: "down"}[p.Up], p.Endpoint, human(float64(p.RxBytes)), human(float64(p.TxBytes)))
+		}
+		for n, cl := range ov {
+			for _, c := range cl {
+				fmt.Fprintf(tw, "openvpn\t%s\t%s\tconnected\t%s\t%s\t%s\n", n, c.Name, c.Real, human(float64(c.RxBytes)), human(float64(c.TxBytes)))
+			}
+		}
+		for n, st := range is {
+			fmt.Fprintf(tw, "ipsec\t%s\t-\t%s\t-\t-\t-\n", n, st)
+		}
+		return tw.Flush()
+	case "dhcp lease":
+		tw := tab(w)
+		fmt.Fprintln(tw, "IP\tMAC\tHOSTNAME\tEXPIRES")
+		for _, l := range s.env.Mon.Leases() {
+			exp := "static"
+			if l.Expiry > 0 {
+				exp = time.Unix(l.Expiry, 0).Local().Format("2006-01-02 15:04")
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", l.IP, l.MAC, l.Hostname, exp)
+		}
+		return tw.Flush()
+	case "dns statistics":
+		return s.diagnose(ctx, []string{"dns", "stats"}, w)
+	case "monitor alerts":
+		tw := tab(w)
+		fmt.Fprintln(tw, "RULE\tSEVERITY\tSTATE\tSERIES\tVALUE\tSINCE")
+		for _, al := range s.env.Mon.Alerts.Active() {
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.2f\t%s\n", al.Rule, al.Severity, al.State, al.Series, al.Value, al.Since.Local().Format("15:04:05"))
+		}
+		return tw.Flush()
+	}
+	return fmt.Errorf("unknown get command %q", k)
+}
+
+// ---------------------------------------------------------------- diagnose
+
+func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
+	if len(a) == 0 {
+		return errors.New("incomplete command (try 'diagnose ?')")
+	}
+	k := strings.Join(a, " ")
+	switch {
+	case len(a) >= 3 && a[0] == "sniffer" && a[1] == "packet":
+		if !auth.Can(s.env.Role, "write") {
+			return errPerm
+		}
+		args := []string{"-l", "-n", "-e", "-i", a[2]}
+		count := "50"
+		rest := a[3:]
+		if len(rest) > 0 {
+			if _, err := strconv.Atoi(rest[len(rest)-1]); err == nil {
+				count = rest[len(rest)-1]
+				rest = rest[:len(rest)-1]
+			}
+		}
+		args = append(args, "-c", count)
+		if len(rest) > 0 {
+			args = append(args, strings.Fields(strings.Join(rest, " "))...)
+		}
+		fmt.Fprintf(w, "interfaces=[%s] filters=[%s] count=%s (Ctrl-C to stop)\n", a[2], strings.Join(rest, " "), count)
+		return run(ctx, w, "tcpdump", args...)
+	case k == "sys top":
+		return run(ctx, w, "top", "-b", "-n", "1", "-w", "160")
+	case len(a) >= 3 && a[0] == "sys" && a[1] == "session" && a[2] == "list":
+		ss, err := monitor.ReadSessions(ctx)
+		if err != nil {
+			return err
+		}
+		filter := ""
+		if len(a) > 3 {
+			filter = a[3]
+		}
+		tw := tab(w)
+		fmt.Fprintln(tw, "PROTO\tSTATE\tSOURCE\tDESTINATION\tNAT\tTX\tRX\tTTL")
+		n := 0
+		for _, x := range ss {
+			if filter != "" && x.Src != filter && x.Dst != filter {
+				continue
+			}
+			if n++; n > 200 {
+				break
+			}
+			nat := ""
+			if x.SNAT {
+				nat = "snat " + x.RDst
+			} else if x.DNAT {
+				nat = "dnat " + x.RSrc
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s:%d\t%s:%d\t%s\t%s\t%s\t%d\n", x.Proto, x.State, x.Src, x.SPort, x.Dst, x.DPort, nat, human(float64(x.TxBytes)), human(float64(x.RxBytes)), x.Timeout)
+		}
+		tw.Flush()
+		fmt.Fprintf(w, "total sessions: %d\n", len(ss))
+		return nil
+	case k == "sys session stat":
+		ss, err := monitor.ReadSessions(ctx)
+		if err != nil {
+			return err
+		}
+		m := map[string]int{}
+		for _, x := range ss {
+			m[x.Proto+" "+x.State]++
+		}
+		var keys []string
+		for x := range m {
+			keys = append(keys, x)
+		}
+		sort.Strings(keys)
+		for _, x := range keys {
+			fmt.Fprintf(w, "%-24s %d\n", x, m[x])
+		}
+		fmt.Fprintf(w, "total: %d\n", len(ss))
+		return nil
+	case k == "sys session clear":
+		if !auth.Can(s.env.Role, "write") {
+			return errPerm
+		}
+		return run(ctx, w, "conntrack", "-F")
+	case len(a) >= 5 && a[0] == "firewall" && a[1] == "policy-lookup":
+		q := analyze.Query{SrcIP: a[2], DstIP: a[3], Proto: a[4]}
+		if len(a) > 5 {
+			q.DstPort, _ = strconv.Atoi(a[5])
+		}
+		if len(a) > 6 {
+			q.InIntf = a[6]
+		}
+		r, err := analyze.Lookup(s.env.Store.Running(), q)
+		if err != nil {
+			return err
+		}
+		for _, st := range r.Steps {
+			mark := "  "
+			if st.Match {
+				mark = "=>"
+			}
+			fmt.Fprintf(w, "%s policy %-4d %-28s %s\n", mark, st.PolicyID, st.Name, st.Reason)
+		}
+		fmt.Fprintf(w, "\nin: %s  out: %s\n", r.InIntf, r.OutIntf)
+		if r.DNAT != "" {
+			fmt.Fprintf(w, "dnat: %s\n", r.DNAT)
+		}
+		if r.SNAT != "" {
+			fmt.Fprintf(w, "snat: %s\n", r.SNAT)
+		}
+		res := fmt.Sprintf("result: %s (%s)", strings.ToUpper(r.Action), r.Matched)
+		if r.Policy != nil {
+			res += fmt.Sprintf(" by policy %d %q", r.Policy.ID, r.Policy.Name)
+		}
+		fmt.Fprintln(w, res)
+		for _, x := range r.Warnings {
+			fmt.Fprintf(w, "note: %s\n", x)
+		}
+		return nil
+	case k == "firewall analyze":
+		f := analyze.Analyze(s.env.Store.Candidate(), s.env.Mon.Coll.PolicyHits())
+		if len(f) == 0 {
+			fmt.Fprintln(w, "no findings - rule base looks clean")
+		}
+		for _, x := range f {
+			col := map[string]string{"critical": "31", "warning": "33", "info": "36"}[x.Severity]
+			fmt.Fprintf(w, "\x1b[%sm%-8s\x1b[0m %-16s %s\n", col, x.Severity, x.Code, x.Message)
+		}
+		return nil
+	case k == "firewall ruleset":
+		return run(ctx, w, "nft", "list", "ruleset")
+	case k == "firewall counters":
+		tw := tab(w)
+		fmt.Fprintln(tw, "RULE\tPACKETS\tRATE(pps)")
+		rates := map[string]float64{}
+		for _, x := range s.env.Mon.Latest() {
+			if x.Name == "vixia_rule_packets_per_second" {
+				rates[x.Labels["rule"]] = x.Value
+			}
+		}
+		for _, x := range s.env.Mon.Latest() {
+			if x.Name == "vixia_rule_packets_total" {
+				fmt.Fprintf(tw, "%s\t%.0f\t%.1f\n", x.Labels["rule"], x.Value, rates[x.Labels["rule"]])
+			}
+		}
+		return tw.Flush()
+	case k == "hardware sysinfo":
+		b, _ := json.MarshalIndent(hw.Detect(), "", "  ")
+		fmt.Fprintln(w, string(b))
+		return nil
+	case k == "hardware temperature":
+		for _, x := range s.env.Mon.Latest() {
+			if x.Name == "vixia_temperature_celsius" {
+				fmt.Fprintf(w, "%-24s %.1f C\n", x.Labels["zone"], x.Value)
+			}
+		}
+		if th := hw.Throttled(); th >= 0 {
+			flags := []string{"under-voltage", "arm-frequency-capped", "throttled", "soft-temperature-limit"}
+			fmt.Fprintf(w, "throttled: 0x%x\n", th)
+			for i, f := range flags {
+				if th&(1<<i) != 0 {
+					fmt.Fprintf(w, "  NOW: %s\n", f)
+				}
+				if th&(1<<(16+i)) != 0 {
+					fmt.Fprintf(w, "  since boot: %s\n", f)
+				}
+			}
+		}
+		return nil
+	case k == "hardware smart":
+		for _, x := range s.env.Mon.Latest() {
+			if strings.HasPrefix(x.Name, "vixia_disk_") && x.Labels["device"] != "" && !strings.Contains(x.Name, "bytes") {
+				fmt.Fprintf(w, "%-8s %-28s %.2f\n", x.Labels["device"], strings.TrimPrefix(x.Name, "vixia_disk_"), x.Value)
+			}
+		}
+		return nil
+	case k == "vpn wireguard":
+		return run(ctx, w, "wg", "show")
+	case k == "vpn ipsec":
+		return run(ctx, w, "swanctl", "--list-sas", "--noprompt")
+	case k == "vpn openvpn":
+		for _, o := range s.env.Store.Running().OpenVPN {
+			fmt.Fprintf(w, "== %s\n", o.Name)
+			b, _ := os.ReadFile("/run/vixia/openvpn/" + o.Name + ".status")
+			w.Write(b)
+		}
+		return nil
+	case k == "dns stats":
+		r, err := monitor.DNSStats(ctx, "/run/vixia-dns/dns.sock")
+		if err != nil {
+			return fmt.Errorf("vixia-dns not reachable: %v", err)
+		}
+		fmt.Fprintf(w, "queries: %d  blocked: %d  cached: %d  local: %d  forwarded: %d  failed: %d  qps: %d\n", r.Total, r.Blocked, r.Cached, r.Local, r.Forwarded, r.Failed, r.QPS)
+		fmt.Fprintf(w, "last 24h: %d queries, %.1f%% blocked, cache hit %.1f%%, blocklist %d domains\n", r.Queries24h, r.BlockedPct, r.CacheHitPct, r.ListDomains)
+		for _, u := range r.Upstreams {
+			fmt.Fprintf(w, "upstream %-40s q=%d err=%d %.1fms healthy=%v\n", u.Spec, u.Queries, u.Errors, u.LatencyMs, u.Healthy)
+		}
+		fmt.Fprintln(w, "top blocked:")
+		for _, c := range r.TopBlocked {
+			fmt.Fprintf(w, "  %-50s %d\n", c.Key, c.Count)
+		}
+		return nil
+	case len(a) >= 3 && a[0] == "dns" && a[1] == "lookup":
+		t := "A"
+		if len(a) > 3 {
+			t = a[3]
+		}
+		var res map[string]any
+		if err := monitor.DNSGet(ctx, "/run/vixia-dns/dns.sock", "/resolve?name="+a[2]+"&type="+t, &res); err != nil {
+			return err
+		}
+		b, _ := json.MarshalIndent(res, "", "  ")
+		fmt.Fprintln(w, string(b))
+		return nil
+	case len(a) >= 3 && a[0] == "dns" && a[1] == "check":
+		var res map[string]any
+		if err := monitor.DNSGet(ctx, "/run/vixia-dns/dns.sock", "/check?name="+a[2], &res); err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "%s: blocked=%v %v\n", a[2], res["blocked"], res["reason"])
+		return nil
+	case k == "dns cache-flush":
+		var res map[string]any
+		return monitor.DNSPost(ctx, "/run/vixia-dns/dns.sock", "/cache/flush", &res)
+	case k == "dns blocklist-update":
+		var res map[string]any
+		if err := monitor.DNSPost(ctx, "/run/vixia-dns/dns.sock", "/lists/update", &res); err != nil {
+			return err
+		}
+		fmt.Fprintln(w, "blocklist update scheduled")
+		return nil
+	case k == "netlink interface list":
+		return run(ctx, w, "ip", "-br", "addr", "show")
+	case k == "netlink neighbor":
+		return run(ctx, w, "ip", "neigh", "show")
+	case len(a) >= 2 && a[0] == "debug" && a[1] == "log":
+		n := "100"
+		if len(a) > 2 {
+			n = a[2]
+		}
+		return run(ctx, w, "journalctl", "-u", "vixia", "-u", "vixia-dns", "-n", n, "--no-pager")
+	case len(a) == 3 && a[0] == "debug" && a[1] == "service":
+		return run(ctx, w, "systemctl", "status", "--no-pager", a[2])
+	}
+	return fmt.Errorf("unknown diagnose command %q", k)
+}
+
+// ---------------------------------------------------------------- execute
