@@ -31,3 +31,47 @@ The embedded time-series store keeps each series at four resolutions:
 
 Charts automatically use the finest tier covering the selected range. With an NVMe
 drive you can keep, for example, 7 days raw and 5 years hourly.
+
+## Logs and events
+
+| Stream | Source |
+|---|---|
+| `firewall` | policies with logging and the implicit deny, through **NFLOG** (or the kernel log) |
+| `dns` | every DNS query (written by the DNS server) |
+| `audit` | logins, configuration changes, commits, rollbacks, CLI commands, shell sessions |
+| `alert` | alert state changes |
+| `flow` | finished connections with bytes and duration (optional, *flow log*) |
+| `system` | daemon start, gateway up/down… |
+
+Logs are stored as JSON lines per day, compressed after the day ends and pruned by age
+and total size. **Monitoring → Firewall Log** and **Events & Audit** offer search,
+filters and a **live** mode.
+
+## Sessions and top talkers
+
+**Sessions** shows the conntrack table with NAT translations and byte counters.
+**Top Talkers** computes per-host and per-service throughput from conntrack deltas, so it
+keeps working with fast-path offload. Host names come from DHCP.
+
+## Alerts
+
+Alert rules compare a metric (optionally filtered by labels, e.g. `iface=port1`) with a
+threshold for a duration. Default rules cover CPU, memory, temperature, throttling, disk
+space, conntrack usage, gateway down and gateway loss. States: *pending → firing →
+resolved*. Notifiers: webhook (JSON), Slack, Discord, ntfy, Telegram and e-mail (SMTP
+STARTTLS/TLS). Each notifier has a **Test** button.
+
+## Exporters
+
+| Type | Data | Notes |
+|---|---|---|
+| Prometheus | metrics | own listener (e.g. `:9273/metrics`), optional bearer token and allowed scrapers; enable the `prometheus` access on the interface |
+| InfluxDB | metrics | v2 (org/bucket/token) or v1 (database, user/password), line protocol |
+| Graphite | metrics | plaintext TCP |
+| Syslog | events (+ metrics) | RFC 5424, RFC 3164, **CEF** or JSON over UDP, TCP (octet counting) or TLS — Wazuh, Graylog, QRadar, ArcSight, rsyslog… |
+| HTTP | events (+ metrics) | JSON, NDJSON, **Splunk HEC**, **Elasticsearch/OpenSearch bulk**, **Grafana Loki**; token, basic auth, custom header |
+| File | events (+ metrics) | daily JSONL files in a directory such as a NAS (NFS/SMB) or USB mount, with retention |
+
+Each exporter chooses its streams (`metrics`, `firewall`, `dns`, `audit`, `alert`,
+`flow`, `system`) and reports sent/error/dropped counters in the UI. See the
+[SIEM guide](../guides/siem.md) for ready-to-use examples.
