@@ -321,3 +321,26 @@ export async function crudPage(page, cfg) {
   await reload();
   return { reload, open: openEditor };
 }
+
+// objectPage edits a singleton section (system, dns, firewall...).
+export async function objectForm(host, { section, fields, title, onSaved }) {
+  clear(host);
+  host.appendChild(loading());
+  const obj = await GET('/config/' + section);
+  await refreshOptions();
+  const form = buildForm(fields, obj);
+  const save = h('button', { class: 'btn primary', disabled: !can('write') }, 'Save');
+  const reset = h('button', { class: 'btn', onclick: () => objectForm(host, { section, fields, title, onSaved }) }, 'Revert');
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try { await PUT('/config/' + section, form.value()); toast('Saved to candidate (pending commit)'); window.dispatchEvent(new Event('vixia:changed')); onSaved && onSaved(); }
+    catch (e) { form.setErrors(e); } finally { save.disabled = false; }
+  });
+  clear(host);
+  host.appendChild(h('div', { class: 'card' }, title ? h('div', { class: 'card-head' }, h('h3', null, title)) : null, h('div', { class: 'card-body' }, form.el, h('div', { class: 'btn-row mt' }, save, reset))));
+  return form;
+}
+
+export const yesNo = (v) => (v ? badge('enabled', 'ok') : badge('disabled', 'muted'));
+export const actionBadge = (a) => badge(a.toUpperCase(), a === 'accept' ? 'ok' : a === 'reject' ? 'warn' : 'crit');
+export { fmtCell };
