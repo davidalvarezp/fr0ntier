@@ -34,3 +34,44 @@ sudo vixia cli get system interface
 
 Check that `https` is in the administrative access of the interface you connect to and
 that your address is inside *trusted hosts*.
+
+## The firewall did not load at boot
+
+`systemctl status vixia-firewall` — if the committed ruleset was invalid, the fail-safe
+ruleset is active (administration from private networks only, no forwarding). Fix the
+configuration and commit again.
+
+## No Internet for LAN clients
+
+1. `diagnose firewall policy-lookup <client> 1.1.1.1 tcp 443` — which rule matches?
+2. `get router info routing-table all` — is there a default route?
+3. `diagnose sniffer packet port1 'host 1.1.1.1' 20` — do packets leave?
+4. Policy NAT enabled, or an SNAT rule for the WAN?
+
+## DNS problems
+
+```text
+diagnose dns stats
+diagnose dns lookup example.com
+diagnose dns check ads.example.com
+```
+
+`journalctl -u vixia-dns`. If upstreams are unhealthy, try plain `9.9.9.9` to rule out
+DoT/DoH being blocked upstream.
+
+## Interface names did not change
+
+`.link` renames apply at boot: reboot. Verify the MAC in **Network → Interfaces**.
+
+## Raspberry Pi throttling
+
+`diagnose hardware temperature` decodes the firmware flags. Under-voltage → use the
+official power supply; thermal throttling → add a heatsink/fan (Pi 5 active cooler).
+
+## Logs worth attaching to an issue
+
+```bash
+vixia version
+journalctl -u vixia -u vixia-dns -u vixia-firewall -n 300 --no-pager
+cat /var/log/vixia-install.log
+```
