@@ -42,3 +42,54 @@ func addAddress(t *testing.T, e *Engine, name string) {
 		t.Fatal(err, errs)
 	}
 }
+
+func TestCommitAppliesOnlyChangedGroups(t *testing.T) {
+	e, dry := setup(t)
+	if _, err := os.Stat(e.P.Real("/etc/vixia/nftables.nft")); err != nil {
+		t.Fatal("boot did not render nftables")
+	}
+	dry.Cmd = nil
+	// change DNS only -> no nft reload, dns reload
+	if _, errs, err := e.Store.Mutate("admin", config.Op{Kind: "update", Path: "dns", Item: map[string]any{"cache_size": 1234}}); err != nil || len(errs) > 0 {
+		t.Fatal(err, errs)
+	}
+	pv, _ := e.Preview()
+	if !pv.Valid || len(pv.Files) != 1 || pv.Files[0].Path != "/etc/vixia/dns.json" {
+		t.Fatalf("preview files: %+v", pv.Files)
+	}
+	if _, err := e.Commit(CommitOptions{User: "admin", Comment: "dns"}); err != nil {
+		t.Fatal(err)
+	}
+	cmds := strings.Join(dry.Cmd, "\n")
+	if strings.Contains(cmds, "nft -f /etc/vixia/nftables.nft") || !strings.Contains(cmds, "reload-or-restart vixia-dns.service") {
+		t.Fatalf("unexpected commands:\n%s", cmds)
+	}
+}
+
+func TestCommitConfirmedAutoRollback(t *testing.T) {
+	e, _ := setup(t)
+	before := e.Store.Running()
+	addAddress(t, e, "rollme")
+	res, err := e.Commit(CommitOptions{User: "admin", ConfirmMin: 1})
+	if err != nil || res.Pending == nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if _, err := e.Commit(CommitOptions{User: "admin"}); err != ErrPending {
+		t.Fatalf("second commit should be refused while pending, got %v", err)
+	}
+	time.Sleep(600 * time.Millisecond)
+	if e.Pending() != nil {
+		t.Fatal("still pending after deadline")
+	}
+	if config.Hash(e.Store.Running()) != config.Hash(before) {
+		t.Fatal("running config was not rolled back")
+	}
+	vs := e.Store.Versions()
+	if vs[0].Kind != "auto-rollback" || vs[1].Status != "rolled-back" {
+		t.Fatalf("versions: %+v", vs[:2])
+	}
+	// the candidate keeps the failed change so the admin can fix it
+	if len(e.Store.Candidate().Addresses) != 1 {
+		t.Fatal("candidate lost after auto-rollback")
+	}
+}
