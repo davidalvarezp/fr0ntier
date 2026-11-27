@@ -93,3 +93,50 @@ func TestCommitConfirmedAutoRollback(t *testing.T) {
 		t.Fatal("candidate lost after auto-rollback")
 	}
 }
+
+func TestCommitConfirmedConfirm(t *testing.T) {
+	e, _ := setup(t)
+	addAddress(t, e, "keep")
+	if _, err := e.Commit(CommitOptions{User: "admin", ConfirmMin: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Confirm("admin"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(600 * time.Millisecond)
+	if len(e.Store.Running().Addresses) != 1 {
+		t.Fatal("confirmed commit was rolled back")
+	}
+}
+
+func TestPendingSurvivesRestart(t *testing.T) {
+	e, _ := setup(t)
+	addAddress(t, e, "x")
+	if _, err := e.Commit(CommitOptions{User: "admin", ConfirmMin: 1}); err != nil {
+		t.Fatal(err)
+	}
+	e.timer.Stop() // simulate a crash before the deadline
+	time.Sleep(300 * time.Millisecond)
+	st, _ := config.Open(e.P)
+	e2 := New(st, e.P, &sysx.Dry{}, e.Log)
+	if err := e2.Boot(); err != nil {
+		t.Fatal(err)
+	}
+	if len(e2.Store.Running().Addresses) != 0 {
+		t.Fatal("expired pending commit not rolled back at boot")
+	}
+}
+
+func TestManualRollback(t *testing.T) {
+	e, _ := setup(t)
+	addAddress(t, e, "a1")
+	if _, err := e.Commit(CommitOptions{User: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Rollback("admin", 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.Store.Running().Addresses) != 0 || len(e.Store.Candidate().Addresses) != 0 {
+		t.Fatal("rollback to v1 failed")
+	}
+}
