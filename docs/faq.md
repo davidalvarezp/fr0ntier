@@ -30,3 +30,15 @@ Not in this beta. The focus is a light, solid core; see the [roadmap](developmen
 Yes — the AGPL allows any use. If you modify fr0ntier and provide it to users over a
 network you must offer them the modified source code, and every copy must keep the
 `fr0ntier | By dap` attribution (see [License](about/license.md)).
+
+## Which VPN client do my users need?
+
+The standard **OpenVPN** clients: OpenVPN Connect (Windows, macOS, iOS, Android),
+OpenVPN GUI / Tunnelblick, or OpenVPN / NetworkManager on Linux. Any **TOTP authenticator app**
+works for two-factor authentication (Google or Microsoft Authenticator, Aegis, 2FAS,
+1Password, Bitwarden…). No proprietary client or token is needed.
+
+## Can I publish internal websites without opening ports for each one?
+
+Yes: the [reverse proxy](features/reverse-proxy.md) publishes any number of internal web
+applications on ports 80/443 by host name, with automatic Let's Encrypt certificates.

@@ -59,6 +59,32 @@ diagnose dns check ads.example.com
 `journalctl -u fr0ntier-dns`. If upstreams are unhealthy, try plain `9.9.9.9` to rule out
 DoT/DoH being blocked upstream.
 
+## VPN users cannot log in
+
+- **VPN → Remote Sessions** and **Monitoring → Events** (stream `vpn`) show every attempt
+  with its reason: `wrong password`, `wrong authenticator code`, `account locked`,
+  `not a member of the allowed groups`, `account expired`, `certificate does not belong to
+  the user`…
+- `get user status` in the CLI shows locked accounts; unlock with
+  `execute user unlock <name>` or the unlock button in the user list.
+- Authenticator codes depend on the clock: check that the firewall (System → Settings, NTP)
+  and the phone have the correct time.
+- E-mail codes: test the server with **System → E-mail Server → Send test e-mail**; the
+  error is shown as returned by the SMTP server.
+- Profiles are personal on *certificate + password* servers: a user must import their own
+  `.ovpn` file. After changing the authentication mode of a server, send new profiles.
+- `diagnose debug service fr0ntier-openvpn@ovpn1` and `diagnose debug log` show the
+  OpenVPN and daemon logs.
+
+## Reverse proxy certificate stays "requesting…"
+
+- The DNS name must resolve to the firewall's public address and TCP **80** must reach the
+  firewall from the Internet (forward it on the upstream router if needed).
+- `diagnose debug service fr0ntier-acme` shows the Let's Encrypt client output; enable
+  *Let's Encrypt staging* while testing to avoid rate limits.
+- A port-forwarding rule (DNAT) on 80/443 of the same interface conflicts with the proxy and
+  is refused at validation.
+
 ## Interface names did not change
 
 `.link` renames apply at boot: reboot. Verify the MAC in **Network → Interfaces**.

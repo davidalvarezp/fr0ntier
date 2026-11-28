@@ -32,7 +32,7 @@ Type *Syslog*, address `siem:514`, transport TCP (or TLS), format **CEF**, strea
 `firewall`, `dns`, `audit`, `alert`. Example message:
 
 ```text
-<132>2026-11-28T10:12:03Z fr0ntier CEF:0|fr0ntier|fr0ntier Firewall|0.1.0-beta.1|fw-deny|Firewall deny|6|rt=1764324723000 act=deny dpt=22 dst=203.0.113.2 deviceInboundInterface=port1 proto=tcp spt=51544 src=198.51.100.7
+<132>2026-11-28T10:12:03Z fr0ntier CEF:0|fr0ntier|fr0ntier Firewall|1.0.1|fw-deny|Firewall deny|6|rt=1764324723000 act=deny dpt=22 dst=203.0.113.2 deviceInboundInterface=port1 proto=tcp spt=51544 src=198.51.100.7
 ```
 
 ## Splunk

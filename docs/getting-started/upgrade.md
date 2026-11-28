@@ -12,6 +12,21 @@ The configuration, versions, metrics and logs are kept. The previous binary is s
 as `/var/lib/fr0ntier/backups/fr0ntier.previous`. Before upgrading, download a backup from
 **System → Backup & Restore**.
 
+Configurations written by older releases are upgraded automatically when they are
+loaded (the `meta.schema` field tells the version of the format).
+
+## Coming from the 0.1 beta (Vixia)
+
+The project was renamed for 1.0 and every path changed (`/etc/vixia` → `/etc/fr0ntier`,
+`vixia.service` → `fr0ntier.service`…), so a beta installation is not upgraded in place:
+
+1. On the beta, export the running configuration: **System → Backup & Restore → Export
+   running config (JSON)**.
+2. Uninstall the beta (`sudo ./uninstall.sh` in the old `vixia` directory) and reboot.
+3. Install fr0ntier 1.0 ([Installation](installation.md)).
+4. **System → Backup & Restore → Load into candidate** with the exported JSON, review the
+   diff and commit. Administrators are not part of the configuration: create them again.
+
 ## Roll back a bad upgrade
 
 ```bash

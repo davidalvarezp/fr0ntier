@@ -21,11 +21,19 @@ monitor them, use them as WAN.
 
 **VPN → OpenVPN** — server or client instances.
 
+- **Remote access with users**: local users and groups, password + **two-factor
+  authentication** (authenticator app or e-mail code), personal certificates, account
+  expiry, lockout, live sessions with disconnect and identity-based policies — see
+  [Users, groups & 2FA](users.md).
 - Server: UDP/TCP, tunnel network (topology subnet), AES-256-GCM / AES-128-GCM /
-  ChaCha20-Poly1305, `tls-crypt`, pushed routes and DNS, optional full tunnel.
-- Built-in PKI per instance (ECDSA P-256): CA, server certificate, one certificate per
-  client, **CRL** — disabling or deleting a client revokes it at the next commit.
-- Download inline `.ovpn` profiles from the client list.
+  ChaCha20-Poly1305, `tls-crypt`, pushed routes and DNS, optional full tunnel,
+  client-to-client, fixed addresses per user.
+- Authentication modes: *personal certificate + password (+2FA)*, *password (+2FA)* or
+  *device certificates only* (site-to-site, IoT).
+- Built-in PKI per instance (ECDSA P-256): CA, server certificate, personal or device
+  certificates, **CRL** — disabling or deleting a user or device revokes it at the next commit.
+- Inline `.ovpn` profiles: download them from the user list (or the device table), or send
+  them with the access e-mail.
 - Client mode: paste a provider profile; fr0ntier manages the tunnel interface.
 
 ## IPsec

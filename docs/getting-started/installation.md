@@ -25,7 +25,7 @@ The installer is **modular** (`scripts/install.d/NN-*.sh`) and logs everything t
 | Module | What it does |
 |---|---|
 | `00-preflight` | Checks Debian release, arm64 architecture, RAM, disk, board model, existing installation |
-| `10-packages` | Installs nftables, dnsmasq-base, WireGuard tools, OpenVPN, strongSwan, hostapd, wpa_supplicant, chrony, tcpdump, conntrack, smartmontools… and disables their stock services |
+| `10-packages` | Installs nftables, dnsmasq-base, WireGuard tools, OpenVPN, strongSwan, hostapd, wpa_supplicant, chrony, nginx, dehydrated, tcpdump, conntrack, smartmontools… and disables their stock services (fr0ntier runs them with its own units) |
 | `20-users-dirs` | Creates the unprivileged `fr0ntier-dns` user and the directory layout |
 | `30-binary` | Downloads the release binary for your architecture and verifies its SHA-256 — or builds it from source with Go if no release exists |
 | `40-system` | Kernel modules, sysctl, journald limits, hardware watchdog, local resolver |
