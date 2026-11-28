@@ -47,9 +47,10 @@ ok "hardware watchdog armed"
 
 if [[ "$VIXIA_UPGRADE" == 0 ]]; then
   # Vixia serves DNS itself on :53 - free the port and point the host to it
-  for svc in systemd-resolved.service; do
-    if systemctl is-enabled --quiet "$svc" 2>/dev/null; then remember_service "$svc"; try systemctl disable --now "$svc"; fi
-  done
+  if systemctl is-enabled --quiet systemd-resolved.service 2>/dev/null; then
+    remember_service systemd-resolved.service
+    try systemctl disable --now systemd-resolved.service
+  fi
   backup_file /etc/resolv.conf
   rm -f /etc/resolv.conf
   cat >/etc/resolv.conf <<'RES'

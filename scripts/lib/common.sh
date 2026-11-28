@@ -5,13 +5,14 @@
 # Vixia installer - shared helpers.
 # Author: dap <mail@davidalvarezp.com> - https://davidalvarezp.com - AGPL-3.0
 
-VIXIA_PREFIX="${VIXIA_PREFIX:-/usr/local}"
-VIXIA_BIN="${VIXIA_PREFIX}/bin/vixia"
-VIXIA_ETC="/etc/vixia"
-VIXIA_STATE="/var/lib/vixia"
-VIXIA_BACKUP="${VIXIA_STATE}/install-backup"
-VIXIA_LOG="${VIXIA_LOG:-/var/log/vixia-install.log}"
-VIXIA_REPO="davidalvarezp/vixia"
+# Exported so every install.d step (and anything they run) sees the same paths.
+export VIXIA_PREFIX="${VIXIA_PREFIX:-/usr/local}"
+export VIXIA_BIN="${VIXIA_PREFIX}/bin/vixia"
+export VIXIA_ETC="/etc/vixia"
+export VIXIA_STATE="/var/lib/vixia"
+export VIXIA_BACKUP="${VIXIA_STATE}/install-backup"
+export VIXIA_LOG="${VIXIA_LOG:-/var/log/vixia-install.log}"
+export VIXIA_REPO="davidalvarezp/vixia"
 
 if [[ -t 1 ]]; then
   C_G=$'\e[1;32m'; C_D=$'\e[0;32m'; C_Y=$'\e[1;33m'; C_R=$'\e[1;31m'; C_B=$'\e[1m'; C_M=$'\e[2m'; C_0=$'\e[0m'
