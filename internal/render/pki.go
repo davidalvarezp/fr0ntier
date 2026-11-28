@@ -273,7 +273,7 @@ func (p *PKI) ClientProfile(c *config.Config, inst, client string) (string, erro
 	var s strings.Builder
 	fmt.Fprintf(&s, "# fr0ntier OpenVPN profile - %s / %s\n# %s\n", inst, client, nzs(c.System.Hostname, "fr0ntier"))
 	fmt.Fprintf(&s, "client\ndev tun\nproto %s\nremote %s %d\nresolv-retry infinite\nnobind\npersist-key\npersist-tun\n", o.Proto, host, o.Port)
-	fmt.Fprintf(&s, "remote-cert-tls server\ndata-ciphers %s:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305\nauth SHA256\ntls-version-min 1.2\nverb 3\n", nzs(o.Cipher, "AES-256-GCM"))
+	fmt.Fprintf(&s, "remote-cert-tls server\ndata-ciphers %s\nauth SHA256\ntls-version-min 1.2\nverb 3\n", dataCiphers(o.Cipher))
 	fmt.Fprintf(&s, "setenv FRIENDLY_NAME \"%s (%s)\"\n", nzs(c.System.Hostname, "fr0ntier"), inst)
 	if o.PushDNS && o.RedirectGateway {
 		s.WriteString("setenv opt block-outside-dns\n")

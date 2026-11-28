@@ -2,7 +2,7 @@
 // Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
 // Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 import { h, clear, GET, POST, card, badge, chips, fmtBytes, ago, pageHead, toast, errToast, can, every, icon, modal, download, saveBlob } from '../core.js';
-import { crudPage, table, yesNo } from '../ui.js';
+import { crudPage, table, yesNo, suggestions } from '../ui.js';
 
 function nextIP(tunnelAddr, peers) {
   const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)\/(\d+)$/.exec(tunnelAddr || '');
@@ -68,29 +68,73 @@ export async function wireguard(page) {
   });
 }
 
+const AUTH_LABEL = { certificate: 'certificate', password: 'user + password', 'certificate+password': 'certificate + user' };
+
 export async function openvpn(page) {
   await crudPage(page, {
-    title: 'OpenVPN', sub: 'TLS VPN with a built-in CA (ECDSA, tls-crypt, CRL). Client profiles are exported as inline .ovpn files.', section: 'openvpn', itemLabel: 'OpenVPN instance', newLabel: 'Create instance', wide: true,
+    title: 'OpenVPN', sub: 'Remote-access VPN with local users, groups and two-factor authentication (authenticator app or e-mail code), or site/device tunnels with certificates. Built-in CA (ECDSA, tls-crypt, CRL).',
+    section: 'openvpn', itemLabel: 'OpenVPN instance', newLabel: 'Create instance', wide: true,
     columns: [{ label: 'Interface', k: 'name', render: (r) => h('b', { class: 'mono' }, r.name) }, { label: 'Mode', k: 'mode', render: (r) => badge(r.mode, 'info') },
-      { label: 'Listen', render: (r) => (r.mode === 'server' ? `${r.proto}/${r.port}` : '–') }, { label: 'Tunnel network', k: 'network' },
-      { label: 'Clients', render: (r) => (r.mode === 'server' ? String(r.clients.length) : '–') }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
-    defaults: () => ({ name: 'ovpn1', network: '10.8.0.0/24', push_dns: true, clients: [] }),
+      { label: 'Listen', render: (r) => (r.mode === 'server' ? `${r.proto}/${r.port}` : '–') }, { label: 'Tunnel network', k: 'network', render: (r) => (r.mode === 'server' ? r.network : '–') },
+      { label: 'Authentication', render: (r) => (r.mode === 'server' ? badge(AUTH_LABEL[r.auth] || r.auth, r.auth === 'certificate' ? 'muted' : 'ok') : '–') },
+      { label: 'Users', render: (r) => (r.mode !== 'server' ? '–' : r.auth === 'certificate' ? `${r.clients.length} certificate${r.clients.length === 1 ? '' : 's'}` : (r.user_groups.length ? chips(r.user_groups) : h('span', { class: 'muted' }, 'all users'))) },
+      { label: 'Status', render: (r) => yesNo(r.enabled) }],
+    defaults: (rows) => ({ name: 'ovpn' + (rows.length + 1), network: `10.${8 + rows.length}.0.0/24`, push_dns: true, clients: [], user_groups: [] }),
     fields: (obj) => [
       { k: 'name', label: 'Interface name', keyField: true, group: 'Instance' }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled', group: 'Instance' },
       { k: 'mode', label: 'Mode', type: 'select', options: [['server', 'Server (remote access)'], ['client', 'Client (connect to provider / site)']], group: 'Instance' },
       { k: 'role', label: 'Role', type: 'select', options: ['vpn', 'wan', 'lan'], group: 'Instance' }, { k: 'description', label: 'Description', group: 'Instance' },
+      { k: 'auth', label: 'Authentication', type: 'select', group: 'Users & authentication', show: (o) => o.mode === 'server',
+        options: [['certificate+password', 'Personal certificate + user password (+ 2FA) - recommended'], ['password', 'User password (+ 2FA), no client certificate'], ['certificate', 'Device certificates only']],
+        help: 'Two-factor authentication is set per user (User & Authentication › Users).' },
+      { k: 'user_groups', label: 'Allowed user groups', type: 'checks', group: 'Users & authentication', full: true, options: () => suggestions('user_groups'),
+        emptyText: 'No user groups yet - every enabled user may connect.', show: (o) => o.mode === 'server' && o.auth !== 'certificate', help: 'None selected = every enabled user.' },
+      { k: 'session_hours', label: 'Re-authenticate every (hours)', type: 'number', min: 1, max: 720, group: 'Users & authentication', show: (o) => o.mode === 'server' && o.auth !== 'certificate',
+        help: 'Within this time reconnections use a session token: no password or code is asked again.' },
+      { k: 'multiple_logins', label: 'Concurrent sessions', type: 'toggle', toggleLabel: 'Allow several sessions per user', group: 'Users & authentication', show: (o) => o.mode === 'server' && o.auth !== 'certificate' },
       { k: 'proto', label: 'Protocol', type: 'select', options: ['udp', 'tcp'], group: 'Server', show: (o) => o.mode === 'server' }, { k: 'port', label: 'Port', type: 'number', group: 'Server', show: (o) => o.mode === 'server' },
       { k: 'network', label: 'Tunnel network', group: 'Server', show: (o) => o.mode === 'server' }, { k: 'cipher', label: 'Data cipher', type: 'select', options: ['AES-256-GCM', 'AES-128-GCM', 'CHACHA20-POLY1305'], group: 'Server', show: (o) => o.mode === 'server' },
-      { k: 'push_routes', label: 'Push routes', type: 'tags', group: 'Server', show: (o) => o.mode === 'server' },
+      { k: 'push_routes', label: 'Push routes', type: 'tags', group: 'Server', show: (o) => o.mode === 'server', help: 'Networks reachable through the tunnel (split tunnel).' },
       { k: 'push_dns', label: 'DNS', type: 'toggle', toggleLabel: 'Push the firewall DNS', group: 'Server', show: (o) => o.mode === 'server' },
-      { k: 'redirect_gateway', label: 'Full tunnel', type: 'toggle', toggleLabel: 'Redirect all client traffic', group: 'Server', show: (o) => o.mode === 'server' },
-      { k: 'public_host', label: 'Public host for profiles', group: 'Server', show: (o) => o.mode === 'server' }, { k: 'max_clients', label: 'Max clients', type: 'number', group: 'Server', show: (o) => o.mode === 'server' },
-      { k: 'clients', label: 'Clients (certificates)', type: 'subtable', group: 'Server', show: (o) => o.mode === 'server', itemLabel: 'client',
+      { k: 'redirect_gateway', label: 'Full tunnel', type: 'toggle', toggleLabel: 'Send all client traffic through the VPN', group: 'Server', show: (o) => o.mode === 'server' },
+      { k: 'client_to_client', label: 'Client to client', type: 'toggle', toggleLabel: 'Allow VPN clients to reach each other', group: 'Server', show: (o) => o.mode === 'server' },
+      { k: 'public_host', label: 'Public host for profiles', group: 'Server', show: (o) => o.mode === 'server', placeholder: 'vpn.example.org' }, { k: 'max_clients', label: 'Max clients', type: 'number', group: 'Server', show: (o) => o.mode === 'server' },
+      { k: 'clients', label: 'Device certificates', type: 'subtable', group: 'Certificates', show: (o) => o.mode === 'server' && o.auth === 'certificate', itemLabel: 'certificate',
         fields: [{ k: 'name', label: 'Name (certificate CN)' }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled (disabled = revoked)' }], template: { name: '', enabled: true },
         columns: [{ label: 'Name', k: 'name' }, { label: 'Enabled', k: 'enabled' }],
         rowActions: (c) => h('button', { type: 'button', class: 'btn sm ghost', title: 'Download profile', onclick: () => download(`/tools/ovpn-profile?instance=${encodeURIComponent(obj.name)}&client=${encodeURIComponent(c.name)}`, c.name + '.ovpn').catch(errToast) }, icon('download')) },
       { k: 'client_config', label: 'Client profile (.ovpn)', type: 'textarea', rows: 12, group: 'Client', show: (o) => o.mode === 'client', full: true, help: 'Paste the profile given by your provider (inline certificates).' }],
   });
+}
+
+export async function sessions(page) {
+  page.appendChild(pageHead('Remote Sessions', 'OpenVPN users connected right now. Disconnecting ends the session; the user can reconnect unless the account is disabled.'));
+  const host = h('div', { class: 'card' });
+  page.appendChild(host);
+  const tbl = table({ columns: [
+    { label: 'User', k: 'user', render: (s) => h('div', null, h('b', null, s.user || '–'), s.full_name ? h('div', { class: 'muted small' }, s.full_name) : null) },
+    { label: 'Groups', render: (s) => chips(s.groups), sort: false },
+    { label: 'Server', k: 'instance', render: (s) => h('span', { class: 'mono' }, s.instance) },
+    { label: 'Remote address', k: 'real_ip', render: (s) => h('span', { class: 'mono' }, s.real_ip || '–') },
+    { label: 'VPN address', k: 'vpn_ip', render: (s) => h('span', { class: 'mono' }, s.vpn_ip || '–') },
+    { label: '2FA', k: 'two_factor', render: (s) => (s.two_factor && s.two_factor !== 'none' ? badge(s.two_factor === 'totp' ? 'authenticator' : s.two_factor, 'ok') : h('span', { class: 'muted' }, '–')) },
+    { label: 'Client', render: (s) => h('span', { class: 'muted small' }, [s.platform, s.client].filter(Boolean).join(' · ') || '–') },
+    { label: 'Connected', sortValue: (s) => s.since, render: (s) => (s.established ? ago(s.since) : badge('authenticating', 'warn')) },
+    { label: 'Received', num: true, sortValue: (s) => s.rx_bytes, render: (s) => fmtBytes(s.rx_bytes) },
+    { label: 'Sent', num: true, sortValue: (s) => s.tx_bytes, render: (s) => fmtBytes(s.tx_bytes) }],
+  rows: [], empty: 'No remote users connected',
+  actions: (s) => (can('write') ? h('button', { class: 'btn sm ghost', title: 'Disconnect', onclick: async () => {
+    try { await POST(`/vpn/sessions/${encodeURIComponent(s.instance)}/${s.cid}/disconnect`); toast(`${s.user} disconnected`); await load(); } catch (e) { errToast(e); }
+  } }, icon('power')) : null) });
+  const count = h('span', { class: 'muted' });
+  host.append(h('div', { class: 'toolbar' }, count, h('div', { class: 'grow' }), h('button', { class: 'btn sm ghost', title: 'Refresh', onclick: () => load() }, icon('refresh'))), tbl);
+  const load = async () => {
+    const ss = await GET('/vpn/sessions');
+    tbl.update(ss);
+    count.textContent = `${ss.length} session${ss.length === 1 ? '' : 's'}`;
+  };
+  await load();
+  every(5000, load);
 }
 
 export async function ipsec(page) {
@@ -113,7 +157,7 @@ export async function ipsec(page) {
 }
 
 export async function status(page) {
-  page.appendChild(pageHead('VPN Status', 'Live state of WireGuard peers, OpenVPN clients and IPsec SAs'));
+  page.appendChild(pageHead('Tunnel Status', 'Live state of WireGuard peers, OpenVPN clients and IPsec SAs'));
   const host = h('div', { class: 'grid' });
   page.appendChild(host);
   const render = async () => {

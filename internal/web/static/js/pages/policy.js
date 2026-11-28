@@ -28,7 +28,7 @@ export async function policies(page) {
       { label: 'Name', k: 'name', render: (r) => h('div', null, h('b', null, r.name || '–'), r.comment ? h('div', { class: 'muted', style: { fontSize: '11.5px' } }, r.comment) : null) },
       { label: 'From', render: (r) => chips(r.src_intf), sort: false },
       { label: 'To', render: (r) => chips(r.dst_intf), sort: false },
-      { label: 'Source', render: (r) => chips(r.src_addr), sort: false },
+      { label: 'Source', render: (r) => h('div', null, chips(r.src_addr), r.groups?.length ? h('div', { class: 'mt-xs' }, r.groups.map((g) => h('span', { class: 'badge info ident', title: 'VPN user group' }, icon('user'), g))) : null), sort: false },
       { label: 'Destination', render: (r) => chips(r.dst_addr), sort: false },
       { label: 'Service', render: (r) => chips(r.service), sort: false },
       { label: 'Schedule', k: 'schedule', render: (r) => (r.schedule === 'always' ? h('span', { class: 'muted' }, 'always') : badge(r.schedule, 'info')) },
@@ -47,6 +47,7 @@ export async function policies(page) {
       { k: 'src_addr', label: 'Source', type: 'tags', suggest: 'addresses', group: 'Match', help: 'Address objects, groups, IPs, CIDRs or ranges. "all" = any.' },
       { k: 'dst_addr', label: 'Destination', type: 'tags', suggest: 'addresses', group: 'Match' },
       { k: 'service', label: 'Service', type: 'tags', suggest: 'services', group: 'Match', help: '"ALL" = any protocol' },
+      { k: 'groups', label: 'User groups (VPN identity)', type: 'tags', suggest: 'user_groups', group: 'Match', help: 'Only connected OpenVPN users of these groups. Empty = any source.' },
       { k: 'schedule', label: 'Schedule', type: 'select', options: () => ['always', ...((window.__opts && window.__opts.schedules) || []).filter((s) => s !== 'always')], group: 'Match' },
       { k: 'action', label: 'Action', type: 'select', options: [['accept', 'ACCEPT'], ['deny', 'DENY (silent drop)'], ['reject', 'REJECT (reset / ICMP)']], group: 'Action' },
       { k: 'nat', label: 'NAT', type: 'toggle', toggleLabel: 'Masquerade to the outgoing interface address', group: 'Action', show: (o) => o.action === 'accept' },
@@ -147,14 +148,15 @@ export async function lookup(page) {
     { k: 'src_ip', label: 'Source IP', placeholder: '192.168.10.50' }, { k: 'dst_ip', label: 'Destination IP', placeholder: '1.1.1.1' },
     { k: 'proto', label: 'Protocol', type: 'select', options: ['tcp', 'udp', 'icmp', 'icmpv6'] }, { k: 'dst_port', label: 'Destination port', type: 'number', show: (o) => o.proto === 'tcp' || o.proto === 'udp' },
     { k: 'in_intf', label: 'Incoming interface', type: 'select', options: [['', 'auto (from source address)'], ...opts.interfaces.map((i) => i.name)] },
+    { k: 'user', label: 'VPN user', type: 'select', options: [['', 'none'], ...(opts.users || [])], help: 'For identity-based policies.' },
     { k: 'source', label: 'Configuration', type: 'select', options: [['running', 'Running'], ['candidate', 'Candidate (uncommitted)']], virtual: false },
-  ], { proto: 'tcp', dst_port: 443, in_intf: '', source: 'running' });
+  ], { proto: 'tcp', dst_port: 443, in_intf: '', user: '', source: 'running' });
   const out = h('div', { class: 'mt' });
   const run = async () => {
     const v = form.value();
     clear(out).appendChild(loading());
     try {
-      const r = await POST('/tools/lookup?source=' + v.source, { src_ip: v.src_ip, dst_ip: v.dst_ip, proto: v.proto, dst_port: Number(v.dst_port) || 0, in_intf: v.in_intf });
+      const r = await POST('/tools/lookup?source=' + v.source, { src_ip: v.src_ip, dst_ip: v.dst_ip, proto: v.proto, dst_port: Number(v.dst_port) || 0, in_intf: v.in_intf, user: v.user });
       clear(out);
       const act = r.action === 'accept' ? 'ok' : r.action === 'input-chain' ? 'info' : 'crit';
       out.append(card('Result', h('div', { class: 'card-body' },

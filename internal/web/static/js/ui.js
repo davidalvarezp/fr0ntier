@@ -17,6 +17,9 @@ export function suggestions(src) {
     case 'services': return o.services || [];
     case 'schedules': return o.schedules || ['always'];
     case 'notifiers': return o.notifiers || [];
+    case 'user_groups': return o.user_groups || [];
+    case 'users': return o.users || [];
+    case 'openvpn_servers': return o.openvpn_servers || [];
     default: return Array.isArray(src) ? src : (typeof src === 'function' ? src() : []);
   }
 }
@@ -71,8 +74,13 @@ function toggleInput(v, label) {
   return el;
 }
 
-function checksInput(v, options) {
+function checksInput(v, options, emptyText) {
   const sel = new Set(v || []);
+  if (!options.length) {
+    const el = h('div', { class: 'checks muted' }, emptyText || 'Nothing to choose from yet');
+    el.getValue = () => [...sel];
+    return el;
+  }
   const el = h('div', { class: 'checks' }, options.map((o) => {
     const [val, lab] = Array.isArray(o) ? o : [o, o];
     const inp = h('input', { type: 'checkbox', checked: sel.has(val), value: val });
@@ -149,8 +157,9 @@ export function buildForm(fields, obj, opts = {}) {
         break;
       }
       case 'tags': input = tagsInput(v, f); break;
-      case 'checks': input = checksInput(v, typeof f.options === 'function' ? f.options(data) : f.options); break;
+      case 'checks': input = checksInput(v, typeof f.options === 'function' ? f.options(data) : f.options, f.emptyText); break;
       case 'textarea': input = h('textarea', { placeholder: f.placeholder, rows: f.rows || 5 }, v ?? ''); break;
+      case 'date': input = h('input', { type: 'date', value: v ?? '', disabled }); break;
       case 'password': input = h('input', { type: 'password', value: v ?? '', autocomplete: 'new-password', placeholder: f.placeholder }); break;
       case 'subtable': input = subtableInput(v, f); break;
       case 'custom': input = f.render(data, (nv) => setPath(data, f.k, nv)); break;

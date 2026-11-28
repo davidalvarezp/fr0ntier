@@ -352,7 +352,7 @@ func (e *Engine) apply(c *config.Config, force bool) (*render.Bundle, []string, 
 		}
 		return gl[i] < gl[j]
 	})
-	var notes []string
+	notes := []string{}
 	for _, g := range gl {
 		switch {
 		case g == "sysctl":

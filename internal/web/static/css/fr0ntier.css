@@ -143,10 +143,14 @@ main { overflow-y: auto; position: relative; display: flex; flex-direction: colu
 .app-foot .legal a { font-weight: 500; }
 .login-attrib { margin-top: 16px; text-align: center; color: var(--muted); font-size: 12px; }
 .page { padding: 18px 22px 40px; max-width: 1700px; }
-.page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; min-height: 36px; flex-wrap: wrap; }
+.page-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; min-height: 36px; }
+.page-head > div:first-child { flex: 1 1 auto; min-width: 0; }
+.page-head .sub { max-width: 980px; }
 .page-head h1 { font-size: 19px; }
 .page-head .sub { color: var(--muted); font-size: 12.5px; }
-.page-head .grow { flex: 1; }
+.page-head .grow { flex: 0 0 0; }
+.page-head > .btn, .page-head > button, .page-head > .seg { flex: none; }
+@media (max-width: 760px) { .page-head { flex-wrap: wrap; } }
 .crumb { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
 
 .banner { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: rgba(224, 161, 6, .10); color: var(--text); position: sticky; top: 0; z-index: 15; }
@@ -360,7 +364,7 @@ details.file .diff { border: 0; border-radius: 0; }
 .loader { width: 18px; height: 18px; border: 2px solid var(--border-2); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; display: inline-block; }
 .loading { display: grid; place-items: center; padding: 60px; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.qr { background: #fff; padding: 10px; border-radius: var(--radius-sm); width: 220px; height: 220px; }
+.qr { background: #fff; padding: 10px; border-radius: var(--radius-sm); width: 220px; height: 220px; flex: none; }
 .qr svg { width: 100%; height: 100%; }
 pre.out { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; max-height: 520px; overflow: auto; margin: 0; white-space: pre-wrap; }
 .sev-critical { color: var(--crit); } .sev-warning { color: var(--warn); } .sev-info { color: var(--info); }
@@ -373,3 +377,8 @@ pre.out { background: var(--bg); border: 1px solid var(--border); border-radius:
 .note svg, .empty svg, .gauge-note svg { width: 16px; height: 16px; vertical-align: -3px; }
 .tbl td svg { width: 16px; height: 16px; vertical-align: middle; }
 .list-row svg { width: 16px; height: 16px; }
+
+.badge svg { width: 12px; height: 12px; flex: none; }
+.badge.ident::before { display: none; }
+.mt-xs { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; }
+.small { font-size: 11.5px; }

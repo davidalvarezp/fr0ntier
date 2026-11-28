@@ -33,6 +33,17 @@ func CertUsers(c *config.Config, o config.OpenVPN) []string {
 	return out
 }
 
+// dataCiphers lists the preferred cipher first, then the other AEAD ciphers.
+func dataCiphers(pref string) string {
+	out := []string{nzs(pref, "AES-256-GCM")}
+	for _, c := range []string{"AES-256-GCM", "AES-128-GCM", "CHACHA20-POLY1305"} {
+		if c != out[0] {
+			out = append(out, c)
+		}
+	}
+	return strings.Join(out, ":")
+}
+
 func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 	for _, o := range c.OpenVPN {
 		var s strings.Builder
@@ -62,7 +73,7 @@ func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 			fmt.Fprintf(&s, "dev %s\ndev-type tun\nproto %s\nport %d\ntopology subnet\n", o.Name, o.Proto, o.Port)
 			fmt.Fprintf(&s, "server %s %s\n", p.Masked().Addr(), prefixMask(p.Bits()))
 			fmt.Fprintf(&s, "ca %s/ca.crt\ncert %s/server.crt\nkey %s/server.key\ndh none\ntls-crypt %s/tc.key\ncrl-verify %s/crl.pem\n", pk, pk, pk, pk, pk)
-			fmt.Fprintf(&s, "data-ciphers %s:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305\nauth SHA256\ntls-version-min 1.2\n", nzs(o.Cipher, "AES-256-GCM"))
+			fmt.Fprintf(&s, "data-ciphers %s\nauth SHA256\ntls-version-min 1.2\n", dataCiphers(o.Cipher))
 			s.WriteString("keepalive 10 60\npersist-key\npersist-tun\nuser nobody\ngroup nogroup\nverb 3\n")
 			fmt.Fprintf(&s, "status %s 10\nstatus-version 2\nmax-clients %d\n", status, nz(o.MaxClients, 32))
 			if o.Proto == "udp" {

@@ -68,12 +68,12 @@ type Session struct {
 
 // UserState is the runtime authentication state of a user.
 type UserState struct {
-	User        string    `json:"user"`
-	Failures    int       `json:"failures"`
-	LockedUntil time.Time `json:"locked_until,omitempty"`
-	LastLogin   time.Time `json:"last_login,omitempty"`
-	LastIP      string    `json:"last_ip,omitempty"`
-	Sessions    int       `json:"sessions"`
+	User        string     `json:"user"`
+	Failures    int        `json:"failures"`
+	LockedUntil *time.Time `json:"locked_until,omitempty"`
+	LastLogin   *time.Time `json:"last_login,omitempty"`
+	LastIP      string     `json:"last_ip,omitempty"`
+	Sessions    int        `json:"sessions"`
 }
 
 type challenge struct {
@@ -799,9 +799,14 @@ func (m *Manager) Users() []UserState {
 	for _, u := range c.Users {
 		st := UserState{User: u.Name, Sessions: count[u.Name]}
 		if l := m.locks[u.Name]; l != nil {
-			st.Failures, st.LastLogin, st.LastIP = l.fails, l.last, l.lastIP
+			st.Failures, st.LastIP = l.fails, l.lastIP
+			if !l.last.IsZero() {
+				t := l.last
+				st.LastLogin = &t
+			}
 			if now.Before(l.until) {
-				st.LockedUntil = l.until
+				t := l.until
+				st.LockedUntil = &t
 			}
 		}
 		out = append(out, st)

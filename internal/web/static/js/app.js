@@ -9,6 +9,7 @@ import * as dash from './pages/dashboard.js';
 import * as net from './pages/network.js';
 import * as pol from './pages/policy.js';
 import * as vpn from './pages/vpn.js';
+import * as usr from './pages/users.js';
 import * as mon from './pages/monitor.js';
 import * as sys from './pages/system.js';
 
@@ -21,13 +22,14 @@ const NAV = [
     ['/policy/firewall', 'Firewall Policy'], ['/policy/dnat', 'Port Forwarding'], ['/policy/snat', 'Source NAT'],
     ['/policy/addresses', 'Addresses'], ['/policy/address-groups', 'Address Groups'], ['/policy/services', 'Services'],
     ['/policy/service-groups', 'Service Groups'], ['/policy/schedules', 'Schedules'], ['/policy/lookup', 'Policy Lookup'], ['/policy/analyzer', 'Rule Analyzer']] },
-  { id: 'vpn', label: 'VPN', icon: 'lock', items: [['/vpn/wireguard', 'WireGuard'], ['/vpn/openvpn', 'OpenVPN'], ['/vpn/ipsec', 'IPsec'], ['/vpn/status', 'VPN Status']] },
+  { id: 'vpn', label: 'VPN', icon: 'lock', items: [['/vpn/wireguard', 'WireGuard'], ['/vpn/openvpn', 'OpenVPN'], ['/vpn/ipsec', 'IPsec'], ['/vpn/sessions', 'Remote Sessions'], ['/vpn/status', 'Tunnel Status']] },
+  { id: 'users', label: 'User & Authentication', icon: 'users', items: [['/users/local', 'Users'], ['/users/groups', 'User Groups'], ['/users/settings', 'Authentication Settings']] },
   { id: 'monitor', label: 'Monitoring', icon: 'activity', items: [
     ['/monitor/overview', 'Overview'], ['/monitor/traffic', 'Interface Traffic'], ['/monitor/sessions', 'Sessions'], ['/monitor/talkers', 'Top Talkers'],
     ['/monitor/firewall-log', 'Firewall Log'], ['/monitor/dns', 'DNS Analytics'], ['/monitor/health', 'System Health'], ['/monitor/gateways', 'WAN Gateways'],
     ['/monitor/alerts', 'Alerts'], ['/monitor/events', 'Events & Audit'], ['/monitor/explorer', 'Metrics Explorer'], ['/monitor/exporters', 'Exporters & Notifications']] },
   { id: 'system', label: 'System', icon: 'settings', items: [
-    ['/system/settings', 'Settings'], ['/system/admins', 'Administrators'], ['/system/versions', 'Configuration Versions'],
+    ['/system/settings', 'Settings'], ['/system/admins', 'Administrators'], ['/system/email', 'E-mail Server'], ['/system/versions', 'Configuration Versions'],
     ['/system/backup', 'Backup & Restore'], ['/system/services', 'Services'], ['/system/diagnostics', 'Diagnostics'], ['/system/about', 'About']] },
   { id: 'terminal', label: 'CLI Console', icon: 'terminal', path: '/terminal' },
 ];
@@ -39,7 +41,8 @@ function registerRoutes() {
   route('/policy/firewall', pol.policies); route('/policy/dnat', pol.dnat); route('/policy/snat', pol.snat);
   route('/policy/addresses', pol.addresses); route('/policy/address-groups', pol.addressGroups); route('/policy/services', pol.services);
   route('/policy/service-groups', pol.serviceGroups); route('/policy/schedules', pol.schedules); route('/policy/lookup', pol.lookup); route('/policy/analyzer', pol.analyzer);
-  route('/vpn/wireguard', vpn.wireguard); route('/vpn/openvpn', vpn.openvpn); route('/vpn/ipsec', vpn.ipsec); route('/vpn/status', vpn.status);
+  route('/vpn/wireguard', vpn.wireguard); route('/vpn/openvpn', vpn.openvpn); route('/vpn/ipsec', vpn.ipsec); route('/vpn/sessions', vpn.sessions); route('/vpn/status', vpn.status);
+  route('/users/local', usr.users); route('/users/groups', usr.userGroups); route('/users/settings', usr.authSettings); route('/system/email', usr.emailServer);
   route('/monitor/overview', mon.overview); route('/monitor/traffic', mon.traffic); route('/monitor/sessions', mon.sessions); route('/monitor/talkers', mon.talkers);
   route('/monitor/firewall-log', mon.firewallLog); route('/monitor/dns', mon.dnsAnalytics); route('/monitor/health', mon.health); route('/monitor/gateways', mon.gateways);
   route('/monitor/alerts', mon.alerts); route('/monitor/events', mon.events); route('/monitor/explorer', mon.explorer); route('/monitor/exporters', mon.exporters);
