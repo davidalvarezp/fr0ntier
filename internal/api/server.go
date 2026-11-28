@@ -38,6 +38,7 @@ import (
 	"github.com/davidalvarezp/fr0ntier/internal/monitor"
 	"github.com/davidalvarezp/fr0ntier/internal/paths"
 	"github.com/davidalvarezp/fr0ntier/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/vpnauth"
 	"github.com/davidalvarezp/fr0ntier/internal/web"
 )
 
@@ -52,6 +53,7 @@ type Server struct {
 	Listen  string // override (dev)
 	Backup  func() (string, error)
 	Factory func(user string) error
+	VPN     *vpnauth.Manager
 
 	mu      sync.Mutex
 	srv     *http.Server
@@ -213,6 +215,7 @@ func (s *Server) routes() http.Handler {
 	s.configRoutes(mux)
 	s.systemRoutes(mux)
 	s.monitorRoutes(mux)
+	s.vpnRoutes(mux)
 	mux.HandleFunc("GET /api/v1/terminal", s.authed("read", s.terminal))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, fmt.Errorf("no such endpoint: %s %s", r.Method, r.URL.Path))

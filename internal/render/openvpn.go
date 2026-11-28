@@ -13,6 +13,26 @@ import (
 	"github.com/davidalvarezp/fr0ntier/internal/config"
 )
 
+// MgmtSocket is the management socket of an OpenVPN instance; the fr0ntier
+// daemon connects to it to authenticate users and to track sessions.
+func MgmtSocket(inst string) string { return "/run/fr0ntier/openvpn/" + inst + ".mgmt" }
+
+// CertUsers returns the users that get a personal certificate on a server
+// using certificate+password authentication.
+func CertUsers(c *config.Config, o config.OpenVPN) []string {
+	if o.Auth != "certificate+password" {
+		return nil
+	}
+	var out []string
+	for i := range c.Users {
+		u := &c.Users[i]
+		if u.Enabled && u.InGroups(o.UserGroups) {
+			out = append(out, u.Name)
+		}
+	}
+	return out
+}
+
 func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 	for _, o := range c.OpenVPN {
 		var s strings.Builder
@@ -21,7 +41,8 @@ func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 		if o.Mode == "client" {
 			for _, l := range strings.Split(o.ClientConfig, "\n") {
 				t := strings.TrimSpace(l)
-				if strings.HasPrefix(t, "dev ") || strings.HasPrefix(t, "dev-type ") || strings.HasPrefix(t, "status ") {
+				if strings.HasPrefix(t, "dev ") || strings.HasPrefix(t, "dev-type ") || strings.HasPrefix(t, "status ") ||
+					strings.HasPrefix(t, "management") || strings.HasPrefix(t, "script-security") || strings.HasPrefix(t, "up ") || strings.HasPrefix(t, "down ") {
 					continue
 				}
 				s.WriteString(strings.TrimRight(l, "\r") + "\n")
@@ -29,7 +50,7 @@ func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 			fmt.Fprintf(&s, "\ndev %s\ndev-type tun\nstatus %s 10\nstatus-version 2\n", o.Name, status)
 		} else {
 			if o.Enabled && env.PKI != nil {
-				if err := env.PKI.EnsureOpenVPN(o); err != nil {
+				if err := env.PKI.EnsureOpenVPN(o, CertUsers(c, o)); err != nil {
 					return fmt.Errorf("openvpn %s pki: %w", o.Name, err)
 				}
 			}
@@ -46,6 +67,24 @@ func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 			fmt.Fprintf(&s, "status %s 10\nstatus-version 2\nmax-clients %d\n", status, nz(o.MaxClients, 32))
 			if o.Proto == "udp" {
 				s.WriteString("explicit-exit-notify 1\n")
+			}
+			// every connection is authorised by the fr0ntier daemon through the
+			// management interface (users, groups, 2FA, expiry, sessions)
+			fmt.Fprintf(&s, "management %s unix\nmanagement-client-auth\n", MgmtSocket(o.Name))
+			switch o.Auth {
+			case "password":
+				s.WriteString("verify-client-cert none\nusername-as-common-name\n")
+			}
+			if o.Auth != "certificate" {
+				// clients re-authenticate with a token until the session expires;
+				// the daemon still checks every token (account state, groups)
+				fmt.Fprintf(&s, "auth-gen-token %d external-auth\n", nz(o.SessionHours, 8)*3600)
+			}
+			if o.MultipleLogins || o.Auth == "certificate" {
+				s.WriteString("duplicate-cn\n")
+			}
+			if o.ClientToClient {
+				s.WriteString("client-to-client\n")
 			}
 			for _, r := range o.PushRoutes {
 				if rp, err := netip.ParsePrefix(r); err == nil && rp.Addr().Is4() {

@@ -312,7 +312,7 @@ func (s *Server) monitorRoutes(mux *http.ServeMux) {
 		for _, n := range s.Store.Running().Monitoring.Notifiers {
 			if n.Name == r.PathValue("name") {
 				al := monitor.ActiveAlert{Rule: "test-notification", Severity: "info", Series: "fr0ntier_test", Value: 1, Threshold: 0, Operator: ">", Since: time.Now()}
-				if err := monitor.Notify(n, s.Store.Running().System.Hostname, al, "firing"); err != nil {
+				if err := monitor.Notify(n, monitor.SystemMail(s.Store.Running()), s.Store.Running().System.Hostname, al, "firing"); err != nil {
 					fail(w, 502, err)
 					return
 				}

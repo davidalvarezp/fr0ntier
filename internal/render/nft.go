@@ -281,8 +281,20 @@ func (n *nftCtx) policyRules(p config.Policy) ([]string, error) {
 	if !sa.Any || !da.Any {
 		fams = []int{4, 6}
 	}
+	// identity: only tunnel addresses of connected members of the groups
+	// (sets maintained at runtime by the VPN authenticator, IPv4 only)
+	idm := []string{""}
+	if len(p.Groups) > 0 {
+		idm = nil
+		for _, g := range p.Groups {
+			idm = append(idm, fmt.Sprintf("ip saddr @%s ", config.GroupSetName(g)))
+		}
+	}
 	var rules []string
 	for _, fam := range fams {
+		if fam == 6 && len(p.Groups) > 0 {
+			continue
+		}
 		var am string
 		if fam != 0 {
 			s1, ok1 := n.addrMatch(fam, "saddr", sa, fmt.Sprintf("fq_p%d_s", p.ID))
@@ -296,11 +308,16 @@ func (n *nftCtx) policyRules(p config.Policy) ([]string, error) {
 			if pm.fam != 0 && fam != 0 && pm.fam != fam {
 				continue
 			}
-			match := ifm + am + pm.expr + sched
-			if p.Log {
-				rules = append(rules, match+n.limit()+n.logStmt(fmt.Sprintf("fr:fwd:%d:%s", p.ID, p.Action)))
+			if len(p.Groups) > 0 && pm.fam == 6 {
+				continue
 			}
-			rules = append(rules, match+"counter "+verdict(p.Action)+" "+comment)
+			for _, id := range idm {
+				match := ifm + id + am + pm.expr + sched
+				if p.Log {
+					rules = append(rules, match+n.limit()+n.logStmt(fmt.Sprintf("fr:fwd:%d:%s", p.ID, p.Action)))
+				}
+				rules = append(rules, match+"counter "+verdict(p.Action)+" "+comment)
+			}
 		}
 	}
 	return rules, nil
@@ -345,6 +362,9 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 	add(&in, "icmpv6 type { mld-listener-query, mld-listener-report, mld2-listener-report } accept")
 	add(&in, "icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept")
 	add(&in, "icmp type { destination-unreachable, time-exceeded, parameter-problem } accept")
+	for _, g := range c.UserGroups {
+		n.sets = append(n.sets, fmt.Sprintf("\tset %s {\n\t\ttype ipv4_addr\n\t\tcomment \"user group %s\"\n\t}\n", config.GroupSetName(g.Name), g.Name))
+	}
 	if fw.SynFloodProtect {
 		n.sets = append(n.sets,
 			"\tset synflood4 {\n\t\ttype ipv4_addr\n\t\tflags dynamic, timeout\n\t\ttimeout 60s\n\t\tsize 65535\n\t}\n",

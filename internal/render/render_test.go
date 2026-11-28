@@ -32,6 +32,9 @@ func fullConfig(t *testing.T) *config.Config {
 	c.IPsec = append(c.IPsec, config.IPsec{Name: "ipsec1", Enabled: true, IfID: 1, LocalAddress: "%any", RemoteAddress: "203.0.113.5", PSK: "0123456789abcdef0123",
 		IKEProposals: "aes256gcm16-prfsha384-ecp384", ESPProposals: "aes256gcm16-ecp384", LocalSubnets: []string{"192.168.10.0/24"}, RemoteSubnets: []string{"10.50.0.0/16"}, StartAction: "start"})
 	c.System.Admin.TrustedHosts = []string{"192.168.10.0/24", "fd00::/8"}
+	c.UserGroups = []config.UserGroup{{Name: "sales"}, {Name: "it-admins"}}
+	c.Policies = append(c.Policies, config.Policy{ID: 3, Name: "id", Enabled: true, SrcIntf: []string{"wg0"}, DstIntf: []string{"LAN"}, SrcAddr: []string{"all"},
+		DstAddr: []string{"a", "v6"}, Service: []string{"HTTPS", "PING6"}, Schedule: "always", Action: "accept", Groups: []string{"sales", "it-admins"}})
 	if errs := config.Validate(c); len(errs) > 0 {
 		t.Fatal(errs)
 	}
@@ -50,7 +53,8 @@ func TestNftablesRulesetIsAcceptedByKernel(t *testing.T) {
 			nft = string(f.Content)
 		}
 	}
-	for _, want := range []string{"dnat ip to 192.168.10.5:80", "snat ip to 203.0.113.9", `meta hour "22:00"-"06:00"`, "192.168.10.0-192.168.10.200", "@fq_p2_d4", "reject", "fr:pol:2"} {
+	for _, want := range []string{"dnat ip to 192.168.10.5:80", "snat ip to 203.0.113.9", `meta hour "22:00"-"06:00"`, "192.168.10.0-192.168.10.200", "@fq_p2_d4", "reject", "fr:pol:2",
+		"set ug_it_admins {", "ip saddr @ug_sales ip daddr 192.168.10.0/25 tcp dport 443", "ip saddr @ug_it_admins"} {
 		if !strings.Contains(nft, want) {
 			t.Errorf("ruleset missing %q", want)
 		}
@@ -97,10 +101,49 @@ func TestWireGuardKeysAndClient(t *testing.T) {
 	}
 }
 
+func TestOpenVPNUsers(t *testing.T) {
+	c := fullConfig(t)
+	c.OpenVPN = append(c.OpenVPN, config.OpenVPN{Name: "ovpn1", Enabled: true, Mode: "server", Proto: "udp", Port: 1194, Network: "10.8.0.0/24", Cipher: "AES-256-GCM",
+		Auth: "certificate+password", SessionHours: 8, UserGroups: []string{"sales"}})
+	c.Users = []config.User{{Name: "ana", Enabled: true, Password: "x", TwoFactor: "totp", TOTPSecret: "ABC", Groups: []string{"sales"}},
+		{Name: "bob", Enabled: true, Password: "x", TwoFactor: "none", Groups: []string{"it-admins"}}}
+	pki := &PKI{Dir: t.TempDir()}
+	b, err := All(c, Env{PKI: pki})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conf string
+	for _, f := range b.Files {
+		if f.Path == "/etc/fr0ntier/openvpn/ovpn1.conf" {
+			conf = string(f.Content)
+		}
+	}
+	for _, want := range []string{"management /run/fr0ntier/openvpn/ovpn1.mgmt unix", "management-client-auth", "auth-gen-token 28800 external-auth"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("server config lacks %q", want)
+		}
+	}
+	prof, err := pki.ClientProfile(c, "ovpn1", "ana")
+	if err != nil || !strings.Contains(prof, "auth-user-pass") || !strings.Contains(prof, `static-challenge "Authenticator code" 1`) || !strings.Contains(prof, "BEGIN CERTIFICATE") {
+		t.Fatalf("profile: %v\n%s", err, prof)
+	}
+	if _, err := pki.ClientProfile(c, "ovpn1", "bob"); err == nil {
+		t.Fatal("bob is not in an allowed group")
+	}
+	c.OpenVPN[0].Auth = "password"
+	if _, err := All(c, Env{PKI: pki}); err != nil {
+		t.Fatal(err)
+	}
+	prof, _ = pki.ClientProfile(c, "ovpn1", "ana")
+	if strings.Contains(prof, "<cert>") || !strings.Contains(prof, "<ca>") {
+		t.Fatalf("password profile must not carry a certificate:\n%s", prof)
+	}
+}
+
 func TestOpenVPNPKI(t *testing.T) {
 	c := fullConfig(t)
 	c.OpenVPN = append(c.OpenVPN, config.OpenVPN{Name: "ovpn1", Enabled: true, Mode: "server", Proto: "udp", Port: 1194, Network: "10.8.0.0/24", Cipher: "AES-256-GCM",
-		Clients: []config.OpenVPNClient{{Name: "laptop", Enabled: true}}})
+		Auth: "certificate", Clients: []config.OpenVPNClient{{Name: "laptop", Enabled: true}}})
 	pki := &PKI{Dir: t.TempDir()}
 	if _, err := All(c, Env{PKI: pki}); err != nil {
 		t.Fatal(err)

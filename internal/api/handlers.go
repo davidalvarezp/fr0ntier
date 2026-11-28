@@ -268,6 +268,23 @@ func (s *Server) configRoutes(mux *http.ServeMux) {
 					a(x.Name)
 				}
 			}),
+			"user_groups": names(func(a func(string)) {
+				for _, x := range c.UserGroups {
+					a(x.Name)
+				}
+			}),
+			"users": names(func(a func(string)) {
+				for _, x := range c.Users {
+					a(x.Name)
+				}
+			}),
+			"openvpn_servers": names(func(a func(string)) {
+				for _, x := range c.OpenVPN {
+					if x.Mode == "server" {
+						a(x.Name)
+					}
+				}
+			}),
 			"notifiers": names(func(a func(string)) {
 				for _, x := range c.Monitoring.Notifiers {
 					a(x.Name)
@@ -280,10 +297,14 @@ func (s *Server) configRoutes(mux *http.ServeMux) {
 		if r.URL.Query().Get("source") == "running" {
 			c = s.Store.Running()
 		}
-		if r.URL.Query().Get("download") == "1" {
+		if r.URL.Query().Get("download") == "1" && auth.Can(sessionOf(r).Role, "write") {
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="fr0ntier-%s-%s.json"`, c.System.Hostname, time.Now().Format("20060102-1504")))
+			writeJSON(w, 200, c)
+			return
 		}
-		writeJSON(w, 200, c)
+		cc := config.Clone(c)
+		cc.Users = config.RedactUsers(cc.Users)
+		writeJSON(w, 200, cc)
 	}))
 	mux.HandleFunc("POST /api/v1/config/import", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 8<<20))
@@ -308,6 +329,10 @@ func (s *Server) configRoutes(mux *http.ServeMux) {
 		c := s.Store.Candidate()
 		if r.URL.Query().Get("source") == "running" {
 			c = s.Store.Running()
+		}
+		if r.PathValue("section") == "users" {
+			writeJSON(w, 200, config.RedactUsers(c.Users))
+			return
 		}
 		v, err := config.Get(c, r.PathValue("section"))
 		if err != nil {
@@ -546,6 +571,9 @@ func (s *Server) configRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /api/v1/tools/ovpn-profile", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if q.Get("client") == "" {
+			q.Set("client", q.Get("user"))
+		}
 		p, err := s.Engine.PKI.ClientProfile(s.Store.Running(), q.Get("instance"), q.Get("client"))
 		if err != nil {
 			fail(w, 404, err)

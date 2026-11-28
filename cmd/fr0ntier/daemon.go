@@ -32,6 +32,7 @@ import (
 	"github.com/davidalvarezp/fr0ntier/internal/render"
 	"github.com/davidalvarezp/fr0ntier/internal/sysx"
 	"github.com/davidalvarezp/fr0ntier/internal/version"
+	"github.com/davidalvarezp/fr0ntier/internal/vpnauth"
 )
 
 // sdNotify implements the systemd notification protocol (READY, WATCHDOG).
@@ -141,14 +142,20 @@ func cmdServe(args []string) error {
 		}
 		mon.Publish(monitor.NewEvent("audit", f))
 	})
+	vpn := vpnauth.New(p, run, log)
+	vpn.Publish = func(stream string, f map[string]any) { mon.Publish(monitor.NewEvent(stream, f)) }
+	vpn.Start(ctx)
+	srv.VPN = vpn
 	eng.OnApply(mon.Configure)
 	eng.OnApply(srv.Configure)
+	eng.OnApply(vpn.Configure)
 
 	running := store.Running()
 	mon.Configure(running)
 	if err := eng.Boot(); err != nil {
 		log.Error("applying the running configuration at boot failed - the web interface stays available to fix it", "err", err)
 	}
+	vpn.Configure(store.Running())
 	mon.Start(ctx)
 	eng.StartFQDN(ctx)
 	if err := srv.Start(store.Running()); err != nil {

@@ -26,6 +26,7 @@ type Query struct {
 	Proto   string    `json:"proto"` // tcp udp icmp icmpv6 or number
 	DstPort int       `json:"dst_port"`
 	InIntf  string    `json:"in_intf"`
+	User    string    `json:"user"` // VPN user (identity-based policies)
 	Time    time.Time `json:"time"`
 }
 
@@ -320,6 +321,12 @@ func Lookup(c *config.Config, q Query) (*Result, error) {
 				reason = "service not matched"
 			} else if !schedMatch(c.Schedule(p.Schedule), q.Time) {
 				reason = "outside schedule " + p.Schedule
+			} else if len(p.Groups) > 0 {
+				if u := c.User(q.User); q.User == "" || u == nil {
+					reason = "requires a VPN user of groups " + strings.Join(p.Groups, ", ")
+				} else if !u.InGroups(p.Groups) {
+					reason = "user " + q.User + " not in groups " + strings.Join(p.Groups, ", ")
+				}
 			}
 		}
 		st.Match = reason == ""
@@ -509,10 +516,31 @@ func svcCovers(c *config.Config, outer, inner []string) bool {
 }
 
 func covers(c *config.Config, a, b config.Policy) bool {
-	return intfCovers(c, a.SrcIntf, b.SrcIntf) && intfCovers(c, a.DstIntf, b.DstIntf) &&
+	return groupsCover(a.Groups, b.Groups) && intfCovers(c, a.SrcIntf, b.SrcIntf) && intfCovers(c, a.DstIntf, b.DstIntf) &&
 		addrCovers(c, a.SrcAddr, b.SrcAddr) && addrCovers(c, a.DstAddr, b.DstAddr) &&
 		svcCovers(c, a.Service, b.Service) &&
 		(a.Schedule == "" || a.Schedule == "always" || a.Schedule == b.Schedule)
+}
+
+// groupsCover: a policy without groups covers everybody; with groups it only
+// covers a policy restricted to a subset of them.
+func groupsCover(a, b []string) bool {
+	if len(a) == 0 {
+		return true
+	}
+	if len(b) == 0 {
+		return false
+	}
+	have := map[string]bool{}
+	for _, g := range a {
+		have[g] = true
+	}
+	for _, g := range b {
+		if !have[g] {
+			return false
+		}
+	}
+	return true
 }
 
 func isAll(xs []string, words ...string) bool {
@@ -616,6 +644,17 @@ func Analyze(c *config.Config, hits map[int]HitInfo) []Finding {
 	for _, g := range c.AddressGroups {
 		if !used[g.Name] {
 			add("info", "unused-object", 0, 0, g.Name, "address group %q is not referenced", g.Name)
+		}
+	}
+	for _, g := range c.UserGroups {
+		inUse := false
+		for _, u := range c.Users {
+			for _, x := range u.Groups {
+				inUse = inUse || x == g.Name
+			}
+		}
+		if !inUse {
+			add("info", "unused-object", 0, 0, g.Name, "user group %q has no members", g.Name)
 		}
 	}
 	for _, s := range c.Schedules {

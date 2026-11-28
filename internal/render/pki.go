@@ -114,8 +114,11 @@ func (p *PKI) issue(dir, name string, ca *x509.Certificate, caKey *ecdsa.Private
 }
 
 // EnsureOpenVPN creates or updates the CA, server cert, client certs, the
-// tls-crypt key and the CRL of an OpenVPN server instance.
-func (p *PKI) EnsureOpenVPN(o config.OpenVPN) error {
+// tls-crypt key and the CRL of an OpenVPN server instance. Device
+// certificates come from o.Clients (certificate mode) and personal
+// certificates from users (certificate+password mode); every other
+// certificate issued before is revoked.
+func (p *PKI) EnsureOpenVPN(o config.OpenVPN, users []string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	dir := p.dir(o.Name)
@@ -176,9 +179,16 @@ func (p *PKI) EnsureOpenVPN(o config.OpenVPN) error {
 		_ = json.Unmarshal(b, &idx)
 	}
 	want := map[string]bool{}
-	for _, c := range o.Clients {
-		if c.Enabled {
-			want[c.Name] = true
+	switch o.Auth {
+	case "certificate", "":
+		for _, c := range o.Clients {
+			if c.Enabled {
+				want[c.Name] = true
+			}
+		}
+	case "certificate+password":
+		for _, u := range users {
+			want[u] = true
 		}
 	}
 	active := map[string]bool{}
@@ -222,7 +232,8 @@ func (p *PKI) EnsureOpenVPN(o config.OpenVPN) error {
 	return sysx.WriteAtomic(filepath.Join(dir, "index.json"), ib, 0o600)
 }
 
-// ClientProfile builds an inline .ovpn profile for a client.
+// ClientProfile builds an inline .ovpn profile for a device certificate
+// (certificate mode) or for a user (password modes).
 func (p *PKI) ClientProfile(c *config.Config, inst, client string) (string, error) {
 	var o *config.OpenVPN
 	for i := range c.OpenVPN {
@@ -232,6 +243,15 @@ func (p *PKI) ClientProfile(c *config.Config, inst, client string) (string, erro
 	}
 	if o == nil || o.Mode != "server" {
 		return "", fmt.Errorf("openvpn server %q not found", inst)
+	}
+	var user *config.User
+	if o.Auth != "certificate" && o.Auth != "" {
+		if user = c.User(client); user == nil {
+			return "", fmt.Errorf("user %q not found in the running configuration - commit first", client)
+		}
+		if !user.InGroups(o.UserGroups) {
+			return "", fmt.Errorf("user %q is not a member of the groups allowed on %s", client, inst)
+		}
 	}
 	dir := p.dir(inst)
 	rd := func(n string) (string, error) {
@@ -245,44 +265,37 @@ func (p *PKI) ClientProfile(c *config.Config, inst, client string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	crt, err := rd("clients/" + client + ".crt")
-	if err != nil {
-		return "", err
-	}
-	key, err := rd("clients/" + client + ".key")
-	if err != nil {
-		return "", err
-	}
 	tc, err := rd("tc.key")
 	if err != nil {
 		return "", err
 	}
 	host := nzs(o.PublicHost, "<FIREWALL-PUBLIC-ADDRESS>")
-	return fmt.Sprintf(`# fr0ntier OpenVPN profile - %s / %s
-client
-dev tun
-proto %s
-remote %s %d
-resolv-retry infinite
-nobind
-persist-key
-persist-tun
-remote-cert-tls server
-data-ciphers %s:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
-auth SHA256
-tls-version-min 1.2
-verb 3
-<ca>
-%s
-</ca>
-<cert>
-%s
-</cert>
-<key>
-%s
-</key>
-<tls-crypt>
-%s
-</tls-crypt>
-`, inst, client, o.Proto, host, o.Port, o.Cipher, ca, crt, key, tc), nil
+	var s strings.Builder
+	fmt.Fprintf(&s, "# fr0ntier OpenVPN profile - %s / %s\n# %s\n", inst, client, nzs(c.System.Hostname, "fr0ntier"))
+	fmt.Fprintf(&s, "client\ndev tun\nproto %s\nremote %s %d\nresolv-retry infinite\nnobind\npersist-key\npersist-tun\n", o.Proto, host, o.Port)
+	fmt.Fprintf(&s, "remote-cert-tls server\ndata-ciphers %s:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305\nauth SHA256\ntls-version-min 1.2\nverb 3\n", nzs(o.Cipher, "AES-256-GCM"))
+	fmt.Fprintf(&s, "setenv FRIENDLY_NAME \"%s (%s)\"\n", nzs(c.System.Hostname, "fr0ntier"), inst)
+	if o.PushDNS && o.RedirectGateway {
+		s.WriteString("setenv opt block-outside-dns\n")
+	}
+	if user != nil {
+		fmt.Fprintf(&s, "auth-user-pass\nauth-nocache\nauth-retry interact\n")
+		if user.TwoFactor == "totp" {
+			s.WriteString("static-challenge \"Authenticator code\" 1\n")
+		}
+	}
+	fmt.Fprintf(&s, "<ca>\n%s\n</ca>\n", ca)
+	if o.Auth != "password" {
+		crt, err := rd("clients/" + client + ".crt")
+		if err != nil {
+			return "", err
+		}
+		key, err := rd("clients/" + client + ".key")
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&s, "<cert>\n%s\n</cert>\n<key>\n%s\n</key>\n", crt, key)
+	}
+	fmt.Fprintf(&s, "<tls-crypt>\n%s\n</tls-crypt>\n", tc)
+	return s.String(), nil
 }
