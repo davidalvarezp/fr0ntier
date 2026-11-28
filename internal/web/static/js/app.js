@@ -96,24 +96,46 @@ function loginView(msg) {
 }
 
 // ---------------------------------------------------------------- shell
+// Sidebar navigation. The groups work as an accordion: they all start collapsed,
+// opening one closes the others, and navigating to a page opens only the group
+// that holds it. The head of the group in use stays highlighted when collapsed.
 function navEl() {
   const side = h('nav', { class: 'sidebar', 'aria-label': 'Main navigation' });
-  const open = new Set(JSON.parse(storage('fr0ntier-nav') || '["network","policy","monitor"]'));
+  const groups = [];
+  const openOnly = (grp) => {
+    for (const g of groups) {
+      const on = g === grp;
+      g.classList.toggle('open', on);
+      g.querySelector('.nav-head')?.setAttribute('aria-expanded', on ? 'true' : 'false');
+    }
+  };
   for (const g of NAV) {
     if (g.path) {
-      side.appendChild(h('div', { class: 'nav-group' }, h('a', { class: 'nav-head', href: '#' + g.path, 'data-path': g.path }, icon(g.icon), h('span', null, g.label))));
+      side.appendChild(h('div', { class: 'nav-group' }, h('a', { class: 'nav-head', href: '#' + g.path, 'data-path': g.path, title: g.label, onclick: () => openOnly(null) }, icon(g.icon), h('span', null, g.label))));
       continue;
     }
-    const grp = h('div', { class: 'nav-group' + (open.has(g.id) ? ' open' : '') });
-    grp.append(h('button', { class: 'nav-head', onclick: () => { grp.classList.toggle('open'); grp.classList.contains('open') ? open.add(g.id) : open.delete(g.id); storage('fr0ntier-nav', JSON.stringify([...open])); } },
+    const grp = h('div', { class: 'nav-group', 'data-group': g.id });
+    grp.append(h('button', { class: 'nav-head', type: 'button', title: g.label, 'aria-expanded': 'false',
+      onclick: () => openOnly(grp.classList.contains('open') ? null : grp) },
       icon(g.icon), h('span', null, g.label), icon('chev', 'chev')),
-    h('div', { class: 'nav-items' }, g.items.map(([p, l]) => h('a', { href: '#' + p, 'data-path': p }, l))));
+    h('div', { class: 'nav-items', 'data-label': g.label }, g.items.map(([p, l]) => h('a', { href: '#' + p, 'data-path': p }, l))));
+    groups.push(grp);
     side.appendChild(grp);
   }
+  let first = true;
   window.addEventListener('fr0ntier:route', (e) => {
     side.querySelectorAll('[data-path]').forEach((a) => a.classList.toggle('active', a.dataset.path === e.detail));
-    const act = side.querySelector(`[data-path="${e.detail}"]`);
-    act?.closest('.nav-group')?.classList.add('open');
+    const grp = side.querySelector(`[data-path="${e.detail}"]`)?.closest('[data-group]') || null;
+    groups.forEach((g) => g.classList.toggle('current', g === grp));
+    // on entry everything stays collapsed; afterwards the page's group is the only open one
+    if (!first) openOnly(grp);
+    else if (!grp) openOnly(null);
+    first = false;
+    if (document.getElementById('app')?.classList.contains('collapsed')) openOnly(null);
+  });
+  // collapsed sidebar: close the fly-out when clicking anywhere else
+  document.addEventListener('click', (e) => {
+    if (document.getElementById('app')?.classList.contains('collapsed') && !side.contains(e.target)) openOnly(null);
   });
   return side;
 }
@@ -149,7 +171,7 @@ function shell() {
   const app = h('div', { id: 'app', class: storage('fr0ntier-collapsed') === '1' ? 'collapsed' : '' },
     h('header', { class: 'topbar' },
       h('div', { class: 'brand' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'fr0ntier'), h('small', null, 'Firewall'))),
-      h('button', { class: 'iconbtn', title: 'Toggle menu', onclick: () => { const a = $('#app'); a.classList.toggle('collapsed'); storage('fr0ntier-collapsed', a.classList.contains('collapsed') ? '1' : '0'); } }, icon('menu')),
+      h('button', { class: 'iconbtn', title: 'Toggle menu', onclick: () => { const a = $('#app'); a.classList.toggle('collapsed'); storage('fr0ntier-collapsed', a.classList.contains('collapsed') ? '1' : '0'); a.querySelectorAll('.nav-group.open').forEach((g) => g.classList.remove('open')); } }, icon('menu')),
       h('div', { class: 'top-host' }, h('span', { class: 'dot' }), h('b', null, state.me.hostname), h('span', { class: 'muted' }, 'v' + state.me.version)),
       h('div', { class: 'top-spacer' }),
       h('span', { id: 'lockpill' }),
