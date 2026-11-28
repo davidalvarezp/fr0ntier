@@ -73,6 +73,32 @@ func demoConfig(p *paths.Paths, log *slog.Logger) error {
 		ExtPort: "8443", IntAddress: "192.168.10.5", IntPort: "443", AutoPolicy: true, Log: true, SrcAddr: []string{}})
 	c.DHCP.StaticLeases = append(c.DHCP.StaticLeases, config.StaticLease{Name: "nas", MAC: "00:11:32:aa:bb:cc", IP: "192.168.10.5"})
 	c.DNS.Records = append(c.DNS.Records, config.DNSRecord{ID: 1, Name: "nas", Type: "A", Value: "192.168.10.5", TTL: 300})
+	// remote access with users, groups and two-factor authentication
+	c.UserGroups = []config.UserGroup{{Name: "it-admins", Description: "IT administrators"}, {Name: "sales", Description: "Sales team"}}
+	c.Users = []config.User{
+		{Name: "ana.garcia", Enabled: true, FullName: "Ana García", Email: "ana@example.org", Password: auth.HashPassword("Demo-user-2026"),
+			TwoFactor: "totp", TOTPSecret: auth.NewTOTPSecret(), Groups: []string{"it-admins"}},
+		{Name: "bob", Enabled: true, FullName: "Bob Smith", Email: "bob@example.org", Password: auth.HashPassword("Demo-user-2026"),
+			TwoFactor: "totp", TOTPSecret: auth.NewTOTPSecret(), Groups: []string{"sales"}, Expires: "2027-06-30"},
+	}
+	c.OpenVPN = append(c.OpenVPN, config.OpenVPN{Name: "ovpn1", Enabled: true, Mode: "server", Description: "Remote access", Proto: "udp", Port: 1194,
+		Network: "10.8.0.0/24", PushRoutes: []string{"192.168.10.0/24"}, PushDNS: true, Cipher: "AES-256-GCM", PublicHost: "vpn.example.org",
+		MaxClients: 32, Role: "vpn", Auth: "certificate+password", UserGroups: []string{"it-admins", "sales"}, SessionHours: 8,
+		Clients: []config.OpenVPNClient{}})
+	c.Zones[len(c.Zones)-1].Interfaces = append(c.Zones[len(c.Zones)-1].Interfaces, "ovpn1")
+	c.Policies = append(c.Policies, config.Policy{ID: 4, Name: "Sales-to-NAS", Enabled: true, SrcIntf: []string{"VPN"}, DstIntf: []string{"LAN"},
+		SrcAddr: []string{"all"}, DstAddr: []string{"nas"}, Service: []string{"HTTPS", "SMB"}, Schedule: "always", Action: "accept", Log: true,
+		Groups: []string{"sales"}})
+	// reverse proxy
+	c.Proxy.Settings = config.ProxySettings{Enabled: true, Interfaces: []string{"WAN"}, HTTPPort: 80, HTTPSPort: 443, ACMEEmail: "admin@example.org"}
+	c.Proxy.Hosts = []config.ProxyHost{
+		{Name: "nextcloud", Enabled: true, Description: "Files on the NAS", Domains: []string{"cloud.example.org"}, Upstreams: []string{"http://192.168.10.5:8080"},
+			Balance: "round_robin", TLS: "acme", ForceHTTPS: true, HSTS: true, HTTP2: true, WebSockets: true, MaxBodyMB: 1024, TimeoutSec: 300,
+			AllowFrom: []string{}, BasicAuth: []string{}, Headers: []string{}},
+		{Name: "grafana", Enabled: true, Description: "Dashboards", Domains: []string{"grafana.example.org"}, Upstreams: []string{"http://192.168.10.30:3000"},
+			Balance: "round_robin", TLS: "acme", ForceHTTPS: true, HSTS: true, HTTP2: true, WebSockets: true, MaxBodyMB: 100, TimeoutSec: 60,
+			AllowFrom: []string{"192.168.0.0/16"}, BasicAuth: []string{}, Headers: []string{}},
+	}
 	if err := config.Initialise(p, c, "installer"); err != nil {
 		return err
 	}
