@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package render
 
@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/davidalvarezp/vixia/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
 )
 
 const netDir = "/etc/systemd/network"
@@ -146,18 +146,18 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 			lf := &netFile{}
 			lf.sec("Match", "MACAddress", it.MAC)
 			lf.sec("Link", "Name", it.Name, "NamePolicy", "", "MACAddressPolicy", "persistent")
-			b.add("links", fmt.Sprintf("%s/10-vixia-%s.link", netDir, it.Name), 0o644, lf.String())
+			b.add("links", fmt.Sprintf("%s/10-fr0ntier-%s.link", netDir, it.Name), 0o644, lf.String())
 		case config.IfVLAN:
 			nd := &netFile{}
 			nd.sec("NetDev", "Name", it.Name, "Kind", "vlan", "MTUBytes", itoa0(it.MTU))
 			nd.sec("VLAN", "Id", fmt.Sprint(it.VLANID))
-			b.add("networkd", fmt.Sprintf("%s/15-vixia-%s.netdev", netDir, it.Name), 0o644, nd.String())
+			b.add("networkd", fmt.Sprintf("%s/15-fr0ntier-%s.netdev", netDir, it.Name), 0o644, nd.String())
 			b.Netdevs = append(b.Netdevs, it.Name)
 		case config.IfBridge:
 			nd := &netFile{}
 			nd.sec("NetDev", "Name", it.Name, "Kind", "bridge", "MTUBytes", itoa0(it.MTU))
 			nd.sec("Bridge", "STP", "no")
-			b.add("networkd", fmt.Sprintf("%s/15-vixia-%s.netdev", netDir, it.Name), 0o644, nd.String())
+			b.add("networkd", fmt.Sprintf("%s/15-fr0ntier-%s.netdev", netDir, it.Name), 0o644, nd.String())
 			b.Netdevs = append(b.Netdevs, it.Name)
 		}
 		nf := &netFile{}
@@ -170,7 +170,7 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 			}
 			kv = append(kv, "LinkLocalAddressing", "no")
 			nf.sec("Network", kv...)
-			b.add("networkd", fmt.Sprintf("%s/20-vixia-%s.network", netDir, it.Name), 0o644, nf.String())
+			b.add("networkd", fmt.Sprintf("%s/20-fr0ntier-%s.network", netDir, it.Name), 0o644, nf.String())
 			continue
 		}
 		dhcp := "no"
@@ -225,14 +225,14 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 		if it.EgressMbit > 0 {
 			fmt.Fprintf(&s, "\n[CAKE]\nBandwidth=%dM\n", it.EgressMbit)
 		}
-		b.add("networkd", fmt.Sprintf("%s/20-vixia-%s.network", netDir, it.Name), 0o644, s.String())
+		b.add("networkd", fmt.Sprintf("%s/20-fr0ntier-%s.network", netDir, it.Name), 0o644, s.String())
 	}
 
 	// WireGuard tunnels
 	for _, w := range c.WireGuard {
 		nd := &netFile{}
 		nd.sec("NetDev", "Name", w.Name, "Kind", "wireguard", "MTUBytes", itoa0(w.MTU), "Description", w.Description)
-		nd.sec("WireGuard", "PrivateKeyFile", "/etc/vixia/wireguard/"+w.Name+".key", "ListenPort", itoa0(w.ListenPort))
+		nd.sec("WireGuard", "PrivateKeyFile", "/etc/fr0ntier/wireguard/"+w.Name+".key", "ListenPort", itoa0(w.ListenPort))
 		for _, p := range w.Peers {
 			if !p.Enabled {
 				continue
@@ -240,7 +240,7 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 			nd.sec("WireGuardPeer", "PublicKey", p.PublicKey, "PresharedKey", p.PresharedKey, "Endpoint", p.Endpoint,
 				"AllowedIPs", strings.Join(p.AllowedIPs, ","), "PersistentKeepalive", itoa0(p.Keepalive))
 		}
-		b.addOwned("networkd", fmt.Sprintf("%s/15-vixia-%s.netdev", netDir, w.Name), 0o640, "root:systemd-network", nd.String())
+		b.addOwned("networkd", fmt.Sprintf("%s/15-fr0ntier-%s.netdev", netDir, w.Name), 0o640, "root:systemd-network", nd.String())
 		b.Netdevs = append(b.Netdevs, w.Name)
 		nf := &netFile{}
 		nf.sec("Match", "Name", w.Name)
@@ -268,7 +268,7 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 				s.WriteString("\n" + routeSec(a, "", w.Metric, ""))
 			}
 		}
-		b.add("networkd", fmt.Sprintf("%s/20-vixia-%s.network", netDir, w.Name), 0o644, s.String())
+		b.add("networkd", fmt.Sprintf("%s/20-fr0ntier-%s.network", netDir, w.Name), 0o644, s.String())
 	}
 
 	// Route-based IPsec (XFRM interfaces)
@@ -276,7 +276,7 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 		nd := &netFile{}
 		nd.sec("NetDev", "Name", x.Name, "Kind", "xfrm")
 		nd.sec("Xfrm", "InterfaceId", fmt.Sprint(x.IfID), "Independent", "yes")
-		b.add("networkd", fmt.Sprintf("%s/15-vixia-%s.netdev", netDir, x.Name), 0o644, nd.String())
+		b.add("networkd", fmt.Sprintf("%s/15-fr0ntier-%s.netdev", netDir, x.Name), 0o644, nd.String())
 		b.Netdevs = append(b.Netdevs, x.Name)
 		nf := &netFile{}
 		nf.sec("Match", "Name", x.Name)
@@ -287,7 +287,7 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 		for _, r := range x.RemoteSubnets {
 			s.WriteString("\n" + routeSec(r, "", 0, ""))
 		}
-		b.add("networkd", fmt.Sprintf("%s/20-vixia-%s.network", netDir, x.Name), 0o644, s.String())
+		b.add("networkd", fmt.Sprintf("%s/20-fr0ntier-%s.network", netDir, x.Name), 0o644, s.String())
 	}
 
 	// OpenVPN tun devices are configured by OpenVPN itself.
@@ -295,7 +295,7 @@ func renderNetworkd(c *config.Config, env Env, b *Bundle) error {
 		nf := &netFile{}
 		nf.sec("Match", "Name", o.Name)
 		nf.sec("Link", "Unmanaged", "yes")
-		b.add("networkd", fmt.Sprintf("%s/20-vixia-%s.network", netDir, o.Name), 0o644, nf.String())
+		b.add("networkd", fmt.Sprintf("%s/20-fr0ntier-%s.network", netDir, o.Name), 0o644, nf.String())
 	}
 	sort.Strings(b.Netdevs)
 	b.unit("networkd", "systemd-networkd.service", true, true)

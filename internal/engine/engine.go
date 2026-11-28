@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 // Package engine implements the transactional commit model:
 // validate -> render -> pre-check -> apply -> (confirm | auto-rollback).
@@ -24,10 +24,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/paths"
-	"github.com/davidalvarezp/vixia/internal/render"
-	"github.com/davidalvarezp/vixia/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/paths"
+	"github.com/davidalvarezp/fr0ntier/internal/render"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
 )
 
 // Pending describes a commit awaiting confirmation.
@@ -244,7 +244,7 @@ func (e *Engine) precheck(b *render.Bundle) error {
 	defer os.RemoveAll(tmp)
 	for _, f := range b.Files {
 		switch f.Path {
-		case "/etc/vixia/nftables.nft":
+		case "/etc/fr0ntier/nftables.nft":
 			if sysx.Has("nft") {
 				t := filepath.Join(tmp, "nftables.nft")
 				_ = os.WriteFile(t, f.Content, 0o600)
@@ -252,7 +252,7 @@ func (e *Engine) precheck(b *render.Bundle) error {
 					return fmt.Errorf("nftables rejected the ruleset: %s", strings.TrimSpace(string(out)))
 				}
 			}
-		case "/etc/vixia/dnsmasq.conf":
+		case "/etc/fr0ntier/dnsmasq.conf":
 			if sysx.Has("dnsmasq") {
 				t := filepath.Join(tmp, "dnsmasq.conf")
 				_ = os.WriteFile(t, f.Content, 0o600)
@@ -323,8 +323,8 @@ func (e *Engine) apply(c *config.Config, force bool) (*render.Bundle, []string, 
 		}
 	}
 	for p := range changedFiles {
-		if strings.HasSuffix(p, ".netdev") || strings.HasPrefix(p, "/etc/vixia/wireguard/") {
-			name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "15-vixia-"), ".netdev")
+		if strings.HasSuffix(p, ".netdev") || strings.HasPrefix(p, "/etc/fr0ntier/wireguard/") {
+			name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "15-fr0ntier-"), ".netdev")
 			name = strings.TrimSuffix(name, ".key")
 			if _, err := os.Stat("/sys/class/net/" + name); err == nil || e.Run.DryRun() {
 				_ = e.run("ip", "link", "delete", "dev", name)
@@ -356,12 +356,12 @@ func (e *Engine) apply(c *config.Config, force bool) (*render.Bundle, []string, 
 	for _, g := range gl {
 		switch {
 		case g == "sysctl":
-			_ = e.run("sysctl", "-q", "-p", "/etc/sysctl.d/90-vixia.conf")
+			_ = e.run("sysctl", "-q", "-p", "/etc/sysctl.d/90-fr0ntier.conf")
 		case g == "links":
 			notes = append(notes, "Port naming (.link files) changed: a reboot is required for new interface names.")
 			_ = e.run("udevadm", "control", "--reload")
 		case g == "nftables":
-			if err := e.run("nft", "-f", "/etc/vixia/nftables.nft"); err != nil {
+			if err := e.run("nft", "-f", "/etc/fr0ntier/nftables.nft"); err != nil {
 				return nil, nil, fmt.Errorf("loading nftables: %w", err)
 			}
 		case g == "networkd":
@@ -371,7 +371,7 @@ func (e *Engine) apply(c *config.Config, force bool) (*render.Bundle, []string, 
 			var ifs []string
 			for p := range changedFiles {
 				if strings.HasSuffix(p, ".network") {
-					ifs = append(ifs, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "20-vixia-"), ".network"))
+					ifs = append(ifs, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "20-fr0ntier-"), ".network"))
 				}
 			}
 			sort.Strings(ifs)
@@ -379,7 +379,7 @@ func (e *Engine) apply(c *config.Config, force bool) (*render.Bundle, []string, 
 				_ = e.run("networkctl", "reconfigure", i)
 			}
 		case g == "fastpath":
-			_ = e.run("nft", "-f", "/etc/vixia/fastpath.nft")
+			_ = e.run("nft", "-f", "/etc/fr0ntier/fastpath.nft")
 		case g == "system":
 			_ = e.run("hostnamectl", "set-hostname", c.System.Hostname)
 			_ = e.run("timedatectl", "set-timezone", c.System.Timezone)
@@ -607,7 +607,7 @@ func (e *Engine) Boot() error {
 	if _, _, err := e.apply(run, false); err != nil {
 		return err
 	}
-	_ = e.run("nft", "-f", "/etc/vixia/fastpath.nft")
+	_ = e.run("nft", "-f", "/etc/fr0ntier/fastpath.nft")
 	go e.runHooks(run)
 	return nil
 }
@@ -663,14 +663,14 @@ func (e *Engine) refreshFQDN() {
 				elems = append(elems, ip.Unmap().String())
 			}
 		}
-		fmt.Fprintf(&s, "flush set inet vixia %s\n", set.Set)
+		fmt.Fprintf(&s, "flush set inet fr0ntier %s\n", set.Set)
 		if len(elems) > 0 {
-			fmt.Fprintf(&s, "add element inet vixia %s { %s }\n", set.Set, strings.Join(render.MergeAddrs(toItems(elems)), ", "))
+			fmt.Fprintf(&s, "add element inet fr0ntier %s { %s }\n", set.Set, strings.Join(render.MergeAddrs(toItems(elems)), ", "))
 		}
 	}
 	p := e.P.RunFile("fqdn.nft")
 	if err := sysx.WriteAtomic(p, []byte(s.String()), 0o600); err == nil {
-		_ = e.run("nft", "-f", "/run/vixia/fqdn.nft")
+		_ = e.run("nft", "-f", "/run/fr0ntier/fqdn.nft")
 	}
 }
 

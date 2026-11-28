@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
-// Package monitor implements Vixia's local observability stack: metric
+// Package monitor implements fr0ntier's local observability stack: metric
 // collectors, an embedded multi-resolution time-series store, firewall and
 // flow logging, alerting and exporters to external systems.
 package monitor
@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
 )
 
 // Labels are metric dimensions.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package render
 
@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/davidalvarezp/vixia/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
 )
 
 // NFLogGroup is the netlink log group used by every logging rule.
@@ -276,7 +276,7 @@ func (n *nftCtx) policyRules(p config.Policy) ([]string, error) {
 	}
 	ifm := ifaceMatch("iif", src, srcAny) + ifaceMatch("oif", dst, dstAny)
 	sched := scheduleMatch(c.Schedule(p.Schedule))
-	comment := fmt.Sprintf("comment %q", fmt.Sprintf("vx:pol:%d", p.ID))
+	comment := fmt.Sprintf("comment %q", fmt.Sprintf("fr:pol:%d", p.ID))
 	fams := []int{0}
 	if !sa.Any || !da.Any {
 		fams = []int{4, 6}
@@ -298,7 +298,7 @@ func (n *nftCtx) policyRules(p config.Policy) ([]string, error) {
 			}
 			match := ifm + am + pm.expr + sched
 			if p.Log {
-				rules = append(rules, match+n.limit()+n.logStmt(fmt.Sprintf("vx:fwd:%d:%s", p.ID, p.Action)))
+				rules = append(rules, match+n.limit()+n.logStmt(fmt.Sprintf("fr:fwd:%d:%s", p.ID, p.Action)))
 			}
 			rules = append(rules, match+"counter "+verdict(p.Action)+" "+comment)
 		}
@@ -350,8 +350,8 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 			"\tset synflood4 {\n\t\ttype ipv4_addr\n\t\tflags dynamic, timeout\n\t\ttimeout 60s\n\t\tsize 65535\n\t}\n",
 			"\tset synflood6 {\n\t\ttype ipv6_addr\n\t\tflags dynamic, timeout\n\t\ttimeout 60s\n\t\tsize 65535\n\t}\n")
 		r := fw.SynFloodRate
-		add(&in, fmt.Sprintf("tcp flags & (fin|syn|rst|ack) == syn update @synflood4 { ip saddr limit rate over %d/second burst %d packets } counter drop comment \"vx:in:synflood\"", r, r*2))
-		add(&in, fmt.Sprintf("tcp flags & (fin|syn|rst|ack) == syn update @synflood6 { ip6 saddr limit rate over %d/second burst %d packets } counter drop comment \"vx:in:synflood\"", r, r*2))
+		add(&in, fmt.Sprintf("tcp flags & (fin|syn|rst|ack) == syn update @synflood4 { ip saddr limit rate over %d/second burst %d packets } counter drop comment \"fr:in:synflood\"", r, r*2))
+		add(&in, fmt.Sprintf("tcp flags & (fin|syn|rst|ack) == syn update @synflood6 { ip6 saddr limit rate over %d/second burst %d packets } counter drop comment \"fr:in:synflood\"", r, r*2))
 	}
 	// trusted hosts for management
 	th, _ := c.ResolveAddrs(c.System.Admin.TrustedHosts)
@@ -385,10 +385,10 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		}
 	}
 	if len(dhcpClients) > 0 {
-		add(&in, ifaceMatch("iif", dhcpClients, false)+"udp sport 67 udp dport 68 accept comment \"vx:in:dhcp-client\"")
+		add(&in, ifaceMatch("iif", dhcpClients, false)+"udp sport 67 udp dport 68 accept comment \"fr:in:dhcp-client\"")
 	}
 	if len(dhcp6Clients) > 0 {
-		add(&in, ifaceMatch("iif", dhcp6Clients, false)+"udp sport 547 udp dport 546 accept comment \"vx:in:dhcp6-client\"")
+		add(&in, ifaceMatch("iif", dhcp6Clients, false)+"udp sport 547 udp dport 546 accept comment \"fr:in:dhcp6-client\"")
 	}
 	for _, kind := range []string{"https", "ssh", "ping", "dns", "dhcp", "ntp", "prometheus"} {
 		ifs := accessIfs[kind]
@@ -397,7 +397,7 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		}
 		sort.Strings(ifs)
 		im := ifaceMatch("iif", ifs, false)
-		cm := fmt.Sprintf(" comment \"vx:in:access:%s\"", kind)
+		cm := fmt.Sprintf(" comment \"fr:in:access:%s\"", kind)
 		if kind == "ping" {
 			add(&in, fmt.Sprintf("%sicmp type echo-request limit rate %d/second burst %d packets accept%s", im, fw.ICMPRate, fw.ICMPRate*2, cm))
 			add(&in, fmt.Sprintf("%sicmpv6 type echo-request limit rate %d/second burst %d packets accept%s", im, fw.ICMPRate, fw.ICMPRate*2, cm))
@@ -428,12 +428,12 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 	}
 	for _, w := range c.WireGuard {
 		if w.Enabled && w.ListenPort > 0 {
-			add(&in, fmt.Sprintf("udp dport %d accept comment \"vx:in:wireguard:%s\"", w.ListenPort, w.Name))
+			add(&in, fmt.Sprintf("udp dport %d accept comment \"fr:in:wireguard:%s\"", w.ListenPort, w.Name))
 		}
 	}
 	for _, o := range c.OpenVPN {
 		if o.Enabled && o.Mode == "server" {
-			add(&in, fmt.Sprintf("%s dport %d accept comment \"vx:in:openvpn:%s\"", o.Proto, o.Port, o.Name))
+			add(&in, fmt.Sprintf("%s dport %d accept comment \"fr:in:openvpn:%s\"", o.Proto, o.Port, o.Name))
 		}
 	}
 	ipsecOn := false
@@ -441,13 +441,13 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		ipsecOn = ipsecOn || s.Enabled
 	}
 	if ipsecOn {
-		add(&in, `udp dport { 500, 4500 } accept comment "vx:in:ipsec"`)
-		add(&in, `meta l4proto esp accept comment "vx:in:ipsec"`)
+		add(&in, `udp dport { 500, 4500 } accept comment "fr:in:ipsec"`)
+		add(&in, `meta l4proto esp accept comment "fr:in:ipsec"`)
 	}
 	if fw.LogDefaultDeny {
-		add(&in, n.limit()+n.logStmt("vx:in:default:deny"))
+		add(&in, n.limit()+n.logStmt("fr:in:default:deny"))
 	}
-	add(&in, `counter drop comment "vx:in:default"`)
+	add(&in, `counter drop comment "fr:in:default"`)
 
 	// ---------------------------------------------------------- forward
 	if fw.MSSClamp {
@@ -475,9 +475,9 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		}
 		base := fmt.Sprintf("%sip daddr %s %s ct status dnat ", ifaceMatch("iif", in, inAny), d.IntAddress, l4)
 		if d.Log {
-			add(&fwd, base+n.limit()+n.logStmt(fmt.Sprintf("vx:dnat:%d:accept", d.ID)))
+			add(&fwd, base+n.limit()+n.logStmt(fmt.Sprintf("fr:dnat:%d:accept", d.ID)))
 		}
-		add(&fwd, base+fmt.Sprintf("counter accept comment \"vx:dnat:%d\"", d.ID))
+		add(&fwd, base+fmt.Sprintf("counter accept comment \"fr:dnat:%d\"", d.ID))
 	}
 	for _, p := range c.Policies {
 		if !p.Enabled {
@@ -494,13 +494,13 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 	for _, z := range c.Zones {
 		if z.IntraZone == "allow" && len(z.Interfaces) > 0 {
 			m := "{ " + quoteList(z.Interfaces) + " }"
-			add(&fwd, fmt.Sprintf("iifname %s oifname %s counter accept comment \"vx:zone:%s\"", m, m, z.Name))
+			add(&fwd, fmt.Sprintf("iifname %s oifname %s counter accept comment \"fr:zone:%s\"", m, m, z.Name))
 		}
 	}
 	if fw.LogDefaultDeny {
-		add(&fwd, n.limit()+n.logStmt("vx:fwd:default:deny"))
+		add(&fwd, n.limit()+n.logStmt("fr:fwd:default:deny"))
 	}
-	add(&fwd, `counter drop comment "vx:fwd:default"`)
+	add(&fwd, `counter drop comment "fr:fwd:default"`)
 
 	// ---------------------------------------------------------- NAT
 	for _, d := range c.NAT.DNAT {
@@ -527,7 +527,7 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		if d.IntPort != "" && d.IntPort != d.ExtPort {
 			to += ":" + d.IntPort
 		}
-		add(&pre, fmt.Sprintf("%sdnat ip to %s comment \"vx:dnat:%d\"", m, to, d.ID))
+		add(&pre, fmt.Sprintf("%sdnat ip to %s comment \"fr:dnat:%d\"", m, to, d.ID))
 	}
 	for _, s := range c.NAT.SNAT {
 		if !s.Enabled {
@@ -563,7 +563,7 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		if sa.Any && da.Any {
 			m += "meta nfproto ipv4 "
 		}
-		add(&post, fmt.Sprintf("%s%s comment \"vx:snat:%d\"", m, act, s.ID))
+		add(&post, fmt.Sprintf("%s%s comment \"fr:snat:%d\"", m, act, s.ID))
 	}
 	var wans []string
 	for _, ii := range c.AllInterfaces() {
@@ -597,13 +597,13 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		} else {
 			m += "meta nfproto ipv4 "
 		}
-		add(&post, fmt.Sprintf("%smasquerade comment \"vx:pol:%d\"", m, p.ID))
+		add(&post, fmt.Sprintf("%smasquerade comment \"fr:pol:%d\"", m, p.ID))
 	}
 
 	var s strings.Builder
 	fmt.Fprintf(&s, "#!/usr/sbin/nft -f\n# %s\n\n", header)
-	s.WriteString("table inet vixia\ndelete table inet vixia\ntable inet vixia_nat\ndelete table inet vixia_nat\n\n")
-	s.WriteString("table inet vixia {\n")
+	s.WriteString("table inet fr0ntier\ndelete table inet fr0ntier\ntable inet fr0ntier_nat\ndelete table inet fr0ntier_nat\n\n")
+	s.WriteString("table inet fr0ntier {\n")
 	for _, d := range n.sets {
 		s.WriteString(d)
 	}
@@ -617,7 +617,7 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 	chain("input", "input", "drop", in)
 	chain("forward", "forward", "drop", fwd)
 	chain("output", "output", "accept", nil)
-	s.WriteString("}\n\ntable inet vixia_nat {\n")
+	s.WriteString("}\n\ntable inet fr0ntier_nat {\n")
 	s.WriteString("\tchain prerouting {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
 	for _, r := range pre {
 		s.WriteString("\t\t" + r + "\n")
@@ -627,7 +627,7 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		s.WriteString("\t\t" + r + "\n")
 	}
 	s.WriteString("\t}\n}\n")
-	b.add("nftables", "/etc/vixia/nftables.nft", 0o600, s.String())
+	b.add("nftables", "/etc/fr0ntier/nftables.nft", 0o600, s.String())
 	return nil
 }
 
@@ -645,13 +645,13 @@ func renderFastpath(c *config.Config, env Env, b *Bundle) error {
 	}
 	sort.Strings(devs)
 	var s strings.Builder
-	fmt.Fprintf(&s, "#!/usr/sbin/nft -f\n# %s\n\ntable inet vixia_fp\ndelete table inet vixia_fp\n", header)
+	fmt.Fprintf(&s, "#!/usr/sbin/nft -f\n# %s\n\ntable inet fr0ntier_fp\ndelete table inet fr0ntier_fp\n", header)
 	if len(devs) > 0 {
-		s.WriteString("\ntable inet vixia_fp {\n")
+		s.WriteString("\ntable inet fr0ntier_fp {\n")
 		fmt.Fprintf(&s, "\tflowtable ft {\n\t\thook ingress priority filter\n\t\tdevices = { %s }\n\t\tcounter\n\t}\n", quoteList(devs))
 		s.WriteString("\tchain forward {\n\t\ttype filter hook forward priority filter - 1; policy accept;\n")
 		s.WriteString("\t\tmeta l4proto { tcp, udp } ct state established flow add @ft\n\t}\n}\n")
 	}
-	b.add("fastpath", "/etc/vixia/fastpath.nft", 0o600, s.String())
+	b.add("fastpath", "/etc/fr0ntier/fastpath.nft", 0o600, s.String())
 	return nil
 }

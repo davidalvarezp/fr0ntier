@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package monitor
 
@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/paths"
-	"github.com/davidalvarezp/vixia/internal/render"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/paths"
+	"github.com/davidalvarezp/fr0ntier/internal/render"
 )
 
 // Monitor wires collectors, storage, logging, alerting and exporters.
@@ -52,7 +52,7 @@ func New(p *paths.Paths, log *slog.Logger, dry bool) *Monitor {
 	m := &Monitor{p: p, log: log, dry: dry, Bus: NewBus(), reconf: make(chan struct{}, 1)}
 	m.Logs = NewLogStore(p.StateFile("logs"), 30, 2048)
 	m.GW = NewGatewayMonitor(log, m.Publish, dry)
-	m.Coll = NewCollector(m.GW, "/run/vixia-dns/dns.sock")
+	m.Coll = NewCollector(m.GW, "/run/fr0ntier-dns/dns.sock")
 	m.Alerts = NewAlerter(log, m.Publish)
 	m.Exp = NewExporters(m.Bus, m.Latest, log)
 	m.Talk = NewTalkers(m.isLocal, m.hostNames)
@@ -318,7 +318,7 @@ func (m *Monitor) firewallEvent(e Event) {
 	m.Publish(e)
 }
 
-// tailDNS follows the vixia-dns query log and republishes it on the bus so
+// tailDNS follows the fr0ntier-dns query log and republishes it on the bus so
 // exporters can forward DNS queries to a SIEM.
 func (m *Monitor) tailDNS(ctx context.Context) {
 	dir := m.p.StateFile("logs", "dns")

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 // Generic UI building blocks: schema-driven forms, tables and CRUD pages.
 import { h, icon, clear, state, GET, POST, PUT, DEL, toast, errToast, drawer, modal, confirmDialog, errBox, chips, badge, getPath, setPath, can, refreshOptions, pageHead, loading } from './core.js';
 
@@ -285,12 +285,12 @@ export async function crudPage(page, cfg) {
   }
   tbl = table({ columns: cfg.columns, rows: [], onRow: (r) => openEditor(r), rowClass: (r) => (r.enabled === false ? 'disabled' : ''),
     draggable: cfg.reorder && can('write'), empty: cfg.empty,
-    onDrop: async (from, to) => { try { await POST(`/config/${section}/${encodeURIComponent(from[key])}/move`, { before: String(to[key]) }); await reload(); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); } },
+    onDrop: async (from, to) => { try { await POST(`/config/${section}/${encodeURIComponent(from[key])}/move`, { before: String(to[key]) }); await reload(); window.dispatchEvent(new Event('fr0ntier:changed')); } catch (e) { errToast(e); } },
     actions: (r) => [cfg.rowActions ? cfg.rowActions(r, reload) : null,
       can('write') && cfg.clone !== false ? h('button', { class: 'btn sm ghost', title: 'Clone', onclick: () => { const c = JSON.parse(JSON.stringify(r)); if (cfg.cloneKey) cfg.cloneKey(c); else if (key === 'id') delete c.id; else c[key] = c[key] + '-copy'; openEditor(c, true); } }, icon('plus')) : null,
       can('write') ? h('button', { class: 'btn sm ghost', title: 'Delete', onclick: async () => {
         if (!(await confirmDialog('Delete ' + (cfg.itemLabel || 'entry'), `Delete "${r[cfg.labelKey || key]}" from the candidate configuration?`, 'Delete', true))) return;
-        try { await DEL(`/config/${section}/${encodeURIComponent(r[key])}`); toast('Deleted (pending commit)'); await reload(); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); }
+        try { await DEL(`/config/${section}/${encodeURIComponent(r[key])}`); toast('Deleted (pending commit)'); await reload(); window.dispatchEvent(new Event('fr0ntier:changed')); } catch (e) { errToast(e); }
       } }, icon('trash')) : null] });
   body.append(h('div', { class: 'toolbar' }, search, count, h('div', { class: 'grow' }), cfg.toolbar ? cfg.toolbar(reload) : null,
     h('button', { class: 'btn sm ghost', title: 'Refresh', onclick: reload }, icon('refresh'))), tbl);
@@ -314,7 +314,7 @@ export async function crudPage(page, cfg) {
         if (creating) await POST('/config/' + section, v);
         else await PUT(`/config/${section}/${encodeURIComponent(row[key])}`, v);
         d.close(); toast(creating ? 'Created (pending commit)' : 'Saved (pending commit)');
-        await reload(); window.dispatchEvent(new Event('vixia:changed'));
+        await reload(); window.dispatchEvent(new Event('fr0ntier:changed'));
       } catch (e) { form.setErrors(e); } finally { save.disabled = false; }
     });
   }
@@ -333,7 +333,7 @@ export async function objectForm(host, { section, fields, title, onSaved }) {
   const reset = h('button', { class: 'btn', onclick: () => objectForm(host, { section, fields, title, onSaved }) }, 'Revert');
   save.addEventListener('click', async () => {
     save.disabled = true;
-    try { await PUT('/config/' + section, form.value()); toast('Saved to candidate (pending commit)'); window.dispatchEvent(new Event('vixia:changed')); onSaved && onSaved(); }
+    try { await PUT('/config/' + section, form.value()); toast('Saved to candidate (pending commit)'); window.dispatchEvent(new Event('fr0ntier:changed')); onSaved && onSaved(); }
     catch (e) { form.setErrors(e); } finally { save.disabled = false; }
   });
   clear(host);

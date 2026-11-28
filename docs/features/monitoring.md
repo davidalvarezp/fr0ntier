@@ -1,6 +1,6 @@
 # Monitoring & export
 
-Monitoring is a first-class part of Vixia: everything is collected and stored on the
+Monitoring is a first-class part of fr0ntier: everything is collected and stored on the
 firewall itself, and everything can be exported natively.
 
 ## What is collected

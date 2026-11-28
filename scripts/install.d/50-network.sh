@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-# Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+# Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+# Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 # 50 - detect network hardware, name ports and create the first configuration.
-[[ "$VIXIA_UPGRADE" == 1 ]] && return 0
+[[ "$FR0NTIER_UPGRADE" == 1 ]] && return 0
 step "Network detection"
 
 # Physical NICs sorted: on-board first, USB adapters after (stable order).
@@ -19,9 +19,9 @@ mapfile -t WLAN < <(printf '%s\n' "${WLAN[@]}" | sort)
 [[ ${#ETH[@]} -gt 0 && -n "${ETH[0]}" ]] || [[ ${#WLAN[@]} -gt 0 && -n "${WLAN[0]}" ]] || die "no network interface detected"
 
 def_if="$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
-[[ -n "$VIXIA_MGMT_IF" ]] && def_if="$VIXIA_MGMT_IF"
+[[ -n "$FR0NTIER_MGMT_IF" ]] && def_if="$FR0NTIER_MGMT_IF"
 nics="" ; mgmt_name="" ; i=1 ; w=1
-printf '\n  %-10s %-10s %-19s %s\n' "KERNEL" "VIXIA" "MAC" "BUS"
+printf '\n  %-10s %-10s %-19s %s\n' "KERNEL" "FR0NTIER" "MAC" "BUS"
 for e in "${ETH[@]}"; do
   [[ -n "$e" ]] || continue
   k="${e##*|}"; mac="$(cat "/sys/class/net/$k/address")"; name="port$i"; i=$((i+1))
@@ -52,37 +52,37 @@ if [[ -n "$def_if" ]]; then
   fi
 fi
 cur_ip="$(ip -o -4 addr show dev "${def_if:-lo}" 2>/dev/null | awk '{print $4; exit}' | cut -d/ -f1)"
-export VIXIA_MGMT_IP="${cur_ip:-<firewall-ip>}"
+export FR0NTIER_MGMT_IP="${cur_ip:-<firewall-ip>}"
 info "management: ${def_if:-?} → ${mgmt_name} (${mgmt_mode}${mgmt_addr:+ $mgmt_addr})"
 
-if [[ -z "$VIXIA_PRESET" ]]; then
+if [[ -z "$FR0NTIER_PRESET" ]]; then
   echo "  Presets:"
   echo "    mgmt      keep current addressing, management access only (safe, configure the rest in the web UI)"
-  echo "    router    port1 = WAN (DHCP) · port2 = LAN ${VIXIA_LAN_ADDR} with DHCP/DNS"
+  echo "    router    port1 = WAN (DHCP) · port2 = LAN ${FR0NTIER_LAN_ADDR} with DHCP/DNS"
   echo "    wifi-lan  ethernet = WAN (DHCP) · Wi-Fi = LAN access point"
   echo "    wg-wan    ethernet = LAN · WireGuard tunnel to a VPS = WAN"
-  ask VIXIA_PRESET "Initial preset" "mgmt"
+  ask FR0NTIER_PRESET "Initial preset" "mgmt"
 fi
-case "$VIXIA_PRESET" in mgmt|router|wifi-lan|wg-wan) ;; *) die "unknown preset: $VIXIA_PRESET" ;; esac
-if [[ "$VIXIA_PRESET" == "router" && "$mgmt_name" != "port1" ]]; then
+case "$FR0NTIER_PRESET" in mgmt|router|wifi-lan|wg-wan) ;; *) die "unknown preset: $FR0NTIER_PRESET" ;; esac
+if [[ "$FR0NTIER_PRESET" == "router" && "$mgmt_name" != "port1" ]]; then
   warn "router preset uses the management interface ($mgmt_name) as WAN"
 fi
-[[ -n "$VIXIA_HOSTNAME" ]] || ask VIXIA_HOSTNAME "Hostname" "vixia"
-[[ -n "$VIXIA_TZ" ]] || VIXIA_TZ="$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)"
+[[ -n "$FR0NTIER_HOSTNAME" ]] || ask FR0NTIER_HOSTNAME "Hostname" "fr0ntier"
+[[ -n "$FR0NTIER_TZ" ]] || FR0NTIER_TZ="$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)"
 
-args=(init --preset "$VIXIA_PRESET" --nics "$nics" --mgmt-if "$mgmt_name" --mgmt-mode "$mgmt_mode"
-      --lan-addr "$VIXIA_LAN_ADDR" --hostname "$VIXIA_HOSTNAME" --timezone "$VIXIA_TZ" --json)
+args=(init --preset "$FR0NTIER_PRESET" --nics "$nics" --mgmt-if "$mgmt_name" --mgmt-mode "$mgmt_mode"
+      --lan-addr "$FR0NTIER_LAN_ADDR" --hostname "$FR0NTIER_HOSTNAME" --timezone "$FR0NTIER_TZ" --json)
 [[ "$mgmt_mode" == "static" ]] && args+=(--mgmt-addr "$mgmt_addr" --mgmt-gw "$mgmt_gw")
-[[ -n "$VIXIA_ADMIN_PW" ]] && args+=(--admin-password "$VIXIA_ADMIN_PW")
-[[ "$VIXIA_REINIT" == 1 ]] && args+=(--force)
-out="$("$VIXIA_BIN" "${args[@]}")" || die "vixia init failed: $out"
-VIXIA_ADMIN_USER="$(sed -n 's/.*"user":"\([^"]*\)".*/\1/p' <<<"$out")"
-VIXIA_ADMIN_PASS="$(sed -n 's/.*"password":"\([^"]*\)".*/\1/p' <<<"$out")"
-export VIXIA_ADMIN_USER VIXIA_ADMIN_PASS
+[[ -n "$FR0NTIER_ADMIN_PW" ]] && args+=(--admin-password "$FR0NTIER_ADMIN_PW")
+[[ "$FR0NTIER_REINIT" == 1 ]] && args+=(--force)
+out="$("$FR0NTIER_BIN" "${args[@]}")" || die "fr0ntier init failed: $out"
+FR0NTIER_ADMIN_USER="$(sed -n 's/.*"user":"\([^"]*\)".*/\1/p' <<<"$out")"
+FR0NTIER_ADMIN_PASS="$(sed -n 's/.*"password":"\([^"]*\)".*/\1/p' <<<"$out")"
+export FR0NTIER_ADMIN_USER FR0NTIER_ADMIN_PASS
 umask 077
-printf 'Vixia web UI: https://%s:8443\nuser: %s\npassword: %s\n(change it at first login, then delete this file)\n' "$VIXIA_MGMT_IP" "$VIXIA_ADMIN_USER" "$VIXIA_ADMIN_PASS" >/root/vixia-credentials.txt
+printf 'fr0ntier web UI: https://%s:8443\nuser: %s\npassword: %s\n(change it at first login, then delete this file)\n' "$FR0NTIER_MGMT_IP" "$FR0NTIER_ADMIN_USER" "$FR0NTIER_ADMIN_PASS" >/root/fr0ntier-credentials.txt
 umask 022
-ok "initial configuration created (preset ${VIXIA_PRESET})"
+ok "initial configuration created (preset ${FR0NTIER_PRESET})"
 
 step "Migrating networking to systemd-networkd"
 for f in /etc/network/interfaces /etc/dhcpcd.conf /etc/netplan; do backup_file "$f"; done
@@ -90,7 +90,7 @@ for svc in networking.service NetworkManager.service dhcpcd.service systemd-netw
   if systemctl is-enabled --quiet "$svc" 2>/dev/null; then remember_service "$svc"; try systemctl disable "$svc"; fi
 done
 if [[ -f /etc/network/interfaces ]]; then
-  printf '# Network configuration is managed by Vixia (systemd-networkd).\n# Original saved in %s/etc/network/interfaces\nsource /etc/network/interfaces.d/*\nauto lo\niface lo inet loopback\n' "$VIXIA_BACKUP" >/etc/network/interfaces
+  printf '# Network configuration is managed by fr0ntier (systemd-networkd).\n# Original saved in %s/etc/network/interfaces\nsource /etc/network/interfaces.d/*\nauto lo\niface lo inet loopback\n' "$FR0NTIER_BACKUP" >/etc/network/interfaces
 fi
-"$VIXIA_BIN" apply --write-only >>"$VIXIA_LOG" 2>&1 || die "writing the initial system configuration failed"
+"$FR0NTIER_BIN" apply --write-only >>"$FR0NTIER_LOG" 2>&1 || die "writing the initial system configuration failed"
 ok "interfaces, firewall and services configuration written (active after reboot)"

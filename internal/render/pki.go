@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package render
 
@@ -22,13 +22,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
 )
 
 // PKI is a tiny certificate authority used for OpenVPN (one CA per instance).
 type PKI struct {
-	Dir string // real path, e.g. /var/lib/vixia/pki
+	Dir string // real path, e.g. /var/lib/fr0ntier/pki
 	mu  sync.Mutex
 }
 
@@ -89,7 +89,7 @@ func (p *PKI) issue(dir, name string, ca *x509.Certificate, caKey *ecdsa.Private
 	}
 	tpl := &x509.Certificate{
 		SerialNumber: serial(),
-		Subject:      pkix.Name{CommonName: name, Organization: []string{"Vixia"}},
+		Subject:      pkix.Name{CommonName: name, Organization: []string{"fr0ntier"}},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().AddDate(5, 0, 0),
 		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyAgreement,
@@ -132,7 +132,7 @@ func (p *PKI) EnsureOpenVPN(o config.OpenVPN) error {
 		}
 		tpl := &x509.Certificate{
 			SerialNumber:          serial(),
-			Subject:               pkix.Name{CommonName: "Vixia OpenVPN CA " + o.Name, Organization: []string{"Vixia"}},
+			Subject:               pkix.Name{CommonName: "fr0ntier OpenVPN CA " + o.Name, Organization: []string{"fr0ntier"}},
 			NotBefore:             time.Now().Add(-time.Hour),
 			NotAfter:              time.Now().AddDate(10, 0, 0),
 			IsCA:                  true,
@@ -258,7 +258,7 @@ func (p *PKI) ClientProfile(c *config.Config, inst, client string) (string, erro
 		return "", err
 	}
 	host := nzs(o.PublicHost, "<FIREWALL-PUBLIC-ADDRESS>")
-	return fmt.Sprintf(`# Vixia OpenVPN profile - %s / %s
+	return fmt.Sprintf(`# fr0ntier OpenVPN profile - %s / %s
 client
 dev tun
 proto %s

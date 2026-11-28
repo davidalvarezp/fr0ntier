@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
-// Minimal VT100/xterm emulator for the Vixia web terminal (CLI + system shell).
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
+// Minimal VT100/xterm emulator for the fr0ntier web terminal (CLI + system shell).
 // Supports SGR colours (16/256/truecolor), cursor movement, erase, scrolling
 // regions, alternate screen and application cursor keys - enough for the CLI,
 // top, less and nano.

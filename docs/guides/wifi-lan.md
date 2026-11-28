@@ -15,7 +15,7 @@ After the reboot:
    support it.
 2. Enable the interface and **commit**.
 3. Clients get addresses from the DHCP pool (`192.168.10.100–200` by default) and
-   resolve through Vixia DNS with filtering.
+   resolve through fr0ntier DNS with filtering.
 
 ## Bridge Wi-Fi with an Ethernet LAN
 

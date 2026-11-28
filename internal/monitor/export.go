@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package monitor
 
@@ -27,8 +27,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/version"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/version"
 )
 
 // ExporterStatus is reported in the UI.
@@ -186,7 +186,7 @@ func PrometheusText(samples []Sample, w *bytes.Buffer) {
 		}
 		fmt.Fprintf(w, " %s\n", strconv.FormatFloat(s.Value, 'g', -1, 64))
 	}
-	fmt.Fprintf(w, "# TYPE vixia_build_info gauge\nvixia_build_info{version=%q} 1\n", version.Version)
+	fmt.Fprintf(w, "# TYPE fr0ntier_build_info gauge\nfr0ntier_build_info{version=%q} 1\n", version.Version)
 }
 
 func (x *Exporters) runPrometheus(ctx context.Context, e *exporter) {
@@ -252,7 +252,7 @@ func (x *Exporters) runMetricsPush(ctx context.Context, e *exporter) {
 		switch e.cfg.Type {
 		case "influxdb":
 			for _, s := range samples {
-				b.WriteString(influxEscape(strings.TrimPrefix(s.Name, "vixia_")))
+				b.WriteString(influxEscape(strings.TrimPrefix(s.Name, "fr0ntier_")))
 				fmt.Fprintf(&b, ",host=%s", influxEscape(x.host))
 				var k []string
 				for a := range s.Labels {
@@ -300,10 +300,10 @@ func (x *Exporters) runMetricsPush(ctx context.Context, e *exporter) {
 		case "graphite":
 			prefix := e.cfg.Prefix
 			if prefix == "" {
-				prefix = "vixia." + strings.ReplaceAll(x.host, ".", "_")
+				prefix = "fr0ntier." + strings.ReplaceAll(x.host, ".", "_")
 			}
 			for _, s := range samples {
-				path := prefix + "." + strings.TrimPrefix(s.Name, "vixia_")
+				path := prefix + "." + strings.TrimPrefix(s.Name, "fr0ntier_")
 				var k []string
 				for a := range s.Labels {
 					k = append(k, a)
@@ -354,7 +354,7 @@ func SyslogLine(format, host string, e Event) string {
 	stream := e.Stream()
 	switch format {
 	case "rfc3164":
-		return fmt.Sprintf("<%d>%s %s vixia[%s]: %s", pri, ts.Format(time.Stamp), host, stream, kv(e))
+		return fmt.Sprintf("<%d>%s %s fr0ntier[%s]: %s", pri, ts.Format(time.Stamp), host, stream, kv(e))
 	case "cef":
 		name := stream
 		sig := stream
@@ -386,12 +386,12 @@ func SyslogLine(format, host string, e Event) string {
 		if v := e.Str("policy_id"); v != "" {
 			ext = append(ext, "cs1Label=PolicyID", "cs1="+v)
 		}
-		return fmt.Sprintf("<%d>%s %s CEF:0|Vixia|Vixia Firewall|%s|%s|%s|%d|%s", pri, ts.Format(time.RFC3339), host, version.Version, sig, name, cefSev, strings.Join(ext, " "))
+		return fmt.Sprintf("<%d>%s %s CEF:0|fr0ntier|fr0ntier Firewall|%s|%s|%s|%d|%s", pri, ts.Format(time.RFC3339), host, version.Version, sig, name, cefSev, strings.Join(ext, " "))
 	case "json":
 		b, _ := json.Marshal(e)
-		return fmt.Sprintf("<%d>1 %s %s vixia - %s - %s", pri, ts.Format(time.RFC3339Nano), host, stream, b)
+		return fmt.Sprintf("<%d>1 %s %s fr0ntier - %s - %s", pri, ts.Format(time.RFC3339Nano), host, stream, b)
 	default:
-		return fmt.Sprintf("<%d>1 %s %s vixia - %s - %s", pri, ts.Format(time.RFC3339Nano), host, stream, kv(e))
+		return fmt.Sprintf("<%d>1 %s %s fr0ntier - %s - %s", pri, ts.Format(time.RFC3339Nano), host, stream, kv(e))
 	}
 }
 
@@ -551,8 +551,8 @@ func (x *Exporters) sendHTTP(ctx context.Context, client *http.Client, e *export
 			auth = "Splunk " + e.cfg.Token
 		}
 		for _, ev := range batch {
-			j, _ := json.Marshal(map[string]any{"time": float64(ev.Time().UnixMilli()) / 1000, "host": x.host, "source": "vixia",
-				"sourcetype": "vixia:" + ev.Stream(), "event": ev})
+			j, _ := json.Marshal(map[string]any{"time": float64(ev.Time().UnixMilli()) / 1000, "host": x.host, "source": "fr0ntier",
+				"sourcetype": "fr0ntier:" + ev.Stream(), "event": ev})
 			b.Write(j)
 			b.WriteByte('\n')
 		}
@@ -563,7 +563,7 @@ func (x *Exporters) sendHTTP(ctx context.Context, client *http.Client, e *export
 		}
 		prefix := e.cfg.Prefix
 		if prefix == "" {
-			prefix = "vixia"
+			prefix = "fr0ntier"
 		}
 		for _, ev := range batch {
 			idx := fmt.Sprintf("%s-%s-%s", prefix, ev.Stream(), ev.Time().Format("2006.01.02"))
@@ -588,7 +588,7 @@ func (x *Exporters) sendHTTP(ctx context.Context, client *http.Client, e *export
 		}
 		var out []map[string]any
 		for s, v := range streams {
-			out = append(out, map[string]any{"stream": map[string]string{"job": "vixia", "host": x.host, "stream": s}, "values": v})
+			out = append(out, map[string]any{"stream": map[string]string{"job": "fr0ntier", "host": x.host, "stream": s}, "values": v})
 		}
 		j, _ := json.Marshal(map[string]any{"streams": out})
 		b.Write(j)
@@ -632,7 +632,7 @@ func writeFileExport(cfg config.Exporter, batch []Event) error {
 		}
 	}()
 	for _, ev := range batch {
-		name := filepath.Join(cfg.Path, fmt.Sprintf("vixia-%s-%s.jsonl", ev.Stream(), ev.Time().Format("2006-01-02")))
+		name := filepath.Join(cfg.Path, fmt.Sprintf("fr0ntier-%s-%s.jsonl", ev.Stream(), ev.Time().Format("2006-01-02")))
 		f, ok := files[name]
 		if !ok {
 			var err error
@@ -650,7 +650,7 @@ func writeFileExport(cfg config.Exporter, batch []Event) error {
 		ents, _ := os.ReadDir(cfg.Path)
 		for _, e := range ents {
 			n := e.Name()
-			if strings.HasPrefix(n, "vixia-") && strings.HasSuffix(n, ".jsonl") && len(n) > 17 && n[len(n)-16:len(n)-6] < cut {
+			if strings.HasPrefix(n, "fr0ntier-") && strings.HasSuffix(n, ".jsonl") && len(n) > 17 && n[len(n)-16:len(n)-6] < cut {
 				os.Remove(filepath.Join(cfg.Path, n))
 			}
 		}

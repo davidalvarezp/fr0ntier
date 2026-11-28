@@ -13,7 +13,7 @@ monitor them, use them as WAN.
   configuration as a **`.conf` file or QR code** (WireGuard mobile apps).
 - Site-to-site peers: endpoint, allowed IPs and *install routes*.
 - **Default route** turns the tunnel into the WAN: Internet traffic leaves through the
-  tunnel; Vixia adds a host route to the peer endpoint through the *underlay*
+  tunnel; fr0ntier adds a host route to the peer endpoint through the *underlay*
   interface. See [WAN over WireGuard](../guides/wireguard-wan.md).
 - The listen port is opened automatically in the input chain.
 
@@ -26,7 +26,7 @@ monitor them, use them as WAN.
 - Built-in PKI per instance (ECDSA P-256): CA, server certificate, one certificate per
   client, **CRL** — disabling or deleting a client revokes it at the next commit.
 - Download inline `.ovpn` profiles from the client list.
-- Client mode: paste a provider profile; Vixia manages the tunnel interface.
+- Client mode: paste a provider profile; fr0ntier manages the tunnel interface.
 
 ## IPsec
 
@@ -43,4 +43,4 @@ and XFRM interfaces (`ipsec1`, …):
 
 **VPN → VPN Status** and **Monitoring** show WireGuard handshakes and transfer,
 connected OpenVPN clients and IPsec SA state; metrics are exported as
-`vixia_wg_peer_*`, `vixia_openvpn_clients` and `vixia_ipsec_up`.
+`fr0ntier_wg_peer_*`, `fr0ntier_openvpn_clients` and `fr0ntier_ipsec_up`.

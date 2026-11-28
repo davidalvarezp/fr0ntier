@@ -2,7 +2,7 @@
 
 ## 1. Change the password and enable 2FA
 
-At first login Vixia asks for a new password. Then open
+At first login fr0ntier asks for a new password. Then open
 **user menu → My account & 2FA** and scan the QR code with any TOTP app.
 
 ## 2. Review the interfaces
@@ -26,7 +26,7 @@ bar shows how many changes are pending. Click it to review:
 
 Leave **commit-confirmed** enabled for anything that could cut your access: after the
 commit a banner counts down and you must click **Confirm changes**. If you cannot (the
-change locked you out), Vixia rolls back automatically.
+change locked you out), fr0ntier rolls back automatically.
 
 ![Commit review](../assets/screenshots/commit-dark.png)
 
@@ -54,11 +54,11 @@ the device; configure exporters in **Monitoring → Exporters & Notifications**.
 The **CLI Console** (top bar `>_` icon) speaks a FortiOS-like language:
 
 ```text
-vixia # get system status
-vixia # config firewall address
-vixia (firewall address) # edit nas
-vixia (nas) # set value 192.168.10.5
-vixia (nas) # next
-vixia (firewall address) # end
-vixia # execute commit confirm 5 "add NAS object"
+fr0ntier # get system status
+fr0ntier # config firewall address
+fr0ntier (firewall address) # edit nas
+fr0ntier (nas) # set value 192.168.10.5
+fr0ntier (nas) # next
+fr0ntier (firewall address) # end
+fr0ntier # execute commit confirm 5 "add NAS object"
 ```

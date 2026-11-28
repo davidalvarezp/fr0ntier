@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package cli
 
@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/engine"
-	"github.com/davidalvarezp/vixia/internal/paths"
-	"github.com/davidalvarezp/vixia/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/engine"
+	"github.com/davidalvarezp/fr0ntier/internal/paths"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
 )
 
 func env(t *testing.T) Env {

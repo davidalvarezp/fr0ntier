@@ -18,75 +18,75 @@ The `rule` label of firewall counters uses the rule comment:
 
 | Metric | Type | Labels |
 |---|---|---|
-| `vixia_conntrack_entries` | gauge | — |
-| `vixia_conntrack_max` | gauge | — |
-| `vixia_conntrack_used_percent` | gauge | — |
-| `vixia_context_switches_per_second` | gauge (rate) | — |
-| `vixia_context_switches_total` | counter | — |
-| `vixia_cpu_core_usage_percent` | gauge | core |
-| `vixia_cpu_frequency_mhz` | gauge | — |
-| `vixia_cpu_usage_percent` | gauge | — |
-| `vixia_dhcp_leases_active` | gauge | — |
-| `vixia_disk_media_errors` | gauge | device |
-| `vixia_disk_power_on_hours` | gauge | device |
-| `vixia_disk_read_bytes_per_second` | gauge (rate) | device |
-| `vixia_disk_read_bytes_total` | counter | device |
-| `vixia_disk_size_bytes` | gauge | mount |
-| `vixia_disk_smart_passed` | gauge | device |
-| `vixia_disk_temperature_celsius` | gauge | device |
-| `vixia_disk_used_bytes` | gauge | mount |
-| `vixia_disk_used_percent` | gauge | — |
-| `vixia_disk_wear_percent` | gauge | device |
-| `vixia_disk_write_bytes_per_second` | gauge (rate) | device |
-| `vixia_disk_written_bytes_total` | counter | device |
-| `vixia_disk_written_tb` | gauge | device |
-| `vixia_dns_blocked_per_second` | gauge (rate) | — |
-| `vixia_dns_blocked_percent_24h` | gauge | — |
-| `vixia_dns_blocked_total` | counter | — |
-| `vixia_dns_blocklist_domains` | gauge | — |
-| `vixia_dns_cache_entries` | gauge | — |
-| `vixia_dns_cache_hit_percent` | gauge | — |
-| `vixia_dns_cached_per_second` | gauge (rate) | — |
-| `vixia_dns_cached_total` | counter | — |
-| `vixia_dns_failed_total` | counter | — |
-| `vixia_dns_queries_per_second` | gauge (rate) | — |
-| `vixia_dns_queries_total` | counter | — |
-| `vixia_dns_upstream_latency_ms` | gauge | upstream |
-| `vixia_dns_upstream_up` | gauge | upstream |
-| `vixia_gateway_loss_percent` | gauge | iface |
-| `vixia_gateway_rtt_ms` | gauge | iface |
-| `vixia_gateway_up` | gauge | iface, target |
-| `vixia_goroutines` | gauge | — |
-| `vixia_iface_speed_mbps` | gauge | — |
-| `vixia_iface_up` | gauge | iface |
-| `vixia_ipsec_up` | gauge | tunnel, peer |
-| `vixia_memory_available_bytes` | gauge | — |
-| `vixia_memory_cached_bytes` | gauge | — |
-| `vixia_memory_total_bytes` | gauge | — |
-| `vixia_memory_used_bytes` | gauge | — |
-| `vixia_memory_used_percent` | gauge | — |
-| `vixia_nat_packets_total` | counter | rule |
-| `vixia_openvpn_clients` | gauge | — |
-| `vixia_process_memory_bytes` | gauge | — |
-| `vixia_processes_running` | gauge | — |
-| `vixia_rule_bps` | gauge (rate) | rule |
-| `vixia_rule_bytes_total` | counter | rule |
-| `vixia_rule_packets_per_second` | gauge (rate) | rule |
-| `vixia_rule_packets_total` | counter | rule |
-| `vixia_swap_used_bytes` | gauge | — |
-| `vixia_temperature_celsius` | gauge | zone |
-| `vixia_temperature_max_celsius` | gauge | — |
-| `vixia_throttled_now` | gauge | — |
-| `vixia_throttled_since_boot` | gauge | — |
-| `vixia_undervoltage_now` | gauge | — |
-| `vixia_uptime_seconds` | gauge | — |
-| `vixia_wg_peer_handshake_age_seconds` | gauge | tunnel, peer |
-| `vixia_wg_peer_rx_bps` | gauge (rate) | tunnel, peer |
-| `vixia_wg_peer_rx_bytes_total` | counter | tunnel, peer |
-| `vixia_wg_peer_tx_bps` | gauge (rate) | tunnel, peer |
-| `vixia_wg_peer_tx_bytes_total` | counter | tunnel, peer |
-| `vixia_wg_peer_up` | gauge | tunnel, peer |
-| `vixia_wifi_clients` | gauge | — |
-| `vixia_wifi_signal_dbm` | gauge | iface |
+| `fr0ntier_conntrack_entries` | gauge | — |
+| `fr0ntier_conntrack_max` | gauge | — |
+| `fr0ntier_conntrack_used_percent` | gauge | — |
+| `fr0ntier_context_switches_per_second` | gauge (rate) | — |
+| `fr0ntier_context_switches_total` | counter | — |
+| `fr0ntier_cpu_core_usage_percent` | gauge | core |
+| `fr0ntier_cpu_frequency_mhz` | gauge | — |
+| `fr0ntier_cpu_usage_percent` | gauge | — |
+| `fr0ntier_dhcp_leases_active` | gauge | — |
+| `fr0ntier_disk_media_errors` | gauge | device |
+| `fr0ntier_disk_power_on_hours` | gauge | device |
+| `fr0ntier_disk_read_bytes_per_second` | gauge (rate) | device |
+| `fr0ntier_disk_read_bytes_total` | counter | device |
+| `fr0ntier_disk_size_bytes` | gauge | mount |
+| `fr0ntier_disk_smart_passed` | gauge | device |
+| `fr0ntier_disk_temperature_celsius` | gauge | device |
+| `fr0ntier_disk_used_bytes` | gauge | mount |
+| `fr0ntier_disk_used_percent` | gauge | — |
+| `fr0ntier_disk_wear_percent` | gauge | device |
+| `fr0ntier_disk_write_bytes_per_second` | gauge (rate) | device |
+| `fr0ntier_disk_written_bytes_total` | counter | device |
+| `fr0ntier_disk_written_tb` | gauge | device |
+| `fr0ntier_dns_blocked_per_second` | gauge (rate) | — |
+| `fr0ntier_dns_blocked_percent_24h` | gauge | — |
+| `fr0ntier_dns_blocked_total` | counter | — |
+| `fr0ntier_dns_blocklist_domains` | gauge | — |
+| `fr0ntier_dns_cache_entries` | gauge | — |
+| `fr0ntier_dns_cache_hit_percent` | gauge | — |
+| `fr0ntier_dns_cached_per_second` | gauge (rate) | — |
+| `fr0ntier_dns_cached_total` | counter | — |
+| `fr0ntier_dns_failed_total` | counter | — |
+| `fr0ntier_dns_queries_per_second` | gauge (rate) | — |
+| `fr0ntier_dns_queries_total` | counter | — |
+| `fr0ntier_dns_upstream_latency_ms` | gauge | upstream |
+| `fr0ntier_dns_upstream_up` | gauge | upstream |
+| `fr0ntier_gateway_loss_percent` | gauge | iface |
+| `fr0ntier_gateway_rtt_ms` | gauge | iface |
+| `fr0ntier_gateway_up` | gauge | iface, target |
+| `fr0ntier_goroutines` | gauge | — |
+| `fr0ntier_iface_speed_mbps` | gauge | — |
+| `fr0ntier_iface_up` | gauge | iface |
+| `fr0ntier_ipsec_up` | gauge | tunnel, peer |
+| `fr0ntier_memory_available_bytes` | gauge | — |
+| `fr0ntier_memory_cached_bytes` | gauge | — |
+| `fr0ntier_memory_total_bytes` | gauge | — |
+| `fr0ntier_memory_used_bytes` | gauge | — |
+| `fr0ntier_memory_used_percent` | gauge | — |
+| `fr0ntier_nat_packets_total` | counter | rule |
+| `fr0ntier_openvpn_clients` | gauge | — |
+| `fr0ntier_process_memory_bytes` | gauge | — |
+| `fr0ntier_processes_running` | gauge | — |
+| `fr0ntier_rule_bps` | gauge (rate) | rule |
+| `fr0ntier_rule_bytes_total` | counter | rule |
+| `fr0ntier_rule_packets_per_second` | gauge (rate) | rule |
+| `fr0ntier_rule_packets_total` | counter | rule |
+| `fr0ntier_swap_used_bytes` | gauge | — |
+| `fr0ntier_temperature_celsius` | gauge | zone |
+| `fr0ntier_temperature_max_celsius` | gauge | — |
+| `fr0ntier_throttled_now` | gauge | — |
+| `fr0ntier_throttled_since_boot` | gauge | — |
+| `fr0ntier_undervoltage_now` | gauge | — |
+| `fr0ntier_uptime_seconds` | gauge | — |
+| `fr0ntier_wg_peer_handshake_age_seconds` | gauge | tunnel, peer |
+| `fr0ntier_wg_peer_rx_bps` | gauge (rate) | tunnel, peer |
+| `fr0ntier_wg_peer_rx_bytes_total` | counter | tunnel, peer |
+| `fr0ntier_wg_peer_tx_bps` | gauge (rate) | tunnel, peer |
+| `fr0ntier_wg_peer_tx_bytes_total` | counter | tunnel, peer |
+| `fr0ntier_wg_peer_up` | gauge | tunnel, peer |
+| `fr0ntier_wifi_clients` | gauge | — |
+| `fr0ntier_wifi_signal_dbm` | gauge | iface |
 
-`vixia_build_info{version}` is added to the Prometheus output.
+`fr0ntier_build_info{version}` is added to the Prometheus output.

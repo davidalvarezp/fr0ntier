@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package dns
 
@@ -62,7 +62,7 @@ func newTestServer(t *testing.T) *Server {
 	leases := filepath.Join(dir, "leases")
 	os.WriteFile(leases, []byte("1700000000 aa:bb:cc:dd:ee:ff 192.168.10.150 laptop 01:aa\n"), 0o644)
 	cfg := ServerConfig{Listen: []string{"127.0.0.1:0"}, Upstreams: []string{"udp://" + up}, Strategy: "failover", CacheSize: 100, MaxTTL: 3600,
-		LocalDomain: "lan", Hostname: "vixia", HostIPs: []string{"192.168.10.1"},
+		LocalDomain: "lan", Hostname: "fr0ntier", HostIPs: []string{"192.168.10.1"},
 		Records:  []Record{{Name: "nas", Type: "A", Value: "192.168.10.5"}, {Name: "*.apps.lan", Type: "A", Value: "192.168.10.6"}, {Name: "www", Type: "CNAME", Value: "nas.lan"}},
 		Blocking: true, BlockMode: "null", Lists: []List{{Name: "test", URL: "file:///nonexistent"}}, Deny: []string{"*.evil.example"}, Allow: []string{"ok.ads.example"},
 		AllowNets: []string{"127.0.0.0/8"}, LeasesFile: leases, RegisterDHCP: true, RebindProtection: true, StateDir: dir, QueryLogDir: filepath.Join(dir, "log")}
@@ -111,7 +111,7 @@ func TestServer(t *testing.T) {
 		{"nas", TypeA, "", RcodeNXDomain}, // single label
 		{"x.apps.lan", TypeA, "192.168.10.6", 0},
 		{"www.lan", TypeA, "192.168.10.5", 0},
-		{"vixia.lan", TypeA, "192.168.10.1", 0},
+		{"fr0ntier.lan", TypeA, "192.168.10.1", 0},
 		{"laptop.lan", TypeA, "192.168.10.150", 0},
 		{"missing.lan", TypeA, "", RcodeNXDomain},
 		{"example.com", TypeA, "93.184.216.34", 0},

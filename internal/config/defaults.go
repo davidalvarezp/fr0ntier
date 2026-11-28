@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package config
 
@@ -48,7 +48,7 @@ func PredefinedServices() []Service {
 		s("IKE", "udp", "500,4500", "IPsec IKE / NAT-T"),
 		s("DHCP", "udp", "67-68", "DHCP"),
 		s("MQTT", "tcp", "1883,8883", "MQTT"),
-		s("PROMETHEUS", "tcp", "9273", "Vixia Prometheus exporter"),
+		s("PROMETHEUS", "tcp", "9273", "fr0ntier Prometheus exporter"),
 	}
 }
 
@@ -57,7 +57,7 @@ func Default() *Config {
 	c := &Config{
 		Meta: Meta{Schema: SchemaVersion},
 		System: System{
-			Hostname:   "vixia",
+			Hostname:   "fr0ntier",
 			Domain:     "lan",
 			Timezone:   "UTC",
 			NTPServers: []string{"0.debian.pool.ntp.org", "1.debian.pool.ntp.org", "2.debian.pool.ntp.org"},
@@ -152,20 +152,20 @@ func DefaultAlerts() []Alert {
 		return Alert{Name: n, Enabled: true, Metric: m, Operator: op, Threshold: th, ForSec: f, Severity: sev, Notify: []string{}}
 	}
 	return []Alert{
-		a("cpu-high", "vixia_cpu_usage_percent", ">", 90, 300, "warning"),
-		a("memory-high", "vixia_memory_used_percent", ">", 90, 300, "warning"),
-		a("temperature-high", "vixia_temperature_celsius", ">", 80, 60, "critical"),
-		a("throttled", "vixia_throttled_now", ">", 0, 30, "critical"),
-		a("disk-full", "vixia_disk_used_percent", ">", 90, 300, "warning"),
-		a("conntrack-full", "vixia_conntrack_used_percent", ">", 90, 120, "critical"),
-		a("gateway-down", "vixia_gateway_up", "<", 1, 30, "critical"),
-		a("gateway-loss", "vixia_gateway_loss_percent", ">", 20, 120, "warning"),
+		a("cpu-high", "fr0ntier_cpu_usage_percent", ">", 90, 300, "warning"),
+		a("memory-high", "fr0ntier_memory_used_percent", ">", 90, 300, "warning"),
+		a("temperature-high", "fr0ntier_temperature_celsius", ">", 80, 60, "critical"),
+		a("throttled", "fr0ntier_throttled_now", ">", 0, 30, "critical"),
+		a("disk-full", "fr0ntier_disk_used_percent", ">", 90, 300, "warning"),
+		a("conntrack-full", "fr0ntier_conntrack_used_percent", ">", 90, 120, "critical"),
+		a("gateway-down", "fr0ntier_gateway_up", "<", 1, 30, "critical"),
+		a("gateway-loss", "fr0ntier_gateway_loss_percent", ">", 20, 120, "warning"),
 	}
 }
 
 // NIC describes a detected network adapter passed to Init.
 type NIC struct {
-	Name string // vixia port name (port1, wifi1)
+	Name string // fr0ntier port name (port1, wifi1)
 	MAC  string
 	WiFi bool
 }
@@ -278,7 +278,7 @@ func Init(o InitOptions) (*Config, error) {
 			return nil, fmt.Errorf("preset wifi-lan needs a Wi-Fi adapter")
 		}
 		lan(w)
-		w.WiFi.SSID = "vixia"
+		w.WiFi.SSID = "fr0ntier"
 		w.WiFi.PSK = "change-me-now"
 		c.Zones = append(c.Zones, Zone{Name: "WAN", Interfaces: []string{mgmt.Name}, IntraZone: "deny"}, Zone{Name: "LAN", Interfaces: []string{w.Name}, IntraZone: "allow"})
 		c.Policies = append(c.Policies, Policy{ID: 1, Name: "LAN-to-Internet", Enabled: true, SrcIntf: []string{"LAN"}, DstIntf: []string{"WAN"},

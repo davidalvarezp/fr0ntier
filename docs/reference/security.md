@@ -2,9 +2,9 @@
 
 ## Privileges
 
-- `vixia serve` runs as **root**: it must manage nftables, routes, interfaces and system
+- `fr0ntier serve` runs as **root**: it must manage nftables, routes, interfaces and system
   services. It contains no third-party code (Go standard library only).
-- `vixia dns` — the service exposed to every LAN client — runs as `vixia-dns` with only
+- `fr0ntier dns` — the service exposed to every LAN client — runs as `fr0ntier-dns` with only
   `CAP_NET_BIND_SERVICE` and a strict systemd sandbox (read-only system, private
   devices, restricted address families, no new privileges, memory limit).
 - dnsmasq drops privileges itself; OpenVPN runs as `nobody` after start.

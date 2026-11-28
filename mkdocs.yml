@@ -1,11 +1,11 @@
-site_name: Vixia
+site_name: fr0ntier
 site_description: Lightweight next-generation firewall for ARM - Raspberry Pi, ARM boards and mini-PCs
 site_author: dap
-site_url: https://davidalvarezp.github.io/vixia/
-repo_url: https://github.com/davidalvarezp/vixia
-repo_name: davidalvarezp/vixia
+site_url: https://davidalvarezp.github.io/fr0ntier/
+repo_url: https://github.com/davidalvarezp/fr0ntier
+repo_name: davidalvarezp/fr0ntier
 edit_uri: edit/main/docs/
-copyright: Vixia | By <a href="https://davidalvarezp.com">dap</a> · Copyright &copy; 2026 · AGPL-3.0 with attribution terms
+copyright: fr0ntier | By <a href="https://davidalvarezp.com">dap</a> · Copyright &copy; 2026 · AGPL-3.0 with attribution terms
 
 theme:
   name: material

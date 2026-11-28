@@ -1,6 +1,6 @@
-# Contributing to Vixia
+# Contributing to fr0ntier
 
-Thanks for your interest! Vixia aims to stay **light, auditable and dependency-free**.
+Thanks for your interest! fr0ntier aims to stay **light, auditable and dependency-free**.
 
 ## Ground rules
 
@@ -13,7 +13,7 @@ Thanks for your interest! Vixia aims to stay **light, auditable and dependency-f
 ## Workflow
 
 1. Fork and create a branch: `git checkout -b feature/my-change`.
-2. Develop with the dry-run daemon: `make dev` (renders everything under `./.vixia-dev`).
+2. Develop with the dry-run daemon: `make dev` (renders everything under `./.fr0ntier-dev`).
 3. Run `make lint test` (requires Go ≥ 1.24 and Node ≥ 18 for the JS syntax check).
 4. If you touched networking or the firewall, test on real hardware and describe it in the PR.
 5. Update `CHANGELOG.md` and `docs/`.
@@ -31,6 +31,6 @@ See [docs/development/layout.md](docs/development/layout.md).
 
 By contributing you agree that your contributions are licensed under the
 GNU Affero General Public License v3.0 together with the additional terms in
-[NOTICE](NOTICE) (author attribution "Vixia | By dap", marking of modified
+[NOTICE](NOTICE) (author attribution "fr0ntier | By dap", marking of modified
 versions and no trademark rights). Pull requests that remove or weaken the
 attribution will not be accepted.

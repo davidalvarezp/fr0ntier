@@ -10,7 +10,7 @@ Everything the web interface does goes through the REST API (`https://<fw>:8443/
     superadmin, optional expiry) and send it as a bearer token:
 
     ```bash
-    curl -k -H "Authorization: Bearer vx_…" https://fw:8443/api/v1/monitor/summary
+    curl -k -H "Authorization: Bearer fr_…" https://fw:8443/api/v1/monitor/summary
     ```
 
 === "Session"
@@ -94,7 +94,7 @@ returns **423**.
 | `GET` | `/api/v1/system/journal` | super | journal `?unit=&lines=` |
 | `GET` | `/api/v1/system/nics` | read | detected network hardware |
 | `POST` | `/api/v1/system/restore` | write | upload a backup or JSON → candidate |
-| `GET` | `/api/v1/system/services` | read | state of Vixia-managed units |
+| `GET` | `/api/v1/system/services` | read | state of fr0ntier-managed units |
 | `POST` | `/api/v1/system/services/{unit}/restart` | super | restart a unit |
 | `POST` | `/api/v1/system/{action}` | write | `reboot`, `shutdown`, `factory-reset` |
 | `GET` | `/api/v1/terminal` | read | WebSocket CLI session |

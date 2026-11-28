@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package render
 
@@ -10,14 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/davidalvarezp/vixia/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
 )
 
 func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 	for _, o := range c.OpenVPN {
 		var s strings.Builder
 		fmt.Fprintf(&s, "# %s\n", header)
-		status := fmt.Sprintf("/run/vixia/openvpn/%s.status", o.Name)
+		status := fmt.Sprintf("/run/fr0ntier/openvpn/%s.status", o.Name)
 		if o.Mode == "client" {
 			for _, l := range strings.Split(o.ClientConfig, "\n") {
 				t := strings.TrimSpace(l)
@@ -33,7 +33,7 @@ func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 					return fmt.Errorf("openvpn %s pki: %w", o.Name, err)
 				}
 			}
-			pk := filepath.Join("/var/lib/vixia/pki/openvpn", o.Name)
+			pk := filepath.Join("/var/lib/fr0ntier/pki/openvpn", o.Name)
 			p, err := netip.ParsePrefix(o.Network)
 			if err != nil {
 				return err
@@ -62,8 +62,8 @@ func renderOpenVPN(c *config.Config, env Env, b *Bundle) error {
 				s.WriteString("push \"redirect-gateway def1 bypass-dhcp\"\n")
 			}
 		}
-		b.add("openvpn:"+o.Name, "/etc/vixia/openvpn/"+o.Name+".conf", 0o600, s.String())
-		b.unit("openvpn:"+o.Name, "vixia-openvpn@"+o.Name+".service", o.Enabled, false)
+		b.add("openvpn:"+o.Name, "/etc/fr0ntier/openvpn/"+o.Name+".conf", 0o600, s.String())
+		b.unit("openvpn:"+o.Name, "fr0ntier-openvpn@"+o.Name+".service", o.Enabled, false)
 	}
 	return nil
 }

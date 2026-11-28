@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 import { h, clear, GET, POST, card, badge, chips, fmtBits, fmtBytes, fmtNum, fmtTime, fmtUnit, ago, pageHead, seg, tabs, toast, errToast, can, every, icon, drawer, navigate, onCleanup, loading } from '../core.js';
 import { crudPage, table, yesNo } from '../ui.js';
 import { lineChart, metricChart, querySeries, barList, gauge } from '../charts.js';
@@ -36,13 +36,13 @@ export async function overview(page) {
     card(null, h('div', { class: 'stat' }, h('div', { class: 'label' }, 'Active alerts'), h('div', { class: 'value' }, s.alerts.length), h('div', { class: 'foot' }, s.alerts.filter((a) => a.state === 'firing').length + ' firing'))),
     card(null, h('div', { class: 'stat', style: { cursor: 'pointer' }, onclick: () => navigate('/monitor/exporters') }, h('div', { class: 'label' }, 'Exporters'), h('div', { class: 'value' }, exp.length), h('div', { class: 'foot' }, exp.map((e) => `${e.name}: ${e.errors ? 'errors' : 'ok'}`).join(' · ') || 'none enabled')))));
   rangedGrid(page, (add) => {
-    add('CPU usage', [{ name: 'CPU', key: 'vixia_cpu_usage_percent' }], { unit: '%', min: 0, max: 100 });
-    add('Memory usage', [{ name: 'Memory', key: 'vixia_memory_used_percent' }], { unit: '%', min: 0, max: 100 });
+    add('CPU usage', [{ name: 'CPU', key: 'fr0ntier_cpu_usage_percent' }], { unit: '%', min: 0, max: 100 });
+    add('Memory usage', [{ name: 'Memory', key: 'fr0ntier_memory_used_percent' }], { unit: '%', min: 0, max: 100 });
     const wan = s.interfaces.find((i) => i.role === 'wan') || s.interfaces[0];
-    if (wan) add(`WAN throughput · ${wan.name}`, [{ name: 'Download', key: `vixia_iface_rx_bps{iface=${wan.name}}` }, { name: 'Upload', key: `vixia_iface_tx_bps{iface=${wan.name}}` }], { unit: 'bps' });
-    add('Sessions (conntrack)', [{ name: 'Sessions', key: 'vixia_conntrack_entries' }], { unit: '' });
-    add('DNS queries / blocked', [{ name: 'Queries/s', key: 'vixia_dns_queries_per_second' }, { name: 'Blocked/s', key: 'vixia_dns_blocked_per_second' }], { unit: 'qps' });
-    add('Temperature', [{ name: 'SoC', key: 'vixia_temperature_max_celsius' }], { unit: 'C' });
+    if (wan) add(`WAN throughput · ${wan.name}`, [{ name: 'Download', key: `fr0ntier_iface_rx_bps{iface=${wan.name}}` }, { name: 'Upload', key: `fr0ntier_iface_tx_bps{iface=${wan.name}}` }], { unit: 'bps' });
+    add('Sessions (conntrack)', [{ name: 'Sessions', key: 'fr0ntier_conntrack_entries' }], { unit: '' });
+    add('DNS queries / blocked', [{ name: 'Queries/s', key: 'fr0ntier_dns_queries_per_second' }, { name: 'Blocked/s', key: 'fr0ntier_dns_blocked_per_second' }], { unit: 'qps' });
+    add('Temperature', [{ name: 'SoC', key: 'fr0ntier_temperature_max_celsius' }], { unit: 'C' });
   });
 }
 
@@ -58,9 +58,9 @@ export async function traffic(page) {
   const draw = () => {
     clear(host);
     rangedGrid(host, (add) => {
-      add('Throughput', [{ name: 'RX', key: `vixia_iface_rx_bps{iface=${sel}}` }, { name: 'TX', key: `vixia_iface_tx_bps{iface=${sel}}` }], { unit: 'bps', height: 240 }, 'span-all');
-      add('Packets', [{ name: 'RX', key: `vixia_iface_rx_pps{iface=${sel}}` }, { name: 'TX', key: `vixia_iface_tx_pps{iface=${sel}}` }], { unit: 'pps' });
-      add('Errors & drops', [{ name: 'RX errors', key: `vixia_iface_rx_errors_per_second{iface=${sel}}` }, { name: 'RX drops', key: `vixia_iface_rx_drops_per_second{iface=${sel}}` }, { name: 'TX drops', key: `vixia_iface_tx_drops_per_second{iface=${sel}}` }], { unit: '' });
+      add('Throughput', [{ name: 'RX', key: `fr0ntier_iface_rx_bps{iface=${sel}}` }, { name: 'TX', key: `fr0ntier_iface_tx_bps{iface=${sel}}` }], { unit: 'bps', height: 240 }, 'span-all');
+      add('Packets', [{ name: 'RX', key: `fr0ntier_iface_rx_pps{iface=${sel}}` }, { name: 'TX', key: `fr0ntier_iface_tx_pps{iface=${sel}}` }], { unit: 'pps' });
+      add('Errors & drops', [{ name: 'RX errors', key: `fr0ntier_iface_rx_errors_per_second{iface=${sel}}` }, { name: 'RX drops', key: `fr0ntier_iface_rx_drops_per_second{iface=${sel}}` }, { name: 'TX drops', key: `fr0ntier_iface_tx_drops_per_second{iface=${sel}}` }], { unit: '' });
     });
   };
   const tbl = table({ columns: [{ label: 'Interface', k: 'name', render: (i) => h('b', { class: 'mono' }, i.name) }, { label: 'Link', render: (i) => badge(i.up ? 'up' : 'down', i.up ? 'ok' : 'muted') },
@@ -177,7 +177,7 @@ export async function dnsAnalytics(page) {
     can('write') ? h('button', { class: 'btn', onclick: async () => { try { await POST('/monitor/dns/flush'); toast('DNS cache flushed'); } catch (e) { errToast(e); } } }, 'Flush cache') : null,
     h('button', { class: 'btn', onclick: () => navigate('/network/dns-filter') }, 'Filtering settings')));
   let r;
-  try { r = await GET('/monitor/dns'); } catch (e) { page.appendChild(h('div', { class: 'note' }, 'The DNS service is not reachable (is vixia-dns running and enabled?).')); return; }
+  try { r = await GET('/monitor/dns'); } catch (e) { page.appendChild(h('div', { class: 'note' }, 'The DNS service is not reachable (is fr0ntier-dns running and enabled?).')); return; }
   const stat = (l, v, f) => card(null, h('div', { class: 'stat' }, h('div', { class: 'label' }, l), h('div', { class: 'value' }, v), f ? h('div', { class: 'foot' }, f) : null));
   page.append(h('div', { class: 'grid g6' },
     stat('Queries (24h)', fmtNum(r.queries_24h), `${r.qps} q/s now`), stat('Blocked (24h)', fmtNum(r.blocked_24h), `${r.blocked_percent_24h.toFixed(1)}%`),
@@ -211,31 +211,31 @@ export async function dnsAnalytics(page) {
 export async function health(page) {
   page.appendChild(pageHead('System Health', 'CPU, memory, temperature, throttling, storage and the daemon itself'));
   const s = await GET('/monitor/summary');
-  const metrics = await GET('/monitor/metrics?prefix=vixia_disk_');
+  const metrics = await GET('/monitor/metrics?prefix=fr0ntier_disk_');
   const top = h('div', { class: 'grid g6', style: { marginBottom: '14px', alignItems: 'center' } });
   top.append(card(null, h('div', { class: 'card-body' }, gauge('CPU', s.cpu, s.cpu.toFixed(0) + '%'))), card(null, h('div', { class: 'card-body' }, gauge('Memory', s.memory, s.memory.toFixed(0) + '%'))),
     card(null, h('div', { class: 'card-body' }, gauge('Temperature', s.temperature, (s.temperature || 0).toFixed(0) + '°', [70, 80]))),
     ...(s.disks || []).slice(0, 2).map((d) => card(null, h('div', { class: 'card-body' }, gauge('Disk ' + d.mount, d.used_percent, d.used_percent.toFixed(0) + '%')))),
     card(null, h('div', { class: 'stat' }, h('div', { class: 'label' }, 'Power / throttling'), h('div', { class: 'value' }, s.throttled > 0 ? badge('throttled', 'crit') : badge('OK', 'ok')), h('div', { class: 'foot' }, 'Raspberry Pi firmware flags'))));
   page.appendChild(top);
-  const smart = metrics.filter((m) => ['vixia_disk_temperature_celsius', 'vixia_disk_wear_percent', 'vixia_disk_power_on_hours', 'vixia_disk_media_errors', 'vixia_disk_smart_passed'].includes(m.name));
+  const smart = metrics.filter((m) => ['fr0ntier_disk_temperature_celsius', 'fr0ntier_disk_wear_percent', 'fr0ntier_disk_power_on_hours', 'fr0ntier_disk_media_errors', 'fr0ntier_disk_smart_passed'].includes(m.name));
   if (smart.length) {
     const devs = {};
-    smart.forEach((m) => { devs[m.labels.device] = devs[m.labels.device] || { device: m.labels.device }; devs[m.labels.device][m.name.replace('vixia_disk_', '')] = m.value; });
+    smart.forEach((m) => { devs[m.labels.device] = devs[m.labels.device] || { device: m.labels.device }; devs[m.labels.device][m.name.replace('fr0ntier_disk_', '')] = m.value; });
     page.appendChild(h('div', { style: { marginBottom: '14px' } }, card('Storage health (S.M.A.R.T.)', table({ columns: [{ label: 'Device', k: 'device', render: (d) => h('b', { class: 'mono' }, d.device) },
       { label: 'Health', render: (d) => (d.smart_passed === undefined ? '–' : badge(d.smart_passed ? 'passed' : 'FAILED', d.smart_passed ? 'ok' : 'crit')) },
       { label: 'Temperature', num: true, render: (d) => fmtUnit(d.temperature_celsius, 'C') }, { label: 'Wear', num: true, render: (d) => (d.wear_percent !== undefined ? d.wear_percent + '%' : '–') },
       { label: 'Power-on', num: true, render: (d) => (d.power_on_hours ? fmtNum(d.power_on_hours) + ' h' : '–') }, { label: 'Media errors', num: true, render: (d) => d.media_errors ?? '–' }], rows: Object.values(devs) }))));
   }
-  const cores = (await GET('/monitor/series?prefix=vixia_cpu_core_usage_percent')).map((x, i) => ({ name: 'core ' + x.labels.core, key: x.key }));
-  const disks = (await GET('/monitor/series?prefix=vixia_disk_write_bytes_per_second'));
+  const cores = (await GET('/monitor/series?prefix=fr0ntier_cpu_core_usage_percent')).map((x, i) => ({ name: 'core ' + x.labels.core, key: x.key }));
+  const disks = (await GET('/monitor/series?prefix=fr0ntier_disk_write_bytes_per_second'));
   rangedGrid(page, (add) => {
-    add('CPU per core', cores.length ? cores : [{ name: 'CPU', key: 'vixia_cpu_usage_percent' }], { unit: '%', min: 0, max: 100 });
-    add('Load average', [{ name: '1 min', key: 'vixia_load1' }, { name: '5 min', key: 'vixia_load5' }, { name: '15 min', key: 'vixia_load15' }], { unit: '' });
-    add('Memory', [{ name: 'Used', key: 'vixia_memory_used_bytes' }, { name: 'Cache', key: 'vixia_memory_cached_bytes' }], { unit: 'bytes' });
-    add('Temperature & clock', [{ name: 'SoC °C', key: 'vixia_temperature_max_celsius' }], { unit: 'C' });
+    add('CPU per core', cores.length ? cores : [{ name: 'CPU', key: 'fr0ntier_cpu_usage_percent' }], { unit: '%', min: 0, max: 100 });
+    add('Load average', [{ name: '1 min', key: 'fr0ntier_load1' }, { name: '5 min', key: 'fr0ntier_load5' }, { name: '15 min', key: 'fr0ntier_load15' }], { unit: '' });
+    add('Memory', [{ name: 'Used', key: 'fr0ntier_memory_used_bytes' }, { name: 'Cache', key: 'fr0ntier_memory_cached_bytes' }], { unit: 'bytes' });
+    add('Temperature & clock', [{ name: 'SoC °C', key: 'fr0ntier_temperature_max_celsius' }], { unit: 'C' });
     add('Disk I/O', disks.flatMap((d) => [{ name: d.labels.device + ' write', key: d.key, scale: 1 }, { name: d.labels.device + ' read', key: d.key.replace('write', 'read') }]).slice(0, 6), { unit: 'Bps' });
-    add('Vixia daemon memory', [{ name: 'RSS (Go runtime)', key: 'vixia_process_memory_bytes' }], { unit: 'bytes' });
+    add('fr0ntier daemon memory', [{ name: 'RSS (Go runtime)', key: 'fr0ntier_process_memory_bytes' }], { unit: 'bytes' });
   });
 }
 
@@ -249,8 +249,8 @@ export async function gateways(page) {
   page.appendChild(card(null, tbl));
   every(5000, async () => tbl.update(await GET('/monitor/gateways')));
   if (g.length) rangedGrid(page.appendChild(h('div', { class: 'mt' })), (add) => {
-    add('Latency', g.map((x) => ({ name: x.iface, key: `vixia_gateway_rtt_ms{iface=${x.iface}}` })), { unit: 'ms' });
-    add('Packet loss', g.map((x) => ({ name: x.iface, key: `vixia_gateway_loss_percent{iface=${x.iface}}` })), { unit: '%', min: 0, max: 100 });
+    add('Latency', g.map((x) => ({ name: x.iface, key: `fr0ntier_gateway_rtt_ms{iface=${x.iface}}` })), { unit: 'ms' });
+    add('Packet loss', g.map((x) => ({ name: x.iface, key: `fr0ntier_gateway_loss_percent{iface=${x.iface}}` })), { unit: '%', min: 0, max: 100 });
   });
 }
 
@@ -267,7 +267,7 @@ export async function alerts(page) {
     columns: [{ label: 'Name', k: 'name', render: (r) => h('b', null, r.name) }, { label: 'Condition', render: (r) => h('span', { class: 'mono' }, `${r.metric}${r.labels ? '{' + r.labels + '}' : ''} ${r.operator} ${r.threshold}`) },
       { label: 'For', render: (r) => r.for_sec + 's' }, { label: 'Severity', render: (r) => sevB(r.severity) }, { label: 'Notify', render: (r) => chips(r.notify) }, { label: 'Status', render: (r) => yesNo(r.enabled) }],
     fields: [{ k: 'name', label: 'Name', keyField: true }, { k: 'enabled', label: 'Status', type: 'toggle', toggleLabel: 'Enabled' },
-      { k: 'metric', label: 'Metric', type: 'tags', full: false, suggestOnly: false, suggest: () => window.__metricNames || [], help: 'One metric name, e.g. vixia_cpu_usage_percent' },
+      { k: 'metric', label: 'Metric', type: 'tags', full: false, suggestOnly: false, suggest: () => window.__metricNames || [], help: 'One metric name, e.g. fr0ntier_cpu_usage_percent' },
       { k: 'labels', label: 'Label filter', placeholder: 'iface=wan1 (empty = any series)' },
       { k: 'operator', label: 'Operator', type: 'select', options: ['>', '>=', '<', '<=', '==', '!='] }, { k: 'threshold', label: 'Threshold', type: 'number' },
       { k: 'for_sec', label: 'For (seconds)', type: 'number' }, { k: 'severity', label: 'Severity', type: 'select', options: ['info', 'warning', 'critical'] },
@@ -294,7 +294,7 @@ export async function explorer(page) {
   const draw = async () => {
     const keys = [...sel];
     if (!keys.length) { ch.update([]); return; }
-    const s = await querySeries(keys.map((k) => ({ name: k.replace('vixia_', ''), key: k })), range, 500);
+    const s = await querySeries(keys.map((k) => ({ name: k.replace('fr0ntier_', ''), key: k })), range, 500);
     ch.update(s);
   };
   const renderList = () => {
@@ -334,7 +334,7 @@ export async function exporters(page) {
       { k: 'username', label: 'Username', show: (o) => t(o, 'influxdb', 'http') }, { k: 'password', label: 'Password', type: 'password', show: (o) => t(o, 'influxdb', 'http') },
       { k: 'org', label: 'Influx org (v2)', show: (o) => t(o, 'influxdb') }, { k: 'bucket', label: 'Influx bucket (v2)', show: (o) => t(o, 'influxdb') }, { k: 'database', label: 'Influx database (v1)', show: (o) => t(o, 'influxdb') },
       { k: 'prefix', label: 'Prefix / index', show: (o) => t(o, 'graphite', 'http') }, { k: 'header', label: 'Extra header', placeholder: 'X-Scope-OrgID: tenant1', show: (o) => t(o, 'http') },
-      { k: 'path', label: 'Directory', placeholder: '/mnt/nas/vixia', show: (o) => t(o, 'file') }, { k: 'keep_days', label: 'Keep days', type: 'number', show: (o) => t(o, 'file') },
+      { k: 'path', label: 'Directory', placeholder: '/mnt/nas/fr0ntier', show: (o) => t(o, 'file') }, { k: 'keep_days', label: 'Keep days', type: 'number', show: (o) => t(o, 'file') },
       { k: 'interval_sec', label: 'Metrics interval (s)', type: 'number', show: (o) => !t(o, 'prometheus') },
       { k: 'allow_from', label: 'Allowed scrapers (CIDR)', type: 'tags', show: (o) => t(o, 'prometheus'), help: 'Also enable "prometheus" access on the interface.' },
       { k: 'tls_insecure', label: 'TLS', type: 'toggle', toggleLabel: 'Skip certificate verification', show: (o) => t(o, 'http', 'influxdb', 'syslog') }] });

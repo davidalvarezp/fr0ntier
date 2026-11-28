@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
-// Package cli implements the FortiOS-style command line of Vixia. The same
+// Package cli implements the FortiOS-style command line of fr0ntier. The same
 // session runs in the web terminal (over WebSocket) and over SSH / console
-// (`vixia cli`, through the daemon unix socket).
+// (`fr0ntier cli`, through the daemon unix socket).
 package cli
 
 import (
@@ -17,7 +17,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/davidalvarezp/vixia/internal/pty"
+	"github.com/davidalvarezp/fr0ntier/internal/pty"
 )
 
 // Term is the transport: input bytes arrive on In, output is written to Out.
@@ -382,7 +382,7 @@ func (t *Term) RunInterruptible(ctx context.Context, fn func(context.Context)) {
 // Shell attaches the terminal to an interactive login shell on a pty.
 func (t *Term) Shell(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-l")
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "VIXIA_SHELL=1")
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "FR0NTIER_SHELL=1")
 	cmd.Dir = "/root"
 	if _, err := os.Stat(cmd.Dir); err != nil {
 		cmd.Dir = "/"

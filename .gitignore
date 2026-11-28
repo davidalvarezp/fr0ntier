@@ -1,8 +1,8 @@
 /bin/
 /dist/
 /site/
-/.vixia-dev/
-/vixia-render/
+/.fr0ntier-dev/
+/fr0ntier-render/
 *.test
 *.out
 .DS_Store

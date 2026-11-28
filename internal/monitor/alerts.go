@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package monitor
 
@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
 )
 
 // ActiveAlert is a firing or pending alert instance.
@@ -246,7 +246,7 @@ func Notify(n config.Notifier, host string, al ActiveAlert, state string) error 
 		if n.Token != "" {
 			hdr["Authorization"] = "Bearer " + n.Token
 		}
-		return postJSON(n.URL, map[string]any{"source": "vixia", "host": host, "state": state, "alert": al}, hdr)
+		return postJSON(n.URL, map[string]any{"source": "fr0ntier", "host": host, "state": state, "alert": al}, hdr)
 	case "slack":
 		return postJSON(n.URL, map[string]string{"text": body}, nil)
 	case "discord":

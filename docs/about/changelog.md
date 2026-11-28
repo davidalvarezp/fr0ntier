@@ -1,7 +1,7 @@
 # Changelog
 
 The changelog is maintained in the repository:
-[CHANGELOG.md](https://github.com/davidalvarezp/vixia/blob/main/CHANGELOG.md).
+[CHANGELOG.md](https://github.com/davidalvarezp/fr0ntier/blob/main/CHANGELOG.md).
 
 ## 0.1.0-beta.1 — 2026-11-28
 

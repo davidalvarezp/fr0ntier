@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 // Package api serves the REST API, the WebSocket terminal and the embedded
 // web interface over HTTPS.
@@ -31,14 +31,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/auth"
-	"github.com/davidalvarezp/vixia/internal/cli"
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/engine"
-	"github.com/davidalvarezp/vixia/internal/monitor"
-	"github.com/davidalvarezp/vixia/internal/paths"
-	"github.com/davidalvarezp/vixia/internal/sysx"
-	"github.com/davidalvarezp/vixia/internal/web"
+	"github.com/davidalvarezp/fr0ntier/internal/auth"
+	"github.com/davidalvarezp/fr0ntier/internal/cli"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/engine"
+	"github.com/davidalvarezp/fr0ntier/internal/monitor"
+	"github.com/davidalvarezp/fr0ntier/internal/paths"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/web"
 )
 
 type Server struct {
@@ -180,7 +180,7 @@ func (s *Server) authed(level string, h http.HandlerFunc) http.HandlerFunc {
 			if ss, ok := s.Auth.TokenSession(strings.TrimPrefix(b, "Bearer "), remoteIP(r)); ok {
 				sess = ss
 			}
-		} else if c, err := r.Cookie("vixia_sid"); err == nil {
+		} else if c, err := r.Cookie("fr0ntier_sid"); err == nil {
 			if ss, ok := s.Auth.Session(c.Value); ok {
 				sess = ss
 				if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-CSRF-Token") != ss.CSRF {
@@ -288,12 +288,12 @@ func GenerateCert(certPath, keyPath string) error {
 	host, _ := os.Hostname()
 	tpl := &x509.Certificate{
 		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject:      pkix.Name{CommonName: host, Organization: []string{"Vixia Firewall"}},
+		Subject:      pkix.Name{CommonName: host, Organization: []string{"fr0ntier Firewall"}},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().AddDate(5, 0, 0),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		DNSNames:     []string{host, "vixia", "localhost", host + ".lan"},
+		DNSNames:     []string{host, "fr0ntier", "localhost", host + ".lan"},
 	}
 	if ifs, err := net.InterfaceAddrs(); err == nil {
 		for _, a := range ifs {

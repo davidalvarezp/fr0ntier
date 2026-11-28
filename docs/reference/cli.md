@@ -1,7 +1,7 @@
 # CLI reference
 
-The CLI is available in the web **CLI Console**, with `vixia cli` on the console/SSH,
-and non-interactively with `vixia cli <command>` or `POST /api/v1/tools/cli`.
+The CLI is available in the web **CLI Console**, with `fr0ntier cli` on the console/SSH,
+and non-interactively with `fr0ntier cli <command>` or `POST /api/v1/tools/cli`.
 
 ## Global commands
 
@@ -39,7 +39,7 @@ and non-interactively with `vixia cli <command>` or `POST /api/v1/tools/cli`.
 | `diagnose vpn wireguard` / `ipsec` / `openvpn` | native VPN status |
 | `diagnose dns stats` / `lookup <name> [type]` / `check <name>` / `cache-flush` / `blocklist-update` | DNS tools |
 | `diagnose netlink interface list` / `neighbor` | `ip` views |
-| `diagnose debug log [lines]` / `service <unit>` | journal of vixia / vixia-dns, systemd unit status |
+| `diagnose debug log [lines]` / `service <unit>` | journal of fr0ntier / fr0ntier-dns, systemd unit status |
 
 ## execute
 
@@ -53,7 +53,7 @@ and non-interactively with `vixia cli <command>` or `POST /api/v1/tools/cli`.
 | `execute revision list` / `revision diff <a> <b>` | versions |
 | `execute load-revision <id>` | copy a version into the candidate |
 | `execute rollback <id>` | apply a version now |
-| `execute backup` | write a backup archive to `/var/lib/vixia/backups` |
+| `execute backup` | write a backup archive to `/var/lib/fr0ntier/backups` |
 | `execute reboot` / `shutdown` | with confirmation |
 | `execute factoryreset` | apply the installer configuration (super admin) |
 | `execute shell` | interactive bash (super admin, audited) |

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package render
 
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/davidalvarezp/vixia/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
 )
 
 func fullConfig(t *testing.T) *config.Config {
@@ -46,11 +46,11 @@ func TestNftablesRulesetIsAcceptedByKernel(t *testing.T) {
 	}
 	var nft string
 	for _, f := range b.Files {
-		if f.Path == "/etc/vixia/nftables.nft" {
+		if f.Path == "/etc/fr0ntier/nftables.nft" {
 			nft = string(f.Content)
 		}
 	}
-	for _, want := range []string{"dnat ip to 192.168.10.5:80", "snat ip to 203.0.113.9", `meta hour "22:00"-"06:00"`, "192.168.10.0-192.168.10.200", "@fq_p2_d4", "reject", "vx:pol:2"} {
+	for _, want := range []string{"dnat ip to 192.168.10.5:80", "snat ip to 203.0.113.9", `meta hour "22:00"-"06:00"`, "192.168.10.0-192.168.10.200", "@fq_p2_d4", "reject", "fr:pol:2"} {
 		if !strings.Contains(nft, want) {
 			t.Errorf("ruleset missing %q", want)
 		}

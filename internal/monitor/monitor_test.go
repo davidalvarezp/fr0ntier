@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package monitor
 
@@ -27,7 +27,7 @@ func TestParseConntrack(t *testing.T) {
 }
 
 func TestKmsg(t *testing.T) {
-	e := ParseKmsgLine("4,1234,5678,-;vx:fwd:12:accept IN=port2 OUT=port1 MAC=aa SRC=192.168.10.5 DST=8.8.8.8 LEN=60 TTL=63 PROTO=TCP SPT=40000 DPT=443 WINDOW=1")
+	e := ParseKmsgLine("4,1234,5678,-;fr:fwd:12:accept IN=port2 OUT=port1 MAC=aa SRC=192.168.10.5 DST=8.8.8.8 LEN=60 TTL=63 PROTO=TCP SPT=40000 DPT=443 WINDOW=1")
 	if e == nil || e["policy_id"] != 12 || e["dport"] != 443 || e["in"] != "port2" {
 		t.Fatalf("%v", e)
 	}
@@ -56,13 +56,13 @@ func TestNFLOG(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("root required")
 	}
-	rules := "table inet vxtest {\n chain output {\n  type filter hook output priority 0; policy accept;\n  udp dport 9 log prefix \"vx:fwd:7:accept\" group 7399\n }\n}\n"
+	rules := "table inet frtest {\n chain output {\n  type filter hook output priority 0; policy accept;\n  udp dport 9 log prefix \"fr:fwd:7:accept\" group 7399\n }\n}\n"
 	cmd := exec.Command("nft", "-f", "-")
 	cmd.Stdin = strings.NewReader(rules)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Skipf("nft not usable: %s", out)
 	}
-	defer exec.Command("nft", "delete", "table", "inet", "vxtest").Run()
+	defer exec.Command("nft", "delete", "table", "inet", "frtest").Run()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	got := make(chan Event, 1)
@@ -89,7 +89,7 @@ func TestNFLOG(t *testing.T) {
 func TestSyslogCEF(t *testing.T) {
 	e := NewEvent("firewall", map[string]any{"action": "deny", "src": "1.2.3.4", "dst": "5.6.7.8", "dport": 22, "severity": "warning"})
 	l := SyslogLine("cef", "fw", e)
-	if !strings.Contains(l, "CEF:0|Vixia|Vixia Firewall|") || !strings.Contains(l, "dpt=22") || !strings.Contains(l, "act=deny") {
+	if !strings.Contains(l, "CEF:0|fr0ntier|fr0ntier Firewall|") || !strings.Contains(l, "dpt=22") || !strings.Contains(l, "act=deny") {
 		t.Fatal(l)
 	}
 }

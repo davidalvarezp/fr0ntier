@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="96" alt="Vixia logo">
+  <img src="docs/assets/logo.svg" width="96" alt="fr0ntier logo">
 </p>
 
-<h1 align="center">VIXIA</h1>
+<h1 align="center">FR0NTIER</h1>
 
 <p align="center">
   <b>Lightweight next-generation firewall for ARM</b><br>
@@ -19,7 +19,7 @@
 
 ---
 
-*Vixía* means "lookout / sentinel" in Galician. Vixia turns a fresh **Debian 13**
+fr0ntier turns a fresh **Debian 13**
 installation on a **Raspberry Pi** (or any arm64 board) into a professional
 firewall with a clean, FortiGate-like web interface, a **Palo Alto-style commit
 model**, a FortiOS-style CLI and a **complete local monitoring stack** — all in a
@@ -68,13 +68,13 @@ Performance depends heavily on the board, NICs and features enabled. Fast path
 ```bash
 # On a fresh Debian 13 arm64 system (SSH or console), as root:
 apt-get install -y git
-git clone https://github.com/davidalvarezp/vixia.git
-cd vixia
+git clone https://github.com/davidalvarezp/fr0ntier.git
+cd fr0ntier
 sudo ./install.sh
 ```
 
 The installer is modular (`scripts/install.d/`) and idempotent. It installs the base
-packages, the `vixia` binary (verified GitHub release, or built from source with Go),
+packages, the `fr0ntier` binary (verified GitHub release, or built from source with Go),
 names your ports, creates the first configuration from a **preset**, migrates
 networking to systemd-networkd and prints the admin credentials. After the reboot open:
 
@@ -86,13 +86,13 @@ Presets: `mgmt` (keep current addressing — safest), `router` (WAN + LAN with D
 `wifi-lan` (Ethernet WAN + Wi-Fi access point), `wg-wan` (single Ethernet LAN + WireGuard
 tunnel to a VPS as WAN). Run `./install.sh --help` for all options.
 
-Upgrade: `cd vixia && git pull && sudo ./install.sh --upgrade` · Remove: `sudo ./uninstall.sh [--purge]`
+Upgrade: `cd fr0ntier && git pull && sudo ./install.sh --upgrade` · Remove: `sudo ./uninstall.sh [--purge]`
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  UI[Web UI / REST API / CLI] --> D[vixia serve]
+  UI[Web UI / REST API / CLI] --> D[fr0ntier serve]
   D -->|candidate → commit| E[Commit engine]
   E --> R[Renderers]
   R --> NFT[nftables]
@@ -101,19 +101,19 @@ flowchart LR
   R --> DNSJ[dns.json]
   R --> VPN[WireGuard · OpenVPN · strongSwan]
   R --> WIFI[hostapd · wpa_supplicant]
-  DNSJ --> DNS[vixia dns]
+  DNSJ --> DNS[fr0ntier dns]
   D --> M[Monitoring: collectors · TSDB · logs · alerts]
   M --> X[Exporters: Prometheus · Influx · syslog/CEF · Splunk · Elastic · Loki · NAS]
 ```
 
 Everything is Go (standard library only, no cgo) and Bash. See the
-[documentation](https://davidalvarezp.github.io/vixia/) for the full architecture,
+[documentation](https://davidalvarezp.github.io/fr0ntier/) for the full architecture,
 configuration reference, CLI reference and step-by-step guides.
 
 ## Development
 
 ```bash
-make dev          # dry-run daemon with a demo config on https://127.0.0.1:8443 (admin / VixiaDemo!2026)
+make dev          # dry-run daemon with a demo config on https://127.0.0.1:8443 (admin / Fr0ntierDemo!2026)
 make test lint    # unit tests, go vet (amd64+arm64), JS and shell checks
 make build-arm64  # static binary for the Raspberry Pi
 make docs-serve   # documentation at http://127.0.0.1:8000
@@ -121,18 +121,18 @@ make docs-serve   # documentation at http://127.0.0.1:8000
 
 ## License
 
-Vixia is free software released under the **GNU Affero General Public License v3.0**
+fr0ntier is free software released under the **GNU Affero General Public License v3.0**
 ([LICENSE](LICENSE)) with additional terms permitted by its section 7 ([NOTICE](NOTICE)):
 
 - **Attribution.** Every copy and every modified version must keep the author credit
-  `Vixia | By dap`, with "dap" linking to [davidalvarezp.com](https://davidalvarezp.com),
+  `fr0ntier | By dap`, with "dap" linking to [davidalvarezp.com](https://davidalvarezp.com),
   in the footer of the web interface, on the login and About pages, and in the CLI and
   console banners. You may add your own credit next to it, but not remove it.
-- **Modified versions** must be marked as modified and must not pose as the official Vixia.
-- **Name and logo.** No trademark rights are granted for "Vixia" beyond saying a work is
-  "based on Vixia"; distributed forks should use their own name and logo.
+- **Modified versions** must be marked as modified and must not pose as the official fr0ntier.
+- **Name and logo.** No trademark rights are granted for "fr0ntier" beyond saying a work is
+  "based on fr0ntier"; distributed forks should use their own name and logo.
 
-If you modify Vixia and offer it to users over a network, you must make your modified
+If you modify fr0ntier and offer it to users over a network, you must make your modified
 source code available to them (AGPL §13).
 
 ## Author

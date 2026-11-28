@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
-// Command vixia is the single binary of the Vixia firewall.
+// Command fr0ntier is the single binary of the fr0ntier firewall.
 //
-//	vixia serve     management daemon (API, web UI, commit engine, monitoring)
-//	vixia dns       DNS server (runs as its own unprivileged service)
-//	vixia init      create the first configuration (used by install.sh)
-//	vixia cli       FortiOS-style CLI on the local console / SSH
-//	vixia console   rescue menu for HDMI / serial console
-//	vixia passwd    reset an administrator password
-//	vixia render    render a configuration into a directory (debug)
-//	vixia version
+//	fr0ntier serve     management daemon (API, web UI, commit engine, monitoring)
+//	fr0ntier dns       DNS server (runs as its own unprivileged service)
+//	fr0ntier init      create the first configuration (used by install.sh)
+//	fr0ntier cli       FortiOS-style CLI on the local console / SSH
+//	fr0ntier console   rescue menu for HDMI / serial console
+//	fr0ntier passwd    reset an administrator password
+//	fr0ntier render    render a configuration into a directory (debug)
+//	fr0ntier version
 package main
 
 import (
@@ -33,26 +33,26 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/auth"
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/dns"
-	"github.com/davidalvarezp/vixia/internal/engine"
-	"github.com/davidalvarezp/vixia/internal/paths"
-	"github.com/davidalvarezp/vixia/internal/pty"
-	"github.com/davidalvarezp/vixia/internal/render"
-	"github.com/davidalvarezp/vixia/internal/sysx"
-	"github.com/davidalvarezp/vixia/internal/version"
+	"github.com/davidalvarezp/fr0ntier/internal/auth"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/dns"
+	"github.com/davidalvarezp/fr0ntier/internal/engine"
+	"github.com/davidalvarezp/fr0ntier/internal/paths"
+	"github.com/davidalvarezp/fr0ntier/internal/pty"
+	"github.com/davidalvarezp/fr0ntier/internal/render"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/version"
 )
 
 func usage() {
-	fmt.Fprintf(os.Stderr, `Vixia %s - lightweight firewall for ARM
-Usage: vixia <command> [flags]
+	fmt.Fprintf(os.Stderr, `fr0ntier %s - lightweight firewall for ARM
+Usage: fr0ntier <command> [flags]
 
 Commands:
   serve      run the management daemon
   dns        run the DNS server
   init       create the initial configuration
-  cli        open the Vixia CLI (local)
+  cli        open the fr0ntier CLI (local)
   console    rescue menu
   passwd     reset an administrator password
   render     render the running configuration into a directory
@@ -84,7 +84,7 @@ func main() {
 		err = cmdServe(args)
 	case "dns":
 		fs := flag.NewFlagSet("dns", flag.ExitOnError)
-		cfg := fs.String("config", "/etc/vixia/dns.json", "configuration file")
+		cfg := fs.String("config", "/etc/fr0ntier/dns.json", "configuration file")
 		lv := fs.String("log-level", "info", "log level")
 		fs.Parse(args)
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -103,8 +103,9 @@ func main() {
 	case "apply":
 		err = cmdApply(args)
 	case "version", "--version", "-v":
-		fmt.Printf("Vixia %s (commit %s, built %s)\nBy %s (%s) <%s>\nLicense: %s with additional terms (see NOTICE) - %s\n",
-			version.Version, version.Commit, version.Date, version.Author, version.AuthorURL, version.Email, version.License, version.Repo)
+		fmt.Printf("fr0ntier %s (commit %s, built %s)\n%s <%s>\nLicense: %s with additional terms (see NOTICE)\nWebsite: %s\nDocs:    %s\nSource:  %s\n",
+			version.Version, version.Commit, version.Date, version.Attribution, version.Email, version.License,
+			version.Website, version.Docs, version.Repo)
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -112,7 +113,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "vixia:", err)
+		fmt.Fprintln(os.Stderr, "fr0ntier:", err)
 		os.Exit(1)
 	}
 }
@@ -136,12 +137,12 @@ func cmdInit(args []string) error {
 	root := fs.String("root", "", "filesystem root (dry-run)")
 	preset := fs.String("preset", "mgmt", "mgmt | router | wifi-lan | wg-wan")
 	nics := fs.String("nics", "", "port1=MAC,port2=MAC,wifi1=MAC:wifi")
-	mgmtIf := fs.String("mgmt-if", "", "management interface (vixia name)")
+	mgmtIf := fs.String("mgmt-if", "", "management interface (fr0ntier name)")
 	mgmtMode := fs.String("mgmt-mode", "dhcp", "dhcp | static")
 	mgmtAddr := fs.String("mgmt-addr", "", "management CIDR for static mode")
 	mgmtGW := fs.String("mgmt-gw", "", "management gateway for static mode")
 	lanAddr := fs.String("lan-addr", "192.168.10.1/24", "LAN address for router presets")
-	host := fs.String("hostname", "vixia", "hostname")
+	host := fs.String("hostname", "fr0ntier", "hostname")
 	tz := fs.String("timezone", "UTC", "time zone")
 	user := fs.String("admin-user", "admin", "first administrator")
 	pass := fs.String("admin-password", "", "password (random if empty)")
@@ -202,14 +203,14 @@ func cmdInit(args []string) error {
 	if *jsonOut {
 		return json.NewEncoder(os.Stdout).Encode(map[string]string{"user": *user, "password": pw, "preset": *preset})
 	}
-	fmt.Printf("Vixia initialised (preset %s)\n  administrator: %s\n  password:      %s  (change it at first login)\n", *preset, *user, pw)
+	fmt.Printf("fr0ntier initialised (preset %s)\n  administrator: %s\n  password:      %s  (change it at first login)\n", *preset, *user, pw)
 	return nil
 }
 
 func cmdRender(args []string) error {
 	fs := flag.NewFlagSet("render", flag.ExitOnError)
 	root := fs.String("root", "", "filesystem root")
-	out := fs.String("out", "./vixia-render", "output directory")
+	out := fs.String("out", "./fr0ntier-render", "output directory")
 	src := fs.String("config", "", "configuration file (default: running)")
 	fs.Parse(args)
 	p := paths.New(*root)
@@ -252,18 +253,18 @@ func cmdRender(args []string) error {
 
 // ---------------------------------------------------------------- local socket clients
 
-const cliSock = "/run/vixia/cli.sock"
+const cliSock = "/run/fr0ntier/cli.sock"
 
 func dialDaemon() (net.Conn, error) {
 	c, err := net.DialTimeout("unix", cliSock, 3*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach the Vixia daemon (%v) - is vixia.service running?", err)
+		return nil, fmt.Errorf("cannot reach the fr0ntier daemon (%v) - is fr0ntier.service running?", err)
 	}
 	return c, nil
 }
 
 func cmdCLI(args []string) error {
-	if len(args) > 0 { // one-shot: vixia cli get system status
+	if len(args) > 0 { // one-shot: fr0ntier cli get system status
 		return daemonExec(strings.Join(args, " "), os.Stdout)
 	}
 	c, err := dialDaemon()
@@ -272,7 +273,7 @@ func cmdCLI(args []string) error {
 	}
 	defer c.Close()
 	cols, rows := pty.GetSize(os.Stdin.Fd())
-	fmt.Fprintf(c, "VIXIA/1 TERM %d %d %s\n", cols, rows, os.Getenv("USER"))
+	fmt.Fprintf(c, "FR0NTIER/1 TERM %d %d %s\n", cols, rows, os.Getenv("USER"))
 	restore, err := pty.MakeRaw(os.Stdin.Fd())
 	if err == nil {
 		defer restore()
@@ -296,7 +297,7 @@ func daemonExec(command string, w io.Writer) error {
 		return err
 	}
 	defer c.Close()
-	fmt.Fprintf(c, "VIXIA/1 EXEC %s\n", command)
+	fmt.Fprintf(c, "FR0NTIER/1 EXEC %s\n", command)
 	_, err = io.Copy(w, c)
 	return err
 }
@@ -312,7 +313,7 @@ func cmdPasswd(args []string) error {
 	pw := RandomPassword()
 	if c, err := dialDaemon(); err == nil {
 		defer c.Close()
-		fmt.Fprintf(c, "VIXIA/1 PASSWD %s %s\n", user, pw)
+		fmt.Fprintf(c, "FR0NTIER/1 PASSWD %s %s\n", user, pw)
 		resp, _ := bufio.NewReader(c).ReadString('\n')
 		if !strings.HasPrefix(resp, "OK") {
 			return fmt.Errorf("%s", strings.TrimSpace(resp))
@@ -334,12 +335,12 @@ func cmdConsole(args []string) error {
 	in := bufio.NewReader(os.Stdin)
 	for {
 		host, _ := os.Hostname()
-		fmt.Printf("\n\033[1;32m  VIXIA\033[0m rescue console - %s - v%s\n\n", host, version.Version)
+		fmt.Printf("\n\033[1;32m  FR0NTIER\033[0m rescue console - %s - v%s\n\n", host, version.Version)
 		_ = daemonExec("get system status", os.Stdout)
 		fmt.Print(`
   1) Show interfaces and addresses     5) Roll back to a previous version
-  2) Open Vixia CLI                    6) Restore factory configuration
-  3) Reset an administrator password   7) Restart Vixia services
+  2) Open fr0ntier CLI                    6) Restore factory configuration
+  3) Reset an administrator password   7) Restart fr0ntier services
   4) Confirm pending commit            8) Reboot          9) Shell    0) Exit
 
   Select: `)
@@ -374,7 +375,7 @@ func cmdConsole(args []string) error {
 				_ = daemonExec("execute factoryreset-now", os.Stdout)
 			}
 		case "7":
-			c := exec.Command("systemctl", "restart", "vixia", "vixia-dns")
+			c := exec.Command("systemctl", "restart", "fr0ntier", "fr0ntier-dns")
 			c.Stdout, c.Stderr = os.Stdout, os.Stderr
 			_ = c.Run()
 		case "8":

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package api
 
@@ -22,15 +22,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/analyze"
-	"github.com/davidalvarezp/vixia/internal/auth"
-	"github.com/davidalvarezp/vixia/internal/cli"
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/engine"
-	"github.com/davidalvarezp/vixia/internal/hw"
-	"github.com/davidalvarezp/vixia/internal/qr"
-	"github.com/davidalvarezp/vixia/internal/render"
-	"github.com/davidalvarezp/vixia/internal/version"
+	"github.com/davidalvarezp/fr0ntier/internal/analyze"
+	"github.com/davidalvarezp/fr0ntier/internal/auth"
+	"github.com/davidalvarezp/fr0ntier/internal/cli"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/engine"
+	"github.com/davidalvarezp/fr0ntier/internal/hw"
+	"github.com/davidalvarezp/fr0ntier/internal/qr"
+	"github.com/davidalvarezp/fr0ntier/internal/render"
+	"github.com/davidalvarezp/fr0ntier/internal/version"
 )
 
 // ---------------------------------------------------------------- auth
@@ -68,15 +68,15 @@ func (s *Server) authRoutes(mux *http.ServeMux) {
 			fail(w, code, err)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: "vixia_sid", Value: sess.ID, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: "fr0ntier_sid", Value: sess.ID, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 		s.Mon.Publish(newAudit("login", sess.User, remoteIP(r), "info"))
 		writeJSON(w, 200, map[string]any{"user": sess.User, "role": sess.Role, "csrf": sess.CSRF, "must_change": s.Auth.MustChange(sess.User)})
 	})
 	mux.HandleFunc("POST /api/v1/auth/logout", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie("vixia_sid"); err == nil {
+		if c, err := r.Cookie("fr0ntier_sid"); err == nil {
 			s.Auth.Logout(c.Value)
 		}
-		http.SetCookie(w, &http.Cookie{Name: "vixia_sid", Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true})
+		http.SetCookie(w, &http.Cookie{Name: "fr0ntier_sid", Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true})
 		writeJSON(w, 200, map[string]string{"status": "bye"})
 	}))
 	mux.HandleFunc("GET /api/v1/auth/me", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
@@ -281,7 +281,7 @@ func (s *Server) configRoutes(mux *http.ServeMux) {
 			c = s.Store.Running()
 		}
 		if r.URL.Query().Get("download") == "1" {
-			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="vixia-%s-%s.json"`, c.System.Hostname, time.Now().Format("20060102-1504")))
+			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="fr0ntier-%s-%s.json"`, c.System.Hostname, time.Now().Format("20060102-1504")))
 		}
 		writeJSON(w, 200, c)
 	}))
@@ -429,7 +429,7 @@ func (s *Server) configRoutes(mux *http.ServeMux) {
 			return
 		}
 		if r.URL.Query().Get("download") == "1" {
-			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="vixia-v%d.json"`, id))
+			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="fr0ntier-v%d.json"`, id))
 			writeJSON(w, 200, c)
 			return
 		}
@@ -627,7 +627,7 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "packet-capture", map[string]any{"iface": iface, "filter": q.Get("filter")})
 	w.Header().Set("Content-Type", "application/vnd.tcpdump.pcap")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="vixia-%s-%s.pcap"`, iface, time.Now().Format("20060102-150405")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="fr0ntier-%s-%s.pcap"`, iface, time.Now().Format("20060102-150405")))
 	io.Copy(w, out)
 	_ = cmd.Wait()
 }
@@ -692,13 +692,13 @@ func (s *Server) systemRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, out)
 	}))
 	mux.HandleFunc("GET /api/v1/system/services", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
-		units := []string{"vixia.service", "vixia-dns.service", "vixia-firewall.service", "vixia-dhcp.service", "systemd-networkd.service", "chrony.service", "ssh.service", "strongswan.service"}
+		units := []string{"fr0ntier.service", "fr0ntier-dns.service", "fr0ntier-firewall.service", "fr0ntier-dhcp.service", "systemd-networkd.service", "chrony.service", "ssh.service", "strongswan.service"}
 		for _, o := range s.Store.Running().OpenVPN {
-			units = append(units, "vixia-openvpn@"+o.Name+".service")
+			units = append(units, "fr0ntier-openvpn@"+o.Name+".service")
 		}
 		for _, i := range s.Store.Running().Interfaces {
 			if i.Type == config.IfWiFi {
-				units = append(units, "vixia-hostapd@"+i.Name+".service", "vixia-wpa@"+i.Name+".service")
+				units = append(units, "fr0ntier-hostapd@"+i.Name+".service", "fr0ntier-wpa@"+i.Name+".service")
 			}
 		}
 		out := []map[string]string{}
@@ -719,8 +719,8 @@ func (s *Server) systemRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /api/v1/system/services/{unit}/restart", s.authed("super", func(w http.ResponseWriter, r *http.Request) {
 		u := r.PathValue("unit")
-		if !strings.HasPrefix(u, "vixia") && u != "systemd-networkd.service" && u != "chrony.service" && u != "strongswan.service" && u != "ssh.service" {
-			fail(w, 400, errors.New("unit not managed by Vixia"))
+		if !strings.HasPrefix(u, "fr0ntier") && u != "systemd-networkd.service" && u != "chrony.service" && u != "strongswan.service" && u != "ssh.service" {
+			fail(w, 400, errors.New("unit not managed by fr0ntier"))
 			return
 		}
 		if _, err := s.Run.Run(r.Context(), "systemctl", "restart", u); err != nil {
@@ -769,7 +769,7 @@ func (s *Server) systemRoutes(mux *http.ServeMux) {
 		}
 		s.audit(r, "backup-download", nil)
 		w.Header().Set("Content-Type", "application/gzip")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="vixia-backup-%s-%s.tar.gz"`, s.Store.Running().System.Hostname, time.Now().Format("20060102-1504")))
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="fr0ntier-backup-%s-%s.tar.gz"`, s.Store.Running().System.Hostname, time.Now().Format("20060102-1504")))
 		w.Write(b)
 	}))
 	mux.HandleFunc("POST /api/v1/system/restore", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
@@ -828,7 +828,7 @@ func (s *Server) BackupArchive() ([]byte, error) {
 		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(b)), ModTime: time.Now()})
 		_, _ = tw.Write(b)
 	}
-	meta, _ := json.Marshal(map[string]any{"vixia": version.Version, "created": time.Now().UTC(), "hostname": s.Store.Running().System.Hostname})
+	meta, _ := json.Marshal(map[string]any{"fr0ntier": version.Version, "created": time.Now().UTC(), "hostname": s.Store.Running().System.Hostname})
 	_ = tw.WriteHeader(&tar.Header{Name: "backup.json", Mode: 0o600, Size: int64(len(meta)), ModTime: time.Now()})
 	_, _ = tw.Write(meta)
 	add("running.json", s.P.EtcFile("running.json"))
@@ -858,7 +858,7 @@ func configFromBackup(data []byte) (*config.Config, error) {
 	}
 	gz, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
-		return nil, errors.New("expected a Vixia backup (.tar.gz) or configuration (.json)")
+		return nil, errors.New("expected a fr0ntier backup (.tar.gz) or configuration (.json)")
 	}
 	tr := tar.NewReader(gz)
 	for {

@@ -1,6 +1,6 @@
 [Unit]
-Description=Vixia firewall ruleset (loaded before networking)
-Documentation=https://github.com/davidalvarezp/vixia
+Description=fr0ntier firewall ruleset (loaded before networking)
+Documentation=https://github.com/davidalvarezp/fr0ntier
 DefaultDependencies=no
 Before=network-pre.target shutdown.target
 Wants=network-pre.target
@@ -12,8 +12,8 @@ Type=oneshot
 RemainAfterExit=yes
 # If the committed ruleset cannot be loaded, fall back to a restrictive
 # fail-safe ruleset instead of leaving the system open.
-ExecStart=/bin/sh -c '/usr/sbin/nft -f /etc/vixia/nftables.nft || /usr/sbin/nft -f /usr/share/vixia/failsafe.nft'
-ExecReload=/usr/sbin/nft -f /etc/vixia/nftables.nft
+ExecStart=/bin/sh -c '/usr/sbin/nft -f /etc/fr0ntier/nftables.nft || /usr/sbin/nft -f /usr/share/fr0ntier/failsafe.nft'
+ExecReload=/usr/sbin/nft -f /etc/fr0ntier/nftables.nft
 
 [Install]
 WantedBy=sysinit.target

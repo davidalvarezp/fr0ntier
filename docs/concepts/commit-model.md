@@ -1,6 +1,6 @@
 # Commit model & versions
 
-Vixia follows the **candidate / commit** model of Palo Alto and Check Point firewalls
+fr0ntier follows the **candidate / commit** model of Palo Alto and Check Point firewalls
 instead of applying every click immediately.
 
 ```mermaid
@@ -45,7 +45,7 @@ reported as failed.
 
 With **commit-confirmed** (default, 5 minutes) the new version is marked
 *pending-confirm*. You must confirm it from the web banner, `execute confirm` in the
-CLI or `POST /api/v1/commit/confirm`. Otherwise Vixia re-applies the previous version.
+CLI or `POST /api/v1/commit/confirm`. Otherwise fr0ntier re-applies the previous version.
 
 The pending state is persisted: if the daemon restarts or the box reboots during the
 window, the rollback still happens at boot.

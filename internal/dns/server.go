@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package dns
 
@@ -193,7 +193,7 @@ func (s *Server) Reload() error {
 			if a.Is6() {
 				t = TypeAAAA
 			}
-			for _, n := range []string{fqdn(c.Hostname, dom), fqdn("vixia", dom)} {
+			for _, n := range []string{fqdn(c.Hostname, dom), fqdn("fr0ntier", dom)} {
 				z.add(n, localRR{t, ip, 60})
 			}
 			z.add(ReverseName(a), localRR{TypePTR, fqdn(c.Hostname, dom), 60})
@@ -834,7 +834,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
-	s.log.Info("vixia-dns listening", "addrs", cfg.Listen)
+	s.log.Info("fr0ntier-dns listening", "addrs", cfg.Listen)
 	for {
 		select {
 		case <-ctx.Done():
@@ -925,7 +925,7 @@ func (s *Server) apiHandler() http.Handler {
 	return mux
 }
 
-// Main is the entry point of `vixia dns`.
+// Main is the entry point of `fr0ntier dns`.
 func Main(ctx context.Context, cfgPath string, log *slog.Logger) error {
 	if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("config %s not found", cfgPath)

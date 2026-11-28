@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-# Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+# Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+# Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 # 10 - Debian packages: only base Linux / open-source components.
 step "Installing system packages"
 
@@ -11,7 +11,7 @@ PKGS=(
   hostapd wpasupplicant chrony ca-certificates curl smartmontools
   openssh-server kmod procps less nano
 )
-if [[ "$VIXIA_SKIP_PKGS" == 1 ]]; then
+if [[ "$FR0NTIER_SKIP_PKGS" == 1 ]]; then
   warn "skipping package installation (--skip-packages)"
 else
   export DEBIAN_FRONTEND=noninteractive
@@ -25,7 +25,7 @@ else
   ok "packages installed"
 fi
 
-# Services shipped by those packages are driven by Vixia's own units.
+# Services shipped by those packages are driven by fr0ntier's own units.
 for svc in hostapd.service openvpn.service dnsmasq.service wpa_supplicant.service; do
   if systemctl list-unit-files "$svc" >/dev/null 2>&1; then
     remember_service "$svc"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package cli
 
@@ -21,13 +21,13 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/analyze"
-	"github.com/davidalvarezp/vixia/internal/auth"
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/engine"
-	"github.com/davidalvarezp/vixia/internal/hw"
-	"github.com/davidalvarezp/vixia/internal/monitor"
-	"github.com/davidalvarezp/vixia/internal/version"
+	"github.com/davidalvarezp/fr0ntier/internal/analyze"
+	"github.com/davidalvarezp/fr0ntier/internal/auth"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/engine"
+	"github.com/davidalvarezp/fr0ntier/internal/hw"
+	"github.com/davidalvarezp/fr0ntier/internal/monitor"
+	"github.com/davidalvarezp/fr0ntier/internal/version"
 )
 
 // Env gives the CLI access to the firewall.
@@ -83,7 +83,7 @@ func (s *Session) prompt() string {
 // Run is the interactive loop.
 func (s *Session) Run(ctx context.Context) {
 	w := s.t.Writer()
-	fmt.Fprintf(w, "\x1b[1;32mVixia\x1b[0m %s | By dap (https://davidalvarezp.com) - type '?' for help, TAB to complete\n", version.Version)
+	fmt.Fprintf(w, "\x1b[1;32mfr0ntier\x1b[0m %s | %s - type '?' for help, TAB to complete\n", version.Version, version.Attribution)
 	if p := s.env.Engine.Pending(); p != nil {
 		fmt.Fprintf(w, "\x1b[33mCommit v%d awaits confirmation (auto-rollback at %s). Use: execute confirm\x1b[0m\n", p.Version, p.Deadline.Local().Format("15:04:05"))
 	}
@@ -993,10 +993,10 @@ func (s *Session) get(ctx context.Context, a []string, w io.Writer) error {
 	case "system status":
 		h := hw.Detect()
 		av, _ := s.env.Store.ActiveVersion()
-		up, _ := s.metric("vixia_uptime_seconds")
+		up, _ := s.metric("fr0ntier_uptime_seconds")
 		tw := tab(w)
-		fmt.Fprintf(tw, "Version:\tVixia %s (%s)\n", version.Version, version.Commit)
-		fmt.Fprintf(tw, "Author:\tBy dap - https://davidalvarezp.com\n")
+		fmt.Fprintf(tw, "Version:\tfr0ntier %s (%s)\n", version.Version, version.Commit)
+		fmt.Fprintf(tw, "Author:\t%s\n", version.Attribution)
 		fmt.Fprintf(tw, "Hostname:\t%s\n", run_.System.Hostname)
 		fmt.Fprintf(tw, "Model:\t%s\n", h.Model)
 		fmt.Fprintf(tw, "Serial:\t%s\n", h.Serial)
@@ -1012,10 +1012,10 @@ func (s *Session) get(ctx context.Context, a []string, w io.Writer) error {
 		return tw.Flush()
 	case "system performance":
 		tw := tab(w)
-		for _, n := range []string{"vixia_cpu_usage_percent", "vixia_memory_used_percent", "vixia_load1", "vixia_load5", "vixia_load15",
-			"vixia_temperature_max_celsius", "vixia_cpu_frequency_mhz", "vixia_conntrack_entries", "vixia_conntrack_used_percent", "vixia_throttled_now"} {
+		for _, n := range []string{"fr0ntier_cpu_usage_percent", "fr0ntier_memory_used_percent", "fr0ntier_load1", "fr0ntier_load5", "fr0ntier_load15",
+			"fr0ntier_temperature_max_celsius", "fr0ntier_cpu_frequency_mhz", "fr0ntier_conntrack_entries", "fr0ntier_conntrack_used_percent", "fr0ntier_throttled_now"} {
 			if v, ok := s.metric(n); ok {
-				fmt.Fprintf(tw, "%s:\t%.2f\n", strings.TrimPrefix(n, "vixia_"), v)
+				fmt.Fprintf(tw, "%s:\t%.2f\n", strings.TrimPrefix(n, "fr0ntier_"), v)
 			}
 		}
 		return tw.Flush()
@@ -1024,7 +1024,7 @@ func (s *Session) get(ctx context.Context, a []string, w io.Writer) error {
 		fmt.Fprintln(tw, "NAME\tKIND\tROLE\tSTATUS\tADDRESSES\tACCESS")
 		up := map[string]float64{}
 		for _, x := range s.env.Mon.Latest() {
-			if x.Name == "vixia_iface_up" {
+			if x.Name == "fr0ntier_iface_up" {
 				up[x.Labels["iface"]] = x.Value
 			}
 		}
@@ -1228,12 +1228,12 @@ func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
 		fmt.Fprintln(tw, "RULE\tPACKETS\tRATE(pps)")
 		rates := map[string]float64{}
 		for _, x := range s.env.Mon.Latest() {
-			if x.Name == "vixia_rule_packets_per_second" {
+			if x.Name == "fr0ntier_rule_packets_per_second" {
 				rates[x.Labels["rule"]] = x.Value
 			}
 		}
 		for _, x := range s.env.Mon.Latest() {
-			if x.Name == "vixia_rule_packets_total" {
+			if x.Name == "fr0ntier_rule_packets_total" {
 				fmt.Fprintf(tw, "%s\t%.0f\t%.1f\n", x.Labels["rule"], x.Value, rates[x.Labels["rule"]])
 			}
 		}
@@ -1244,7 +1244,7 @@ func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
 		return nil
 	case k == "hardware temperature":
 		for _, x := range s.env.Mon.Latest() {
-			if x.Name == "vixia_temperature_celsius" {
+			if x.Name == "fr0ntier_temperature_celsius" {
 				fmt.Fprintf(w, "%-24s %.1f C\n", x.Labels["zone"], x.Value)
 			}
 		}
@@ -1263,8 +1263,8 @@ func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
 		return nil
 	case k == "hardware smart":
 		for _, x := range s.env.Mon.Latest() {
-			if strings.HasPrefix(x.Name, "vixia_disk_") && x.Labels["device"] != "" && !strings.Contains(x.Name, "bytes") {
-				fmt.Fprintf(w, "%-8s %-28s %.2f\n", x.Labels["device"], strings.TrimPrefix(x.Name, "vixia_disk_"), x.Value)
+			if strings.HasPrefix(x.Name, "fr0ntier_disk_") && x.Labels["device"] != "" && !strings.Contains(x.Name, "bytes") {
+				fmt.Fprintf(w, "%-8s %-28s %.2f\n", x.Labels["device"], strings.TrimPrefix(x.Name, "fr0ntier_disk_"), x.Value)
 			}
 		}
 		return nil
@@ -1275,14 +1275,14 @@ func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
 	case k == "vpn openvpn":
 		for _, o := range s.env.Store.Running().OpenVPN {
 			fmt.Fprintf(w, "== %s\n", o.Name)
-			b, _ := os.ReadFile("/run/vixia/openvpn/" + o.Name + ".status")
+			b, _ := os.ReadFile("/run/fr0ntier/openvpn/" + o.Name + ".status")
 			w.Write(b)
 		}
 		return nil
 	case k == "dns stats":
-		r, err := monitor.DNSStats(ctx, "/run/vixia-dns/dns.sock")
+		r, err := monitor.DNSStats(ctx, "/run/fr0ntier-dns/dns.sock")
 		if err != nil {
-			return fmt.Errorf("vixia-dns not reachable: %v", err)
+			return fmt.Errorf("fr0ntier-dns not reachable: %v", err)
 		}
 		fmt.Fprintf(w, "queries: %d  blocked: %d  cached: %d  local: %d  forwarded: %d  failed: %d  qps: %d\n", r.Total, r.Blocked, r.Cached, r.Local, r.Forwarded, r.Failed, r.QPS)
 		fmt.Fprintf(w, "last 24h: %d queries, %.1f%% blocked, cache hit %.1f%%, blocklist %d domains\n", r.Queries24h, r.BlockedPct, r.CacheHitPct, r.ListDomains)
@@ -1300,7 +1300,7 @@ func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
 			t = a[3]
 		}
 		var res map[string]any
-		if err := monitor.DNSGet(ctx, "/run/vixia-dns/dns.sock", "/resolve?name="+a[2]+"&type="+t, &res); err != nil {
+		if err := monitor.DNSGet(ctx, "/run/fr0ntier-dns/dns.sock", "/resolve?name="+a[2]+"&type="+t, &res); err != nil {
 			return err
 		}
 		b, _ := json.MarshalIndent(res, "", "  ")
@@ -1308,17 +1308,17 @@ func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
 		return nil
 	case len(a) >= 3 && a[0] == "dns" && a[1] == "check":
 		var res map[string]any
-		if err := monitor.DNSGet(ctx, "/run/vixia-dns/dns.sock", "/check?name="+a[2], &res); err != nil {
+		if err := monitor.DNSGet(ctx, "/run/fr0ntier-dns/dns.sock", "/check?name="+a[2], &res); err != nil {
 			return err
 		}
 		fmt.Fprintf(w, "%s: blocked=%v %v\n", a[2], res["blocked"], res["reason"])
 		return nil
 	case k == "dns cache-flush":
 		var res map[string]any
-		return monitor.DNSPost(ctx, "/run/vixia-dns/dns.sock", "/cache/flush", &res)
+		return monitor.DNSPost(ctx, "/run/fr0ntier-dns/dns.sock", "/cache/flush", &res)
 	case k == "dns blocklist-update":
 		var res map[string]any
-		if err := monitor.DNSPost(ctx, "/run/vixia-dns/dns.sock", "/lists/update", &res); err != nil {
+		if err := monitor.DNSPost(ctx, "/run/fr0ntier-dns/dns.sock", "/lists/update", &res); err != nil {
 			return err
 		}
 		fmt.Fprintln(w, "blocklist update scheduled")
@@ -1332,7 +1332,7 @@ func (s *Session) diagnose(ctx context.Context, a []string, w io.Writer) error {
 		if len(a) > 2 {
 			n = a[2]
 		}
-		return run(ctx, w, "journalctl", "-u", "vixia", "-u", "vixia-dns", "-n", n, "--no-pager")
+		return run(ctx, w, "journalctl", "-u", "fr0ntier", "-u", "fr0ntier-dns", "-n", n, "--no-pager")
 	case len(a) == 3 && a[0] == "debug" && a[1] == "service":
 		return run(ctx, w, "systemctl", "status", "--no-pager", a[2])
 	}
@@ -1524,7 +1524,7 @@ func (s *Session) execute(ctx context.Context, a []string, w io.Writer) error {
 			s.env.Audit(s.env.User, "[shell session started]")
 		}
 		err := s.t.Shell(ctx)
-		fmt.Fprintln(w, "\nback to Vixia CLI")
+		fmt.Fprintln(w, "\nback to fr0ntier CLI")
 		return err
 	}
 	return fmt.Errorf("unknown execute command %q", a[0])

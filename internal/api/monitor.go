@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package api
 
@@ -15,15 +15,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/auth"
-	"github.com/davidalvarezp/vixia/internal/cli"
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/dns"
-	"github.com/davidalvarezp/vixia/internal/monitor"
-	"github.com/davidalvarezp/vixia/internal/ws"
+	"github.com/davidalvarezp/fr0ntier/internal/auth"
+	"github.com/davidalvarezp/fr0ntier/internal/cli"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/dns"
+	"github.com/davidalvarezp/fr0ntier/internal/monitor"
+	"github.com/davidalvarezp/fr0ntier/internal/ws"
 )
 
-const dnsSock = "/run/vixia-dns/dns.sock"
+const dnsSock = "/run/fr0ntier-dns/dns.sock"
 
 func newAudit(action, user, remote, sev string) monitor.Event {
 	return monitor.NewEvent("audit", map[string]any{"action": action, "user": user, "remote": remote, "severity": sev})
@@ -68,7 +68,7 @@ func (s *Server) ifaceStats() []ifaceStat {
 	latest := s.Mon.Latest()
 	m := map[string]map[string]float64{}
 	for _, x := range latest {
-		if n := x.Labels["iface"]; n != "" && strings.HasPrefix(x.Name, "vixia_iface_") {
+		if n := x.Labels["iface"]; n != "" && strings.HasPrefix(x.Name, "fr0ntier_iface_") {
 			if m[n] == nil {
 				m[n] = map[string]float64{}
 			}
@@ -78,10 +78,10 @@ func (s *Server) ifaceStats() []ifaceStat {
 	out := []ifaceStat{}
 	for _, ii := range s.Store.Running().AllInterfaces() {
 		v := m[ii.Name]
-		out = append(out, ifaceStat{IfaceInfo: ii, Up: v["vixia_iface_up"] == 1, Speed: v["vixia_iface_speed_mbps"],
-			RxBps: v["vixia_iface_rx_bps"], TxBps: v["vixia_iface_tx_bps"], RxPps: v["vixia_iface_rx_pps"], TxPps: v["vixia_iface_tx_pps"],
-			Err: v["vixia_iface_rx_errors_per_second"] + v["vixia_iface_tx_errors_per_second"], Drop: v["vixia_iface_rx_drops_per_second"] + v["vixia_iface_tx_drops_per_second"],
-			RxTot: v["vixia_iface_rx_bytes_total"], TxTot: v["vixia_iface_tx_bytes_total"]})
+		out = append(out, ifaceStat{IfaceInfo: ii, Up: v["fr0ntier_iface_up"] == 1, Speed: v["fr0ntier_iface_speed_mbps"],
+			RxBps: v["fr0ntier_iface_rx_bps"], TxBps: v["fr0ntier_iface_tx_bps"], RxPps: v["fr0ntier_iface_rx_pps"], TxPps: v["fr0ntier_iface_tx_pps"],
+			Err: v["fr0ntier_iface_rx_errors_per_second"] + v["fr0ntier_iface_tx_errors_per_second"], Drop: v["fr0ntier_iface_rx_drops_per_second"] + v["fr0ntier_iface_tx_drops_per_second"],
+			RxTot: v["fr0ntier_iface_rx_bytes_total"], TxTot: v["fr0ntier_iface_tx_bytes_total"]})
 	}
 	return out
 }
@@ -93,9 +93,9 @@ func (s *Server) monitorRoutes(mux *http.ServeMux) {
 		disks := []map[string]any{}
 		for _, x := range s.Mon.Latest() {
 			switch x.Name {
-			case "vixia_temperature_celsius":
+			case "fr0ntier_temperature_celsius":
 				temps = append(temps, map[string]any{"zone": x.Labels["zone"], "value": x.Value})
-			case "vixia_disk_used_percent":
+			case "fr0ntier_disk_used_percent":
 				disks = append(disks, map[string]any{"mount": x.Labels["mount"], "used_percent": x.Value})
 			}
 		}
@@ -125,14 +125,14 @@ func (s *Server) monitorRoutes(mux *http.ServeMux) {
 		}
 		cancel()
 		av, _ := s.Store.ActiveVersion()
-		th, _ := s.value("vixia_throttled_now", nil)
+		th, _ := s.value("fr0ntier_throttled_now", nil)
 		writeJSON(w, 200, map[string]any{
-			"cpu": g("vixia_cpu_usage_percent"), "memory": g("vixia_memory_used_percent"), "memory_total": g("vixia_memory_total_bytes"),
-			"memory_used": g("vixia_memory_used_bytes"), "load": []float64{g("vixia_load1"), g("vixia_load5"), g("vixia_load15")},
-			"temperature": g("vixia_temperature_max_celsius"), "temperatures": temps, "throttled": th, "uptime": g("vixia_uptime_seconds"),
-			"cpu_freq": g("vixia_cpu_frequency_mhz"), "disks": disks, "conntrack": g("vixia_conntrack_entries"), "conntrack_max": g("vixia_conntrack_max"),
+			"cpu": g("fr0ntier_cpu_usage_percent"), "memory": g("fr0ntier_memory_used_percent"), "memory_total": g("fr0ntier_memory_total_bytes"),
+			"memory_used": g("fr0ntier_memory_used_bytes"), "load": []float64{g("fr0ntier_load1"), g("fr0ntier_load5"), g("fr0ntier_load15")},
+			"temperature": g("fr0ntier_temperature_max_celsius"), "temperatures": temps, "throttled": th, "uptime": g("fr0ntier_uptime_seconds"),
+			"cpu_freq": g("fr0ntier_cpu_frequency_mhz"), "disks": disks, "conntrack": g("fr0ntier_conntrack_entries"), "conntrack_max": g("fr0ntier_conntrack_max"),
 			"interfaces": s.ifaceStats(), "gateways": s.Mon.GW.Status(), "alerts": s.Mon.Alerts.Active(), "talkers": hosts, "apps": apps,
-			"sessions": sessions, "vpn": map[string]int{"up": vpnUp, "total": vpnTotal}, "dns": dnsRep, "dhcp_leases": g("vixia_dhcp_leases_active"),
+			"sessions": sessions, "vpn": map[string]int{"up": vpnUp, "total": vpnTotal}, "dns": dnsRep, "dhcp_leases": g("fr0ntier_dhcp_leases_active"),
 			"version": av, "pending": s.Engine.Pending(), "dirty": s.Store.Dirty(),
 		})
 	}))
@@ -311,7 +311,7 @@ func (s *Server) monitorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/monitor/notifiers/{name}/test", s.authed("write", func(w http.ResponseWriter, r *http.Request) {
 		for _, n := range s.Store.Running().Monitoring.Notifiers {
 			if n.Name == r.PathValue("name") {
-				al := monitor.ActiveAlert{Rule: "test-notification", Severity: "info", Series: "vixia_test", Value: 1, Threshold: 0, Operator: ">", Since: time.Now()}
+				al := monitor.ActiveAlert{Rule: "test-notification", Severity: "info", Series: "fr0ntier_test", Value: 1, Threshold: 0, Operator: ">", Since: time.Now()}
 				if err := monitor.Notify(n, s.Store.Running().System.Hostname, al, "firing"); err != nil {
 					fail(w, 502, err)
 					return

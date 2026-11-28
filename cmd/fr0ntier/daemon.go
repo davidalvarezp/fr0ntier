@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package main
 
@@ -22,16 +22,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/api"
-	"github.com/davidalvarezp/vixia/internal/auth"
-	"github.com/davidalvarezp/vixia/internal/cli"
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/engine"
-	"github.com/davidalvarezp/vixia/internal/monitor"
-	"github.com/davidalvarezp/vixia/internal/paths"
-	"github.com/davidalvarezp/vixia/internal/render"
-	"github.com/davidalvarezp/vixia/internal/sysx"
-	"github.com/davidalvarezp/vixia/internal/version"
+	"github.com/davidalvarezp/fr0ntier/internal/api"
+	"github.com/davidalvarezp/fr0ntier/internal/auth"
+	"github.com/davidalvarezp/fr0ntier/internal/cli"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/engine"
+	"github.com/davidalvarezp/fr0ntier/internal/monitor"
+	"github.com/davidalvarezp/fr0ntier/internal/paths"
+	"github.com/davidalvarezp/fr0ntier/internal/render"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/version"
 )
 
 // sdNotify implements the systemd notification protocol (READY, WATCHDOG).
@@ -49,7 +49,7 @@ func sdNotify(state string) {
 }
 
 func demoConfig(p *paths.Paths, log *slog.Logger) error {
-	c, err := config.Init(config.InitOptions{Hostname: "vixia-dev", Preset: "router", Timezone: "Europe/Madrid", NICs: []config.NIC{
+	c, err := config.Init(config.InitOptions{Hostname: "fr0ntier-dev", Preset: "router", Timezone: "Europe/Madrid", NICs: []config.NIC{
 		{Name: "port1", MAC: "dc:a6:32:00:00:01"}, {Name: "port2", MAC: "00:e0:4c:68:00:02"}, {Name: "wifi1", MAC: "dc:a6:32:00:00:03", WiFi: true}}})
 	if err != nil {
 		return err
@@ -79,10 +79,10 @@ func demoConfig(p *paths.Paths, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	if err := am.CreateUser("admin", auth.RoleSuper, "VixiaDemo!2026", "development account", false, true); err != nil {
+	if err := am.CreateUser("admin", auth.RoleSuper, "Fr0ntierDemo!2026", "development account", false, true); err != nil {
 		return err
 	}
-	log.Warn("development mode: demo configuration created", "user", "admin", "password", "VixiaDemo!2026")
+	log.Warn("development mode: demo configuration created", "user", "admin", "password", "Fr0ntierDemo!2026")
 	return nil
 }
 
@@ -95,7 +95,7 @@ func cmdServe(args []string) error {
 	fs.Parse(args)
 	log := logger(*lv)
 	if *dev && *root == "" {
-		*root = "./.vixia-dev"
+		*root = "./.fr0ntier-dev"
 	}
 	p := paths.New(*root)
 	if err := p.Ensure(); err != nil {
@@ -109,7 +109,7 @@ func cmdServe(args []string) error {
 	}
 	if !config.Exists(p) {
 		if !*dev {
-			return errors.New("no configuration found: run `vixia init` (install.sh does it for you)")
+			return errors.New("no configuration found: run `fr0ntier init` (install.sh does it for you)")
 		}
 		if err := demoConfig(p, log); err != nil {
 			return err
@@ -156,7 +156,7 @@ func cmdServe(args []string) error {
 	}
 	go cliSocket(ctx, p, srv, log)
 	mon.Publish(monitor.NewEvent("system", map[string]any{"event": "started", "version": version.Version, "severity": "info"}))
-	sdNotify("READY=1\nSTATUS=Vixia " + version.Version + " running")
+	sdNotify("READY=1\nSTATUS=fr0ntier " + version.Version + " running")
 	wd := time.NewTicker(20 * time.Second)
 	defer wd.Stop()
 	for {
@@ -182,11 +182,11 @@ func writeBackup(p *paths.Paths, srv *api.Server) (string, error) {
 		return "", err
 	}
 	dir := p.StateFile("backups")
-	name := filepath.Join(dir, "vixia-backup-"+time.Now().Format("20060102-150405")+".tar.gz")
+	name := filepath.Join(dir, "fr0ntier-backup-"+time.Now().Format("20060102-150405")+".tar.gz")
 	if err := sysx.WriteAtomic(name, b, 0o600); err != nil {
 		return "", err
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, "vixia-backup-*.tar.gz"))
+	files, _ := filepath.Glob(filepath.Join(dir, "fr0ntier-backup-*.tar.gz"))
 	sort.Strings(files)
 	for len(files) > 10 {
 		os.Remove(files[0])
@@ -216,7 +216,7 @@ func factoryReset(p *paths.Paths, store *config.Store, eng *engine.Engine, user 
 
 var reResize = regexp.MustCompile(`\x1b\]777;resize;(\d+);(\d+)\x07`)
 
-// cliSocket serves the local CLI (root only) used by `vixia cli` and `vixia console`.
+// cliSocket serves the local CLI (root only) used by `fr0ntier cli` and `fr0ntier console`.
 func cliSocket(ctx context.Context, p *paths.Paths, srv *api.Server, log *slog.Logger) {
 	path := p.RunFile("cli.sock")
 	_ = os.Remove(path)
@@ -254,7 +254,7 @@ func handleCLIConn(ctx context.Context, c net.Conn, srv *api.Server) {
 		return
 	}
 	f := strings.Fields(strings.TrimSpace(hdr))
-	if len(f) < 2 || f[0] != "VIXIA/1" {
+	if len(f) < 2 || f[0] != "FR0NTIER/1" {
 		fmt.Fprintln(c, "ERR bad protocol")
 		return
 	}
@@ -273,7 +273,7 @@ func handleCLIConn(ctx context.Context, c net.Conn, srv *api.Server) {
 		srv.Mon.Publish(monitor.NewEvent("audit", map[string]any{"action": "password-reset-console", "target": f[2], "user": user, "severity": "warning"}))
 		fmt.Fprintln(c, "OK")
 	case "EXEC":
-		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(hdr), "VIXIA/1 EXEC"))
+		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(hdr), "FR0NTIER/1 EXEC"))
 		env.Audit(user, line)
 		switch {
 		case strings.HasPrefix(line, "execute rollback-now "):

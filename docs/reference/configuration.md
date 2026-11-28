@@ -1,12 +1,12 @@
 # Configuration schema
 
 The configuration is a single JSON document. The running copy lives in
-`/etc/vixia/running.json`, the candidate in `/etc/vixia/candidate.json` and versions in
-`/etc/vixia/versions/`. Edit it through the UI, CLI or API — never by hand — so that it is
+`/etc/fr0ntier/running.json`, the candidate in `/etc/fr0ntier/candidate.json` and versions in
+`/etc/fr0ntier/versions/`. Edit it through the UI, CLI or API — never by hand — so that it is
 validated and committed atomically. You can export, version-control and re-import it.
 
 !!! tip
-    `vixia render --config my.json --out /tmp/preview` shows the system files a configuration would produce.
+    `fr0ntier render --config my.json --out /tmp/preview` shows the system files a configuration would produce.
 
 ## Config
 
@@ -516,7 +516,7 @@ validated and committed atomically. You can export, version-control and re-impor
         "schema": 1
       },
       "system": {
-        "hostname": "vixia",
+        "hostname": "fr0ntier",
         "domain": "lan",
         "timezone": "UTC",
         "ntp_servers": [
@@ -838,7 +838,7 @@ validated and committed atomically. You can export, version-control and re-impor
           {
             "name": "cpu-high",
             "enabled": true,
-            "metric": "vixia_cpu_usage_percent",
+            "metric": "fr0ntier_cpu_usage_percent",
             "labels": "",
             "operator": ">",
             "threshold": 90,
@@ -849,7 +849,7 @@ validated and committed atomically. You can export, version-control and re-impor
           {
             "name": "memory-high",
             "enabled": true,
-            "metric": "vixia_memory_used_percent",
+            "metric": "fr0ntier_memory_used_percent",
             "labels": "",
             "operator": ">",
             "threshold": 90,
@@ -860,7 +860,7 @@ validated and committed atomically. You can export, version-control and re-impor
           {
             "name": "temperature-high",
             "enabled": true,
-            "metric": "vixia_temperature_celsius",
+            "metric": "fr0ntier_temperature_celsius",
             "labels": "",
             "operator": ">",
             "threshold": 80,
@@ -871,7 +871,7 @@ validated and committed atomically. You can export, version-control and re-impor
           {
             "name": "throttled",
             "enabled": true,
-            "metric": "vixia_throttled_now",
+            "metric": "fr0ntier_throttled_now",
             "labels": "",
             "operator": ">",
             "threshold": 0,
@@ -882,7 +882,7 @@ validated and committed atomically. You can export, version-control and re-impor
           {
             "name": "disk-full",
             "enabled": true,
-            "metric": "vixia_disk_used_percent",
+            "metric": "fr0ntier_disk_used_percent",
             "labels": "",
             "operator": ">",
             "threshold": 90,
@@ -893,7 +893,7 @@ validated and committed atomically. You can export, version-control and re-impor
           {
             "name": "conntrack-full",
             "enabled": true,
-            "metric": "vixia_conntrack_used_percent",
+            "metric": "fr0ntier_conntrack_used_percent",
             "labels": "",
             "operator": ">",
             "threshold": 90,
@@ -904,7 +904,7 @@ validated and committed atomically. You can export, version-control and re-impor
           {
             "name": "gateway-down",
             "enabled": true,
-            "metric": "vixia_gateway_up",
+            "metric": "fr0ntier_gateway_up",
             "labels": "",
             "operator": "<",
             "threshold": 1,
@@ -915,7 +915,7 @@ validated and committed atomically. You can export, version-control and re-impor
           {
             "name": "gateway-loss",
             "enabled": true,
-            "metric": "vixia_gateway_loss_percent",
+            "metric": "fr0ntier_gateway_loss_percent",
             "labels": "",
             "operator": ">",
             "threshold": 20,

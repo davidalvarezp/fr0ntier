@@ -2,7 +2,7 @@
 
 ## Port naming
 
-During installation every physical NIC receives a stable Vixia name pinned to its MAC
+During installation every physical NIC receives a stable fr0ntier name pinned to its MAC
 address with a systemd `.link` file:
 
 | Kind | Names |
@@ -53,5 +53,5 @@ zones or interfaces. **Intra-zone traffic** can be allowed or denied per zone.
 ## Link health and failover
 
 Enable **gateway monitoring** on a WAN interface to ping a target through that link.
-Vixia records latency and loss, raises alerts and — with failover enabled — demotes the
+fr0ntier records latency and loss, raises alerts and — with failover enabled — demotes the
 default route of a dead link so traffic moves to the next WAN.

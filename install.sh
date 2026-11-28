@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-# Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+# Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+# Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 # =============================================================================
-#  Vixia - lightweight next-generation firewall for ARM
-#  Installer: turns a Debian 13 (trixie) system into a Vixia firewall.
+#  fr0ntier - lightweight next-generation firewall for ARM
+#  Installer: turns a Debian 13 (trixie) system into a fr0ntier firewall.
 #
-#    git clone https://github.com/davidalvarezp/vixia.git
-#    cd vixia && sudo ./install.sh
+#    git clone https://github.com/davidalvarezp/fr0ntier.git
+#    cd fr0ntier && sudo ./install.sh
 #
 #  Author : dap <mail@davidalvarezp.com> - https://davidalvarezp.com
 #  License: AGPL-3.0-only
@@ -15,12 +15,12 @@
 set -Eeuo pipefail
 umask 022
 
-VIXIA_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export VIXIA_SRC
-VIXIA_VERSION="$(tr -d '[:space:]' <"$VIXIA_SRC/VERSION" 2>/dev/null || echo dev)"
-export VIXIA_VERSION
+FR0NTIER_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export FR0NTIER_SRC
+FR0NTIER_VERSION="$(tr -d '[:space:]' <"$FR0NTIER_SRC/VERSION" 2>/dev/null || echo dev)"
+export FR0NTIER_VERSION
 # shellcheck source=scripts/lib/common.sh
-source "$VIXIA_SRC/scripts/lib/common.sh"
+source "$FR0NTIER_SRC/scripts/lib/common.sh"
 
 usage() {
   cat <<EOF
@@ -30,14 +30,14 @@ Install / upgrade
   -y, --yes                 non-interactive, accept defaults
       --upgrade             upgrade binary, units and docs only (keep configuration)
       --from-source         build the binary locally with Go instead of downloading a release
-      --binary PATH         install a pre-built vixia binary
+      --binary PATH         install a pre-built fr0ntier binary
       --skip-packages       do not install Debian packages (offline / already present)
 
 Initial configuration (first install only)
       --preset NAME         mgmt (default) | router | wifi-lan | wg-wan
       --mgmt-if IFACE       kernel interface used for management (default: interface of the default route)
       --lan-addr CIDR       LAN address for router presets (default 192.168.10.1/24)
-      --hostname NAME       hostname (default: vixia)
+      --hostname NAME       hostname (default: fr0ntier)
       --timezone TZ         time zone (default: current system time zone)
       --admin-password PW   first admin password (default: random)
       --reinit              overwrite an existing configuration
@@ -54,24 +54,24 @@ Presets
 EOF
 }
 
-export VIXIA_YES=0 VIXIA_UPGRADE=0 VIXIA_FROM_SOURCE=0 VIXIA_SKIP_PKGS=0 VIXIA_REINIT=0 VIXIA_NO_REBOOT=0
-export VIXIA_PRESET="" VIXIA_MGMT_IF="" VIXIA_LAN_ADDR="192.168.10.1/24" VIXIA_HOSTNAME="" VIXIA_TZ="" VIXIA_ADMIN_PW="" VIXIA_BINARY=""
+export FR0NTIER_YES=0 FR0NTIER_UPGRADE=0 FR0NTIER_FROM_SOURCE=0 FR0NTIER_SKIP_PKGS=0 FR0NTIER_REINIT=0 FR0NTIER_NO_REBOOT=0
+export FR0NTIER_PRESET="" FR0NTIER_MGMT_IF="" FR0NTIER_LAN_ADDR="192.168.10.1/24" FR0NTIER_HOSTNAME="" FR0NTIER_TZ="" FR0NTIER_ADMIN_PW="" FR0NTIER_BINARY=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -y|--yes) VIXIA_YES=1 ;;
-    --upgrade) VIXIA_UPGRADE=1 ;;
-    --from-source) VIXIA_FROM_SOURCE=1 ;;
-    --binary) VIXIA_BINARY="$2"; shift ;;
-    --skip-packages) VIXIA_SKIP_PKGS=1 ;;
-    --preset) VIXIA_PRESET="$2"; shift ;;
-    --mgmt-if) VIXIA_MGMT_IF="$2"; shift ;;
-    --lan-addr) VIXIA_LAN_ADDR="$2"; shift ;;
-    --hostname) VIXIA_HOSTNAME="$2"; shift ;;
-    --timezone) VIXIA_TZ="$2"; shift ;;
-    --admin-password) VIXIA_ADMIN_PW="$2"; shift ;;
-    --reinit) VIXIA_REINIT=1 ;;
-    --no-reboot) VIXIA_NO_REBOOT=1 ;;
+    -y|--yes) FR0NTIER_YES=1 ;;
+    --upgrade) FR0NTIER_UPGRADE=1 ;;
+    --from-source) FR0NTIER_FROM_SOURCE=1 ;;
+    --binary) FR0NTIER_BINARY="$2"; shift ;;
+    --skip-packages) FR0NTIER_SKIP_PKGS=1 ;;
+    --preset) FR0NTIER_PRESET="$2"; shift ;;
+    --mgmt-if) FR0NTIER_MGMT_IF="$2"; shift ;;
+    --lan-addr) FR0NTIER_LAN_ADDR="$2"; shift ;;
+    --hostname) FR0NTIER_HOSTNAME="$2"; shift ;;
+    --timezone) FR0NTIER_TZ="$2"; shift ;;
+    --admin-password) FR0NTIER_ADMIN_PW="$2"; shift ;;
+    --reinit) FR0NTIER_REINIT=1 ;;
+    --no-reboot) FR0NTIER_NO_REBOOT=1 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
@@ -79,15 +79,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ $EUID -eq 0 ]] || die "run as root: sudo ./install.sh"
-mkdir -p "$(dirname "$VIXIA_LOG")"
-: >"$VIXIA_LOG"
-chmod 600 "$VIXIA_LOG"
+mkdir -p "$(dirname "$FR0NTIER_LOG")"
+: >"$FR0NTIER_LOG"
+chmod 600 "$FR0NTIER_LOG"
 
 banner
-info "installation log: $VIXIA_LOG"
-trap 'die "installation aborted at line $LINENO (see $VIXIA_LOG)"' ERR
+info "installation log: $FR0NTIER_LOG"
+trap 'die "installation aborted at line $LINENO (see $FR0NTIER_LOG)"' ERR
 
-for module in "$VIXIA_SRC"/scripts/install.d/[0-9][0-9]-*.sh; do
+for module in "$FR0NTIER_SRC"/scripts/install.d/[0-9][0-9]-*.sh; do
   # shellcheck source=/dev/null
   source "$module"
 done

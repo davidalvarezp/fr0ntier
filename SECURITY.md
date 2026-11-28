@@ -1,13 +1,13 @@
 # Security Policy
 
-Vixia is a security product: vulnerabilities are taken seriously.
+fr0ntier is a security product: vulnerabilities are taken seriously.
 
 ## Reporting a vulnerability
 
 Please **do not open a public issue**. Send an e-mail to
 **mail@davidalvarezp.com** with:
 
-- affected version (`vixia version`) and hardware,
+- affected version (`fr0ntier version`) and hardware,
 - a description of the issue and its impact,
 - steps or a proof of concept to reproduce it.
 
@@ -24,9 +24,9 @@ they prefer otherwise.
 ## Hardening notes
 
 - The management daemon runs as root because it manages nftables, routing and
-  system services; the DNS server runs as the unprivileged `vixia-dns` user.
+  system services; the DNS server runs as the unprivileged `fr0ntier-dns` user.
 - Administrative access is controlled per interface (allow-access) and can be
   restricted to trusted networks (enforced both in nftables and in the API).
 - Passwords are stored as PBKDF2-SHA256 hashes; sessions use HttpOnly, Secure,
   SameSite=Strict cookies plus a CSRF token; TOTP two-factor authentication is supported.
-- Keep the system updated: `apt-get upgrade` for the OS and `git pull && ./install.sh --upgrade` for Vixia.
+- Keep the system updated: `apt-get upgrade` for the OS and `git pull && ./install.sh --upgrade` for fr0ntier.

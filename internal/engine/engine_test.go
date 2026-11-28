@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package engine
 
@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/paths"
-	"github.com/davidalvarezp/vixia/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/paths"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
 )
 
 func setup(t *testing.T) (*Engine, *sysx.Dry) {
@@ -45,7 +45,7 @@ func addAddress(t *testing.T, e *Engine, name string) {
 
 func TestCommitAppliesOnlyChangedGroups(t *testing.T) {
 	e, dry := setup(t)
-	if _, err := os.Stat(e.P.Real("/etc/vixia/nftables.nft")); err != nil {
+	if _, err := os.Stat(e.P.Real("/etc/fr0ntier/nftables.nft")); err != nil {
 		t.Fatal("boot did not render nftables")
 	}
 	dry.Cmd = nil
@@ -54,14 +54,14 @@ func TestCommitAppliesOnlyChangedGroups(t *testing.T) {
 		t.Fatal(err, errs)
 	}
 	pv, _ := e.Preview()
-	if !pv.Valid || len(pv.Files) != 1 || pv.Files[0].Path != "/etc/vixia/dns.json" {
+	if !pv.Valid || len(pv.Files) != 1 || pv.Files[0].Path != "/etc/fr0ntier/dns.json" {
 		t.Fatalf("preview files: %+v", pv.Files)
 	}
 	if _, err := e.Commit(CommitOptions{User: "admin", Comment: "dns"}); err != nil {
 		t.Fatal(err)
 	}
 	cmds := strings.Join(dry.Cmd, "\n")
-	if strings.Contains(cmds, "nft -f /etc/vixia/nftables.nft") || !strings.Contains(cmds, "reload-or-restart vixia-dns.service") {
+	if strings.Contains(cmds, "nft -f /etc/fr0ntier/nftables.nft") || !strings.Contains(cmds, "reload-or-restart fr0ntier-dns.service") {
 		t.Fatalf("unexpected commands:\n%s", cmds)
 	}
 }

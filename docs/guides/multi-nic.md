@@ -30,7 +30,7 @@ Put servers on `port3` (role DMZ, zone `DMZ`), forward ports with
    link (for instance your ISP DNS) and **failover**.
 3. Write the LAN→WAN policy with the `WAN` zone containing both interfaces and NAT on.
 
-When the primary link fails, Vixia demotes its default route, flushes conntrack so
+When the primary link fails, fr0ntier demotes its default route, flushes conntrack so
 sessions re-establish over the backup, logs `gateway-down` and raises the
 `gateway-down` alert. When it recovers, the route is restored.
 

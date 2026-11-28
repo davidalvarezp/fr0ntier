@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package config
 
@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/paths"
-	"github.com/davidalvarezp/vixia/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/paths"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
 )
 
 // Version is a committed configuration snapshot.
@@ -92,7 +92,7 @@ func Open(p *paths.Paths) (*Store, error) {
 	s := &Store{p: p}
 	b, err := os.ReadFile(s.file("running.json"))
 	if err != nil {
-		return nil, fmt.Errorf("no running configuration (run `vixia init`): %w", err)
+		return nil, fmt.Errorf("no running configuration (run `fr0ntier init`): %w", err)
 	}
 	if s.running, err = Parse(b); err != nil {
 		return nil, fmt.Errorf("running.json: %w", err)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package monitor
 
@@ -22,10 +22,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/analyze"
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/dns"
-	"github.com/davidalvarezp/vixia/internal/hw"
+	"github.com/davidalvarezp/fr0ntier/internal/analyze"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/dns"
+	"github.com/davidalvarezp/fr0ntier/internal/hw"
 )
 
 // Sample is a single metric value.
@@ -127,11 +127,11 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			if len(f) < 5 || !strings.HasPrefix(f[0], "cpu") {
 				if len(f) > 1 && f[0] == "procs_running" {
 					v, _ := strconv.ParseFloat(f[1], 64)
-					g("vixia_processes_running", v)
+					g("fr0ntier_processes_running", v)
 				}
 				if len(f) > 1 && f[0] == "ctxt" {
 					v, _ := strconv.ParseFloat(f[1], 64)
-					rateOf("vixia_context_switches_total", "vixia_context_switches_per_second", v, 1)
+					rateOf("fr0ntier_context_switches_total", "fr0ntier_context_switches_per_second", v, 1)
 				}
 				continue
 			}
@@ -152,9 +152,9 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 				if dt > 0 {
 					u := (1 - di/dt) * 100
 					if f[0] == "cpu" {
-						g("vixia_cpu_usage_percent", u)
+						g("fr0ntier_cpu_usage_percent", u)
 					} else {
-						g("vixia_cpu_core_usage_percent", u, "core", strings.TrimPrefix(f[0], "cpu"))
+						g("fr0ntier_cpu_core_usage_percent", u, "core", strings.TrimPrefix(f[0], "cpu"))
 					}
 				}
 			}
@@ -166,14 +166,14 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 	if b, err := os.ReadFile("/proc/loadavg"); err == nil {
 		f := strings.Fields(string(b))
 		if len(f) >= 3 {
-			for i, n := range []string{"vixia_load1", "vixia_load5", "vixia_load15"} {
+			for i, n := range []string{"fr0ntier_load1", "fr0ntier_load5", "fr0ntier_load15"} {
 				v, _ := strconv.ParseFloat(f[i], 64)
 				g(n, v)
 			}
 		}
 	}
 	if v, ok := readUint("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"); ok {
-		g("vixia_cpu_frequency_mhz", float64(v)/1000)
+		g("fr0ntier_cpu_frequency_mhz", float64(v)/1000)
 	}
 	// ---------------- memory
 	if fh, err := os.Open("/proc/meminfo"); err == nil {
@@ -189,12 +189,12 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 		fh.Close()
 		if m["MemTotal"] > 0 {
 			used := m["MemTotal"] - m["MemAvailable"]
-			g("vixia_memory_total_bytes", m["MemTotal"])
-			g("vixia_memory_available_bytes", m["MemAvailable"])
-			g("vixia_memory_used_bytes", used)
-			g("vixia_memory_used_percent", used*100/m["MemTotal"])
-			g("vixia_memory_cached_bytes", m["Cached"]+m["Buffers"])
-			g("vixia_swap_used_bytes", m["SwapTotal"]-m["SwapFree"])
+			g("fr0ntier_memory_total_bytes", m["MemTotal"])
+			g("fr0ntier_memory_available_bytes", m["MemAvailable"])
+			g("fr0ntier_memory_used_bytes", used)
+			g("fr0ntier_memory_used_percent", used*100/m["MemTotal"])
+			g("fr0ntier_memory_cached_bytes", m["Cached"]+m["Buffers"])
+			g("fr0ntier_swap_used_bytes", m["SwapTotal"]-m["SwapFree"])
 		}
 	}
 	// ---------------- thermal & throttling
@@ -207,29 +207,29 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			if typ := strings.TrimSpace(readStr(filepath.Join(filepath.Dir(z), "type"))); typ != "" {
 				name = typ
 			}
-			g("vixia_temperature_celsius", t, "zone", name)
+			g("fr0ntier_temperature_celsius", t, "zone", name)
 			maxT = math.Max(maxT, t)
 		}
 	}
 	if !math.IsInf(maxT, -1) {
-		g("vixia_temperature_max_celsius", maxT)
+		g("fr0ntier_temperature_max_celsius", maxT)
 	}
 	if th := hw.Throttled(); th >= 0 {
-		g("vixia_throttled_now", float64(th&0xf))
-		g("vixia_throttled_since_boot", float64((th>>16)&0xf))
-		g("vixia_undervoltage_now", float64(th&1))
+		g("fr0ntier_throttled_now", float64(th&0xf))
+		g("fr0ntier_throttled_since_boot", float64((th>>16)&0xf))
+		g("fr0ntier_undervoltage_now", float64(th&1))
 	}
 	// ---------------- uptime / self
 	if b, err := os.ReadFile("/proc/uptime"); err == nil {
 		if f := strings.Fields(string(b)); len(f) > 0 {
 			v, _ := strconv.ParseFloat(f[0], 64)
-			g("vixia_uptime_seconds", v)
+			g("fr0ntier_uptime_seconds", v)
 		}
 	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
-	g("vixia_process_memory_bytes", float64(ms.Sys))
-	g("vixia_goroutines", float64(runtime.NumGoroutine()))
+	g("fr0ntier_process_memory_bytes", float64(ms.Sys))
+	g("fr0ntier_goroutines", float64(runtime.NumGoroutine()))
 	// ---------------- filesystems
 	if fh, err := os.Open("/proc/mounts"); err == nil {
 		sc := bufio.NewScanner(fh)
@@ -249,9 +249,9 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			if syscall.Statfs(f[1], &st) == nil && st.Blocks > 0 {
 				total := float64(st.Blocks) * float64(st.Bsize)
 				free := float64(st.Bavail) * float64(st.Bsize)
-				g("vixia_disk_size_bytes", total, "mount", f[1])
-				g("vixia_disk_used_bytes", total-free, "mount", f[1])
-				g("vixia_disk_used_percent", (total-free)*100/total, "mount", f[1])
+				g("fr0ntier_disk_size_bytes", total, "mount", f[1])
+				g("fr0ntier_disk_used_bytes", total-free, "mount", f[1])
+				g("fr0ntier_disk_used_percent", (total-free)*100/total, "mount", f[1])
 			}
 		}
 		fh.Close()
@@ -272,8 +272,8 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			}
 			rd, _ := strconv.ParseFloat(f[5], 64)
 			wr, _ := strconv.ParseFloat(f[9], 64)
-			rateOf("vixia_disk_read_bytes_total", "vixia_disk_read_bytes_per_second", rd*512, 1, "device", dev)
-			rateOf("vixia_disk_written_bytes_total", "vixia_disk_write_bytes_per_second", wr*512, 1, "device", dev)
+			rateOf("fr0ntier_disk_read_bytes_total", "fr0ntier_disk_read_bytes_per_second", rd*512, 1, "device", dev)
+			rateOf("fr0ntier_disk_written_bytes_total", "fr0ntier_disk_write_bytes_per_second", wr*512, 1, "device", dev)
 		}
 		fh.Close()
 	}
@@ -292,19 +292,19 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 				up = 1
 			}
 		}
-		g("vixia_iface_up", up, "iface", n)
+		g("fr0ntier_iface_up", up, "iface", n)
 		if sp, err := strconv.Atoi(readStr(base + "/speed")); err == nil && sp > 0 {
-			g("vixia_iface_speed_mbps", float64(sp), "iface", n)
+			g("fr0ntier_iface_speed_mbps", float64(sp), "iface", n)
 		}
 		for _, m := range [][3]string{
-			{"rx_bytes", "vixia_iface_rx_bytes_total", "vixia_iface_rx_bps"},
-			{"tx_bytes", "vixia_iface_tx_bytes_total", "vixia_iface_tx_bps"},
-			{"rx_packets", "vixia_iface_rx_packets_total", "vixia_iface_rx_pps"},
-			{"tx_packets", "vixia_iface_tx_packets_total", "vixia_iface_tx_pps"},
-			{"rx_errors", "vixia_iface_rx_errors_total", "vixia_iface_rx_errors_per_second"},
-			{"tx_errors", "vixia_iface_tx_errors_total", "vixia_iface_tx_errors_per_second"},
-			{"rx_dropped", "vixia_iface_rx_dropped_total", "vixia_iface_rx_drops_per_second"},
-			{"tx_dropped", "vixia_iface_tx_dropped_total", "vixia_iface_tx_drops_per_second"},
+			{"rx_bytes", "fr0ntier_iface_rx_bytes_total", "fr0ntier_iface_rx_bps"},
+			{"tx_bytes", "fr0ntier_iface_tx_bytes_total", "fr0ntier_iface_tx_bps"},
+			{"rx_packets", "fr0ntier_iface_rx_packets_total", "fr0ntier_iface_rx_pps"},
+			{"tx_packets", "fr0ntier_iface_tx_packets_total", "fr0ntier_iface_tx_pps"},
+			{"rx_errors", "fr0ntier_iface_rx_errors_total", "fr0ntier_iface_rx_errors_per_second"},
+			{"tx_errors", "fr0ntier_iface_tx_errors_total", "fr0ntier_iface_tx_errors_per_second"},
+			{"rx_dropped", "fr0ntier_iface_rx_dropped_total", "fr0ntier_iface_rx_drops_per_second"},
+			{"tx_dropped", "fr0ntier_iface_tx_dropped_total", "fr0ntier_iface_tx_drops_per_second"},
 		} {
 			if v, ok := readUint(st + m[0]); ok {
 				mult := 1.0
@@ -320,7 +320,7 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			f := strings.Fields(l)
 			if len(f) >= 4 {
 				v, _ := strconv.ParseFloat(strings.TrimSuffix(f[3], "."), 64)
-				g("vixia_wifi_signal_dbm", v, "iface", strings.TrimSuffix(f[0], ":"))
+				g("fr0ntier_wifi_signal_dbm", v, "iface", strings.TrimSuffix(f[0], ":"))
 			}
 		}
 	}
@@ -328,25 +328,25 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 		for _, it := range c.cfg.Interfaces {
 			if it.Type == config.IfWiFi && it.Enabled && it.WiFi.Mode == "ap" {
 				if out, err := cmdOut(ctx, "iw", "dev", it.Name, "station", "dump"); err == nil {
-					g("vixia_wifi_clients", float64(strings.Count(out, "Station ")), "iface", it.Name)
+					g("fr0ntier_wifi_clients", float64(strings.Count(out, "Station ")), "iface", it.Name)
 				}
 			}
 		}
 	}
 	// ---------------- conntrack
 	if v, ok := readUint("/proc/sys/net/netfilter/nf_conntrack_count"); ok {
-		g("vixia_conntrack_entries", float64(v))
+		g("fr0ntier_conntrack_entries", float64(v))
 		if m, ok := readUint("/proc/sys/net/netfilter/nf_conntrack_max"); ok && m > 0 {
-			g("vixia_conntrack_max", float64(m))
-			g("vixia_conntrack_used_percent", float64(v)*100/float64(m))
+			g("fr0ntier_conntrack_max", float64(m))
+			g("fr0ntier_conntrack_used_percent", float64(v)*100/float64(m))
 		}
 	}
 	// ---------------- firewall rule counters
-	if out, err := cmdOut(ctx, "nft", "-j", "list", "table", "inet", "vixia"); err == nil {
+	if out, err := cmdOut(ctx, "nft", "-j", "list", "table", "inet", "fr0ntier"); err == nil {
 		pk, by := nftCounters(out)
 		for rule, p := range pk {
-			rateOf("vixia_rule_packets_total", "vixia_rule_packets_per_second", p, 1, "rule", rule)
-			rateOf("vixia_rule_bytes_total", "vixia_rule_bps", by[rule], 8, "rule", rule)
+			rateOf("fr0ntier_rule_packets_total", "fr0ntier_rule_packets_per_second", p, 1, "rule", rule)
+			rateOf("fr0ntier_rule_bytes_total", "fr0ntier_rule_bps", by[rule], 8, "rule", rule)
 			if strings.HasPrefix(rule, "pol:") {
 				id, _ := strconv.Atoi(rule[4:])
 				h := c.hits[id]
@@ -361,10 +361,10 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			}
 		}
 	}
-	if out, err := cmdOut(ctx, "nft", "-j", "list", "table", "inet", "vixia_nat"); err == nil {
+	if out, err := cmdOut(ctx, "nft", "-j", "list", "table", "inet", "fr0ntier_nat"); err == nil {
 		pk, _ := nftCounters(out)
 		for rule, p := range pk {
-			cnt("vixia_nat_packets_total", p, "rule", rule)
+			cnt("fr0ntier_nat_packets_total", p, "rule", rule)
 		}
 	}
 	// ---------------- gateways
@@ -374,10 +374,10 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			if s.Up {
 				up = 1
 			}
-			g("vixia_gateway_up", up, "iface", s.Iface, "target", s.Target)
-			g("vixia_gateway_loss_percent", s.Loss, "iface", s.Iface)
+			g("fr0ntier_gateway_up", up, "iface", s.Iface, "target", s.Target)
+			g("fr0ntier_gateway_loss_percent", s.Loss, "iface", s.Iface)
 			if s.RTT >= 0 {
-				g("vixia_gateway_rtt_ms", s.RTT, "iface", s.Iface)
+				g("fr0ntier_gateway_rtt_ms", s.RTT, "iface", s.Iface)
 			}
 		}
 	}
@@ -412,10 +412,10 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			if hs > 0 && age < 180 {
 				upv = 1
 			}
-			g("vixia_wg_peer_up", upv, "tunnel", f[0], "peer", peer)
-			g("vixia_wg_peer_handshake_age_seconds", age, "tunnel", f[0], "peer", peer)
-			rateOf("vixia_wg_peer_rx_bytes_total", "vixia_wg_peer_rx_bps", rx, 8, "tunnel", f[0], "peer", peer)
-			rateOf("vixia_wg_peer_tx_bytes_total", "vixia_wg_peer_tx_bps", tx, 8, "tunnel", f[0], "peer", peer)
+			g("fr0ntier_wg_peer_up", upv, "tunnel", f[0], "peer", peer)
+			g("fr0ntier_wg_peer_handshake_age_seconds", age, "tunnel", f[0], "peer", peer)
+			rateOf("fr0ntier_wg_peer_rx_bytes_total", "fr0ntier_wg_peer_rx_bps", rx, 8, "tunnel", f[0], "peer", peer)
+			rateOf("fr0ntier_wg_peer_tx_bytes_total", "fr0ntier_wg_peer_tx_bps", tx, 8, "tunnel", f[0], "peer", peer)
 			c.wgPeers = append(c.wgPeers, WGPeerStat{Tunnel: f[0], Peer: peer, Endpoint: f[3], AllowedIPs: f[4], Handshake: hs, RxBytes: uint64(rx), TxBytes: uint64(tx), Up: upv == 1})
 		}
 	}
@@ -425,10 +425,10 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 			if !o.Enabled {
 				continue
 			}
-			cl := readOVPNStatus("/run/vixia/openvpn/" + o.Name + ".status")
+			cl := readOVPNStatus("/run/fr0ntier/openvpn/" + o.Name + ".status")
 			c.ovpn[o.Name] = cl
 			if o.Mode == "server" {
-				g("vixia_openvpn_clients", float64(len(cl)), "instance", o.Name)
+				g("fr0ntier_openvpn_clients", float64(len(cl)), "instance", o.Name)
 			}
 		}
 		if len(c.cfg.IPsec) > 0 {
@@ -443,12 +443,12 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 				if c.ipsecSAs[s.Name] == "ESTABLISHED" {
 					v = 1
 				}
-				g("vixia_ipsec_up", v, "tunnel", s.Name)
+				g("fr0ntier_ipsec_up", v, "tunnel", s.Name)
 			}
 		}
 	}
 	// ---------------- DHCP
-	if b, err := os.ReadFile("/var/lib/vixia/dhcp/dnsmasq.leases"); err == nil {
+	if b, err := os.ReadFile("/var/lib/fr0ntier/dhcp/dnsmasq.leases"); err == nil {
 		n := 0
 		for _, l := range strings.Split(string(b), "\n") {
 			if f := strings.Fields(l); len(f) >= 3 {
@@ -457,25 +457,25 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Sample {
 				}
 			}
 		}
-		g("vixia_dhcp_leases_active", float64(n))
+		g("fr0ntier_dhcp_leases_active", float64(n))
 	}
 	// ---------------- DNS
 	if r, err := DNSStats(ctx, c.dnsSock); err == nil {
-		rateOf("vixia_dns_queries_total", "vixia_dns_queries_per_second", float64(r.Total), 1)
-		rateOf("vixia_dns_blocked_total", "vixia_dns_blocked_per_second", float64(r.Blocked), 1)
-		rateOf("vixia_dns_cached_total", "vixia_dns_cached_per_second", float64(r.Cached), 1)
-		cnt("vixia_dns_failed_total", float64(r.Failed))
-		g("vixia_dns_cache_entries", float64(r.CacheSize))
-		g("vixia_dns_cache_hit_percent", r.CacheHitPct)
-		g("vixia_dns_blocked_percent_24h", r.BlockedPct)
-		g("vixia_dns_blocklist_domains", float64(r.ListDomains))
+		rateOf("fr0ntier_dns_queries_total", "fr0ntier_dns_queries_per_second", float64(r.Total), 1)
+		rateOf("fr0ntier_dns_blocked_total", "fr0ntier_dns_blocked_per_second", float64(r.Blocked), 1)
+		rateOf("fr0ntier_dns_cached_total", "fr0ntier_dns_cached_per_second", float64(r.Cached), 1)
+		cnt("fr0ntier_dns_failed_total", float64(r.Failed))
+		g("fr0ntier_dns_cache_entries", float64(r.CacheSize))
+		g("fr0ntier_dns_cache_hit_percent", r.CacheHitPct)
+		g("fr0ntier_dns_blocked_percent_24h", r.BlockedPct)
+		g("fr0ntier_dns_blocklist_domains", float64(r.ListDomains))
 		for _, u := range r.Upstreams {
-			g("vixia_dns_upstream_latency_ms", u.LatencyMs, "upstream", u.Spec)
+			g("fr0ntier_dns_upstream_latency_ms", u.LatencyMs, "upstream", u.Spec)
 			hv := 0.0
 			if u.Healthy {
 				hv = 1
 			}
-			g("vixia_dns_upstream_up", hv, "upstream", u.Spec)
+			g("fr0ntier_dns_upstream_up", hv, "upstream", u.Spec)
 		}
 	}
 	// ---------------- SMART (every 10 minutes)
@@ -512,7 +512,7 @@ func cmdOut(ctx context.Context, name string, args ...string) (string, error) {
 	return string(b), err
 }
 
-// nftCounters sums rule counters by their "vx:" comment.
+// nftCounters sums rule counters by their "fr:" comment.
 func nftCounters(js string) (packets, bytes map[string]float64) {
 	packets, bytes = map[string]float64{}, map[string]float64{}
 	var doc struct {
@@ -530,10 +530,10 @@ func nftCounters(js string) (packets, bytes map[string]float64) {
 			Comment string            `json:"comment"`
 			Expr    []json.RawMessage `json:"expr"`
 		}
-		if json.Unmarshal(raw, &r) != nil || !strings.HasPrefix(r.Comment, "vx:") {
+		if json.Unmarshal(raw, &r) != nil || !strings.HasPrefix(r.Comment, "fr:") {
 			continue
 		}
-		key := strings.TrimPrefix(r.Comment, "vx:")
+		key := strings.TrimPrefix(r.Comment, "fr:")
 		for _, e := range r.Expr {
 			var ce struct {
 				Counter *struct {
@@ -650,40 +650,40 @@ func collectSMART(ctx context.Context) []Sample {
 		}
 		l := Labels{"device": d}
 		if s.Temperature.Current > 0 {
-			out = append(out, Sample{Name: "vixia_disk_temperature_celsius", Labels: l, Value: s.Temperature.Current})
+			out = append(out, Sample{Name: "fr0ntier_disk_temperature_celsius", Labels: l, Value: s.Temperature.Current})
 		}
 		if s.PowerOn.Hours > 0 {
-			out = append(out, Sample{Name: "vixia_disk_power_on_hours", Labels: l, Value: s.PowerOn.Hours})
+			out = append(out, Sample{Name: "fr0ntier_disk_power_on_hours", Labels: l, Value: s.PowerOn.Hours})
 		}
 		if s.Status.Passed != nil {
 			v := 0.0
 			if *s.Status.Passed {
 				v = 1
 			}
-			out = append(out, Sample{Name: "vixia_disk_smart_passed", Labels: l, Value: v})
+			out = append(out, Sample{Name: "fr0ntier_disk_smart_passed", Labels: l, Value: v})
 		}
 		if strings.HasPrefix(d, "nvme") {
-			out = append(out, Sample{Name: "vixia_disk_wear_percent", Labels: l, Value: s.NVMe.PercentageUsed},
-				Sample{Name: "vixia_disk_media_errors", Labels: l, Value: s.NVMe.MediaErrors},
-				Sample{Name: "vixia_disk_written_tb", Labels: l, Value: s.NVMe.DataWritten * 512000 / 1e12})
+			out = append(out, Sample{Name: "fr0ntier_disk_wear_percent", Labels: l, Value: s.NVMe.PercentageUsed},
+				Sample{Name: "fr0ntier_disk_media_errors", Labels: l, Value: s.NVMe.MediaErrors},
+				Sample{Name: "fr0ntier_disk_written_tb", Labels: l, Value: s.NVMe.DataWritten * 512000 / 1e12})
 		}
 	}
 	return out
 }
 
-// DNSStats queries vixia-dns over its unix socket.
+// DNSStats queries fr0ntier-dns over its unix socket.
 func DNSStats(ctx context.Context, sock string) (*dns.Report, error) {
 	var r dns.Report
 	err := DNSGet(ctx, sock, "/stats?top=15", &r)
 	return &r, err
 }
 
-// DNSGet performs a GET on the vixia-dns control socket.
+// DNSGet performs a GET on the fr0ntier-dns control socket.
 func DNSGet(ctx context.Context, sock, path string, v any) error {
 	return dnsDo(ctx, sock, http.MethodGet, path, v)
 }
 
-// DNSPost performs a POST on the vixia-dns control socket.
+// DNSPost performs a POST on the fr0ntier-dns control socket.
 func DNSPost(ctx context.Context, sock, path string, v any) error {
 	return dnsDo(ctx, sock, http.MethodPost, path, v)
 }

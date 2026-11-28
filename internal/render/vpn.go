@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package render
 
@@ -12,7 +12,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/davidalvarezp/vixia/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
 )
 
 // ---------------------------------------------------------------- Wi-Fi
@@ -64,9 +64,9 @@ func renderWiFi(c *config.Config, env Env, b *Bundle) error {
 			default:
 				fmt.Fprintf(&s, "wpa_key_mgmt=WPA-PSK\nwpa_passphrase=%s\n", w.PSK)
 			}
-			b.add("wifi:"+it.Name, "/etc/vixia/hostapd/"+it.Name+".conf", 0o600, s.String())
+			b.add("wifi:"+it.Name, "/etc/fr0ntier/hostapd/"+it.Name+".conf", 0o600, s.String())
 		}
-		b.unit("wifi:"+it.Name, "vixia-hostapd@"+it.Name+".service", ap, false)
+		b.unit("wifi:"+it.Name, "fr0ntier-hostapd@"+it.Name+".service", ap, false)
 		if cl {
 			km := "WPA-PSK"
 			pmf := ""
@@ -77,9 +77,9 @@ func renderWiFi(c *config.Config, env Env, b *Bundle) error {
 			}
 			conf := fmt.Sprintf("# %s\nctrl_interface=DIR=/run/wpa_supplicant\ncountry=%s\nupdate_config=0\n\nnetwork={\n\tssid=%q\n\tpsk=%q\n\tkey_mgmt=%s\n%s\tscan_ssid=%d\n}\n",
 				header, strings.ToUpper(nzs(w.Country, "US")), w.SSID, w.PSK, km, pmf, map[bool]int{true: 1, false: 0}[w.Hidden])
-			b.add("wifi:"+it.Name, "/etc/vixia/wpa/"+it.Name+".conf", 0o600, conf)
+			b.add("wifi:"+it.Name, "/etc/fr0ntier/wpa/"+it.Name+".conf", 0o600, conf)
 		}
-		b.unit("wifi:"+it.Name, "vixia-wpa@"+it.Name+".service", cl, false)
+		b.unit("wifi:"+it.Name, "fr0ntier-wpa@"+it.Name+".service", cl, false)
 	}
 	return nil
 }
@@ -130,7 +130,7 @@ func renderWireGuardKeys(c *config.Config, env Env, b *Bundle) error {
 		if w.PrivateKey == "" {
 			continue
 		}
-		b.addOwned("networkd", "/etc/vixia/wireguard/"+w.Name+".key", 0o640, "root:systemd-network", w.PrivateKey+"\n")
+		b.addOwned("networkd", "/etc/fr0ntier/wireguard/"+w.Name+".key", 0o640, "root:systemd-network", w.PrivateKey+"\n")
 	}
 	return nil
 }
@@ -164,7 +164,7 @@ func WGClientConfig(c *config.Config, tunnel, peer string, fullTunnel bool) (str
 		priv = "<PEER-PRIVATE-KEY>"
 	}
 	var s strings.Builder
-	fmt.Fprintf(&s, "# Vixia WireGuard client - %s / %s\n[Interface]\nPrivateKey = %s\nAddress = %s\n", tunnel, peer, priv, strings.Join(p.AllowedIPs, ", "))
+	fmt.Fprintf(&s, "# fr0ntier WireGuard client - %s / %s\n[Interface]\nPrivateKey = %s\nAddress = %s\n", tunnel, peer, priv, strings.Join(p.AllowedIPs, ", "))
 	dnsS := t.ClientDNS
 	if len(dnsS) == 0 {
 		for _, a := range t.Addresses {
@@ -252,7 +252,7 @@ func renderIPsec(c *config.Config, env Env, b *Bundle) error {
 		fmt.Fprintf(&s, "\t\tsecret = %q\n\t}\n", x.PSK)
 	}
 	s.WriteString("}\n")
-	b.add("ipsec", "/etc/swanctl/conf.d/vixia.conf", 0o600, s.String())
+	b.add("ipsec", "/etc/swanctl/conf.d/fr0ntier.conf", 0o600, s.String())
 	b.unit("ipsec", "strongswan.service", any, false)
 	return nil
 }

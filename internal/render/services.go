@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package render
 
@@ -11,16 +11,16 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/davidalvarezp/vixia/internal/config"
-	"github.com/davidalvarezp/vixia/internal/dns"
+	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/dns"
 )
 
 // LeasesFile is where dnsmasq stores DHCP leases.
-const LeasesFile = "/var/lib/vixia/dhcp/dnsmasq.leases"
+const LeasesFile = "/var/lib/fr0ntier/dhcp/dnsmasq.leases"
 
 func renderDHCP(c *config.Config, env Env, b *Bundle) error {
 	var s strings.Builder
-	fmt.Fprintf(&s, "# %s\n# DHCP / RA only - DNS is served by vixia-dns\n", header)
+	fmt.Fprintf(&s, "# %s\n# DHCP / RA only - DNS is served by fr0ntier-dns\n", header)
 	s.WriteString("port=0\nbind-dynamic\ndhcp-authoritative\nno-resolv\nno-hosts\n")
 	fmt.Fprintf(&s, "dhcp-leasefile=%s\nlog-facility=-\n", LeasesFile)
 	active := false
@@ -82,8 +82,8 @@ func renderDHCP(c *config.Config, env Env, b *Bundle) error {
 	for _, l := range c.DHCP.StaticLeases {
 		fmt.Fprintf(&s, "dhcp-host=%s,%s,%s\n", strings.ToLower(l.MAC), l.IP, l.Name)
 	}
-	b.add("dhcp", "/etc/vixia/dnsmasq.conf", 0o644, s.String())
-	b.unit("dhcp", "vixia-dhcp.service", active, false)
+	b.add("dhcp", "/etc/fr0ntier/dnsmasq.conf", 0o644, s.String())
+	b.unit("dhcp", "fr0ntier-dhcp.service", active, false)
 	return nil
 }
 
@@ -120,11 +120,11 @@ func renderDNS(c *config.Config, env Env, b *Bundle) error {
 		RebindProtection: d.RebindProtection,
 		RateLimitQPS:     d.RateLimitQPS,
 		QueryLog:         d.QueryLog,
-		QueryLogDir:      "/var/lib/vixia/logs/dns",
+		QueryLogDir:      "/var/lib/fr0ntier/logs/dns",
 		QueryLogDays:     d.QueryLogDays,
 		Anonymize:        d.AnonymizeClients,
-		StatsSocket:      "/run/vixia-dns/dns.sock",
-		StateDir:         "/var/lib/vixia/dns",
+		StatsSocket:      "/run/fr0ntier-dns/dns.sock",
+		StateDir:         "/var/lib/fr0ntier/dns",
 	}
 	for _, l := range d.Blocking.Lists {
 		if l.Enabled {
@@ -178,7 +178,7 @@ func renderDNS(c *config.Config, env Env, b *Bundle) error {
 	sort.Strings(sc.AllowNets)
 	sort.Strings(sc.HostIPs)
 	j, _ := json.MarshalIndent(sc, "", "  ")
-	b.addOwned("dns", "/etc/vixia/dns.json", 0o640, "root:vixia-dns", string(j)+"\n")
-	b.unit("dns", "vixia-dns.service", d.Enabled, true)
+	b.addOwned("dns", "/etc/fr0ntier/dns.json", 0o640, "root:fr0ntier-dns", string(j)+"\n")
+	b.unit("dns", "fr0ntier-dns.service", d.Enabled, true)
 	return nil
 }

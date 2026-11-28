@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
-// Vixia web UI entry point.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
+// fr0ntier web UI entry point.
 import { h, $, icon, clear, state, GET, POST, toast, errToast, drawer, route, renderRoute, navigate, onCleanup, storage, badge, fmtTime, errBox, confirmDialog, modal, loading } from './core.js';
 import { buildForm } from './ui.js';
 import { terminalPage } from './terminal.js';
@@ -51,12 +51,12 @@ function registerRoutes() {
 // ---------------------------------------------------------------- theme
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  storage('vixia-theme', t);
+  storage('fr0ntier-theme', t);
   const b = $('#themebtn');
   if (b) { clear(b).appendChild(icon(t === 'dark' ? 'sun' : 'moon')); b.title = t === 'dark' ? 'Light theme' : 'Dark theme'; }
-  window.dispatchEvent(new Event('vixia:theme'));
+  window.dispatchEvent(new Event('fr0ntier:theme'));
 }
-applyTheme(storage('vixia-theme') || 'dark');
+applyTheme(storage('fr0ntier-theme') || 'dark');
 
 // ---------------------------------------------------------------- login
 function loginView(msg) {
@@ -84,10 +84,10 @@ function loginView(msg) {
   } }, h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Username'), user),
   h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Password'), pass), totpRow, err, btn);
   app.appendChild(h('div', { class: 'login' }, h('div', { class: 'login-card' },
-    h('div', { class: 'logo' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'VIXIA'), h('span', null, 'Next-generation firewall for ARM'))),
+    h('div', { class: 'logo' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'fr0ntier'), h('span', null, 'Next-generation firewall for ARM'))),
     msg ? h('div', { class: 'note accent', style: { marginBottom: '14px' } }, msg) : null, banner, form,
     h('div', { class: 'login-foot' }, meta, h('span', null, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, 'Theme')))),
-    h('footer', { class: 'login-attrib' }, h('b', null, 'Vixia'), h('span', { class: 'sep' }, '|'), 'By ',
+    h('footer', { class: 'login-attrib' }, h('b', null, 'fr0ntier'), h('span', { class: 'sep' }, '|'), 'By ',
       h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'dap'))));
   GET('/meta/public', { noAuthRedirect: true }).then((m) => {
     meta.textContent = `v${m.version} · ${m.license}`;
@@ -98,19 +98,19 @@ function loginView(msg) {
 // ---------------------------------------------------------------- shell
 function navEl() {
   const side = h('nav', { class: 'sidebar', 'aria-label': 'Main navigation' });
-  const open = new Set(JSON.parse(storage('vixia-nav') || '["network","policy","monitor"]'));
+  const open = new Set(JSON.parse(storage('fr0ntier-nav') || '["network","policy","monitor"]'));
   for (const g of NAV) {
     if (g.path) {
       side.appendChild(h('div', { class: 'nav-group' }, h('a', { class: 'nav-head', href: '#' + g.path, 'data-path': g.path }, icon(g.icon), h('span', null, g.label))));
       continue;
     }
     const grp = h('div', { class: 'nav-group' + (open.has(g.id) ? ' open' : '') });
-    grp.append(h('button', { class: 'nav-head', onclick: () => { grp.classList.toggle('open'); grp.classList.contains('open') ? open.add(g.id) : open.delete(g.id); storage('vixia-nav', JSON.stringify([...open])); } },
+    grp.append(h('button', { class: 'nav-head', onclick: () => { grp.classList.toggle('open'); grp.classList.contains('open') ? open.add(g.id) : open.delete(g.id); storage('fr0ntier-nav', JSON.stringify([...open])); } },
       icon(g.icon), h('span', null, g.label), icon('chev', 'chev')),
     h('div', { class: 'nav-items' }, g.items.map(([p, l]) => h('a', { href: '#' + p, 'data-path': p }, l))));
     side.appendChild(grp);
   }
-  window.addEventListener('vixia:route', (e) => {
+  window.addEventListener('fr0ntier:route', (e) => {
     side.querySelectorAll('[data-path]').forEach((a) => a.classList.toggle('active', a.dataset.path === e.detail));
     const act = side.querySelector(`[data-path="${e.detail}"]`);
     act?.closest('.nav-group')?.classList.add('open');
@@ -122,7 +122,7 @@ function navEl() {
 // It is also the interface's "Appropriate Legal Notices" (copyright, no warranty, license, source).
 export function attribution(cls) {
   return h('footer', { class: cls },
-    h('span', { class: 'attrib' }, h('b', null, 'Vixia'), h('span', { class: 'sep' }, '|'), 'By ',
+    h('span', { class: 'attrib' }, h('b', null, 'fr0ntier'), h('span', { class: 'sep' }, '|'), 'By ',
       h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'dap')),
     h('span', { class: 'legal' }, 'Free software under the AGPL-3.0 with no warranty · ',
       h('a', { href: '#/system/about' }, 'License & source')));
@@ -146,10 +146,10 @@ function shell() {
     userBtn.parentElement.appendChild(menu);
   });
   document.addEventListener('click', () => { if (menu) { menu.remove(); menu = null; } });
-  const app = h('div', { id: 'app', class: storage('vixia-collapsed') === '1' ? 'collapsed' : '' },
+  const app = h('div', { id: 'app', class: storage('fr0ntier-collapsed') === '1' ? 'collapsed' : '' },
     h('header', { class: 'topbar' },
-      h('div', { class: 'brand' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'VIXIA'), h('small', null, 'Firewall'))),
-      h('button', { class: 'iconbtn', title: 'Toggle menu', onclick: () => { const a = $('#app'); a.classList.toggle('collapsed'); storage('vixia-collapsed', a.classList.contains('collapsed') ? '1' : '0'); } }, icon('menu')),
+      h('div', { class: 'brand' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'fr0ntier'), h('small', null, 'Firewall'))),
+      h('button', { class: 'iconbtn', title: 'Toggle menu', onclick: () => { const a = $('#app'); a.classList.toggle('collapsed'); storage('fr0ntier-collapsed', a.classList.contains('collapsed') ? '1' : '0'); } }, icon('menu')),
       h('div', { class: 'top-host' }, h('span', { class: 'dot' }), h('b', null, state.me.hostname), h('span', { class: 'muted' }, 'v' + state.me.version)),
       h('div', { class: 'top-spacer' }),
       h('span', { id: 'lockpill' }),
@@ -316,7 +316,7 @@ async function boot() {
   pollTimer = setInterval(pollStatus, 8000);
 }
 let registered = false;
-window.addEventListener('vixia:changed', pollStatus);
-window.addEventListener('vixia:logout', () => { if (state.me) { state.me = null; loginView('Your session expired. Please log in again.'); } });
-window.addEventListener('vixia:mustchange', () => passwordDialog(true));
+window.addEventListener('fr0ntier:changed', pollStatus);
+window.addEventListener('fr0ntier:logout', () => { if (state.me) { state.me = null; loginView('Your session expired. Please log in again.'); } });
+window.addEventListener('fr0ntier:mustchange', () => passwordDialog(true));
 boot();

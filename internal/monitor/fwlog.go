@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 package monitor
 
@@ -89,10 +89,10 @@ func nfulCfgMsg(group uint16, family uint8, attrs ...[]byte) []byte {
 	return append(h, body...)
 }
 
-// ParsePrefix decodes "vx:<chain>:<id>:<action>".
+// ParsePrefix decodes "fr:<chain>:<id>:<action>".
 func ParsePrefix(p string) (chain, id, action string, ok bool) {
 	p = strings.TrimSpace(p)
-	if !strings.HasPrefix(p, "vx:") {
+	if !strings.HasPrefix(p, "fr:") {
 		return "", "", "", false
 	}
 	f := strings.Split(p[3:], ":")
@@ -303,7 +303,7 @@ func ParseKmsgLine(line string) Event {
 		return nil
 	}
 	msg := line[i+1:]
-	j := strings.Index(msg, "vx:")
+	j := strings.Index(msg, "fr:")
 	if j < 0 {
 		return nil
 	}

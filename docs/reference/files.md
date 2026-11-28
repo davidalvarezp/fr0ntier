@@ -4,41 +4,41 @@
 
 | Path | Content |
 |---|---|
-| `/usr/local/bin/vixia` | the binary |
-| `/etc/vixia/running.json` | running configuration |
-| `/etc/vixia/candidate.json`, `journal.json`, `lock.json` | candidate, change journal, lock |
-| `/etc/vixia/versions/` | committed versions + `index.json` |
-| `/etc/vixia/factory.json` | configuration created by the installer (factory reset) |
-| `/etc/vixia/users.json` | administrators (PBKDF2 hashes, TOTP secrets) and API token hashes |
-| `/etc/vixia/tls/` | HTTPS certificate and key |
-| `/etc/vixia/nftables.nft`, `fastpath.nft` | rendered firewall |
-| `/etc/vixia/dnsmasq.conf`, `dns.json` | DHCP and DNS |
-| `/etc/vixia/wireguard/`, `openvpn/`, `hostapd/`, `wpa/` | VPN and Wi-Fi |
-| `/etc/systemd/network/*-vixia-*` | interfaces, VLANs, bridges, tunnels |
-| `/etc/swanctl/conf.d/vixia.conf` | IPsec |
-| `/etc/sysctl.d/90-vixia.conf`, `80-vixia-base.conf` | kernel settings |
-| `/var/lib/vixia/tsdb/` | metric store (`*.vts`) |
-| `/var/lib/vixia/logs/<stream>/` | logs (`YYYY-MM-DD.jsonl[.gz]`) |
-| `/var/lib/vixia/dns/lists/` | downloaded blocklists |
-| `/var/lib/vixia/dhcp/dnsmasq.leases` | DHCP leases |
-| `/var/lib/vixia/pki/openvpn/<instance>/` | OpenVPN CA, certificates, CRL |
-| `/var/lib/vixia/backups/` | `execute backup` archives, previous binary |
-| `/var/lib/vixia/manifest.json`, `pending.json` | applied files, pending confirmation |
-| `/var/lib/vixia/install-backup/` | files and service states saved by the installer |
-| `/run/vixia/cli.sock` | local CLI socket (root only) |
-| `/run/vixia-dns/dns.sock` | DNS control socket |
-| `/var/log/vixia-install.log` | installer log |
+| `/usr/local/bin/fr0ntier` | the binary |
+| `/etc/fr0ntier/running.json` | running configuration |
+| `/etc/fr0ntier/candidate.json`, `journal.json`, `lock.json` | candidate, change journal, lock |
+| `/etc/fr0ntier/versions/` | committed versions + `index.json` |
+| `/etc/fr0ntier/factory.json` | configuration created by the installer (factory reset) |
+| `/etc/fr0ntier/users.json` | administrators (PBKDF2 hashes, TOTP secrets) and API token hashes |
+| `/etc/fr0ntier/tls/` | HTTPS certificate and key |
+| `/etc/fr0ntier/nftables.nft`, `fastpath.nft` | rendered firewall |
+| `/etc/fr0ntier/dnsmasq.conf`, `dns.json` | DHCP and DNS |
+| `/etc/fr0ntier/wireguard/`, `openvpn/`, `hostapd/`, `wpa/` | VPN and Wi-Fi |
+| `/etc/systemd/network/*-fr0ntier-*` | interfaces, VLANs, bridges, tunnels |
+| `/etc/swanctl/conf.d/fr0ntier.conf` | IPsec |
+| `/etc/sysctl.d/90-fr0ntier.conf`, `80-fr0ntier-base.conf` | kernel settings |
+| `/var/lib/fr0ntier/tsdb/` | metric store (`*.vts`) |
+| `/var/lib/fr0ntier/logs/<stream>/` | logs (`YYYY-MM-DD.jsonl[.gz]`) |
+| `/var/lib/fr0ntier/dns/lists/` | downloaded blocklists |
+| `/var/lib/fr0ntier/dhcp/dnsmasq.leases` | DHCP leases |
+| `/var/lib/fr0ntier/pki/openvpn/<instance>/` | OpenVPN CA, certificates, CRL |
+| `/var/lib/fr0ntier/backups/` | `execute backup` archives, previous binary |
+| `/var/lib/fr0ntier/manifest.json`, `pending.json` | applied files, pending confirmation |
+| `/var/lib/fr0ntier/install-backup/` | files and service states saved by the installer |
+| `/run/fr0ntier/cli.sock` | local CLI socket (root only) |
+| `/run/fr0ntier-dns/dns.sock` | DNS control socket |
+| `/var/log/fr0ntier-install.log` | installer log |
 
 ## Services
 
 | Unit | Role |
 |---|---|
-| `vixia-firewall.service` | loads the ruleset before networking (fail-safe fallback) |
-| `vixia.service` | management daemon (`Type=notify`, watchdog) |
-| `vixia-dns.service` | DNS server (user `vixia-dns`, sandboxed) |
-| `vixia-dhcp.service` | dnsmasq DHCP/RA |
-| `vixia-hostapd@<if>.service`, `vixia-wpa@<if>.service` | Wi-Fi AP / client |
-| `vixia-openvpn@<instance>.service` | OpenVPN |
+| `fr0ntier-firewall.service` | loads the ruleset before networking (fail-safe fallback) |
+| `fr0ntier.service` | management daemon (`Type=notify`, watchdog) |
+| `fr0ntier-dns.service` | DNS server (user `fr0ntier-dns`, sandboxed) |
+| `fr0ntier-dhcp.service` | dnsmasq DHCP/RA |
+| `fr0ntier-hostapd@<if>.service`, `fr0ntier-wpa@<if>.service` | Wi-Fi AP / client |
+| `fr0ntier-openvpn@<instance>.service` | OpenVPN |
 | `strongswan.service`, `systemd-networkd.service`, `chrony.service`, `ssh.service` | managed system services |
 
 ## Ports

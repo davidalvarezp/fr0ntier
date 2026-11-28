@@ -1,7 +1,7 @@
 # Code layout
 
 ```text
-cmd/vixia/            main.go (subcommands), daemon.go (serve, CLI socket, factory reset)
+cmd/fr0ntier/            main.go (subcommands), daemon.go (serve, CLI socket, factory reset)
 internal/config/      model, defaults & presets, validation, section registry, store, diff
 internal/render/      nftables, networkd, dnsmasq, DNS, Wi-Fi, WireGuard, OpenVPN + PKI, IPsec, system
 internal/engine/      commit engine: preview, apply, commit-confirmed, rollback, FQDN sets

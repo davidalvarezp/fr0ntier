@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 import { h, clear, GET, every, card, badge, fmtBits, fmtBytes, fmtDur, fmtNum, fmtTime, navigate, pageHead, seg, icon } from '../core.js';
 import { gauge, metricChart, barList } from '../charts.js';
 
@@ -31,7 +31,7 @@ export async function dashboard(page) {
     h('dt', null, 'CPU'), h('dd', null, `${hw.cpus} × ${hw.cpu_model || hw.arch}`),
     h('dt', null, 'Memory'), h('dd', null, fmtBytes(hw.mem_total)),
     h('dt', null, 'OS'), h('dd', null, `${hw.os || 'Linux'} · ${hw.kernel}`),
-    h('dt', null, 'Firmware'), h('dd', null, `Vixia ${info.version}`, info.dry_run ? h('span', null, ' ', badge('dry-run', 'warn')) : null),
+    h('dt', null, 'Firmware'), h('dd', null, `fr0ntier ${info.version}`, info.dry_run ? h('span', null, ' ', badge('dry-run', 'warn')) : null),
     h('dt', null, 'Uptime'), h('dd', { id: 'd-uptime' }, '–'),
     h('dt', null, 'Running config'), h('dd', { id: 'd-version' }, '–')));
   const wanKeys = [];
@@ -52,7 +52,7 @@ export async function dashboard(page) {
     card('WAN gateways', gwBody));
   let ch = null;
   if (tIf) {
-    wanKeys.push({ name: 'Download', key: `vixia_iface_rx_bps{iface=${tIf.name}}` }, { name: 'Upload', key: `vixia_iface_tx_bps{iface=${tIf.name}}` });
+    wanKeys.push({ name: 'Download', key: `fr0ntier_iface_rx_bps{iface=${tIf.name}}` }, { name: 'Upload', key: `fr0ntier_iface_tx_bps{iface=${tIf.name}}` });
     ch = metricChart(chartBody, wanKeys, { unit: 'bps', range, height: 230 });
   }
   const stat = (label, value, foot, onclick) => h('div', { class: 'card', style: { cursor: onclick ? 'pointer' : 'default' }, onclick },

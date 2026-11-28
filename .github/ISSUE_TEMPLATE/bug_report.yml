@@ -8,8 +8,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Vixia version
-      description: output of `vixia version`
+      label: fr0ntier version
+      description: output of `fr0ntier version`
     validations:
       required: true
   - type: input
@@ -33,5 +33,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: "`journalctl -u vixia -u vixia-dns -n 200` and `diagnose debug log` output"
+      description: "`journalctl -u fr0ntier -u fr0ntier-dns -n 200` and `diagnose debug log` output"
       render: text

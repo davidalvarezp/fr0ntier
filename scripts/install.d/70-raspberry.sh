@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-# Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+# Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+# Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 # 70 - Raspberry Pi specific tuning.
-[[ "$VIXIA_IS_PI" == 1 ]] || return 0
+[[ "$FR0NTIER_IS_PI" == 1 ]] || return 0
 step "Raspberry Pi tuning"
 
 if findmnt -no SOURCE / | grep -q mmcblk; then
@@ -21,6 +21,6 @@ for cfg in /boot/firmware/config.txt /boot/config.txt; do
   break
 done
 if [[ -w /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor ]]; then
-  echo 'ACTION=="add", SUBSYSTEM=="cpu", ATTR{cpufreq/scaling_governor}="schedutil"' >/etc/udev/rules.d/90-vixia-cpufreq.rules
+  echo 'ACTION=="add", SUBSYSTEM=="cpu", ATTR{cpufreq/scaling_governor}="schedutil"' >/etc/udev/rules.d/90-fr0ntier-cpufreq.rules
   ok "CPU governor: schedutil"
 fi

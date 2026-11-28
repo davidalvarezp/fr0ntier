@@ -10,7 +10,7 @@ when the timer expires (default 5 minutes), even across a reboot.
 From the console (HDMI/serial) or SSH:
 
 ```bash
-sudo vixia console          # rescue menu
+sudo fr0ntier console          # rescue menu
 ```
 
 The menu shows the status and offers: interfaces, CLI, **reset an administrator
@@ -18,18 +18,18 @@ password**, **confirm a pending commit**, **roll back to a previous version**, *
 configuration**, restart services, reboot and shell. Equivalent commands:
 
 ```bash
-sudo vixia passwd admin
-sudo vixia cli execute revision list
-sudo vixia cli execute rollback-now 7
+sudo fr0ntier passwd admin
+sudo fr0ntier cli execute revision list
+sudo fr0ntier cli execute rollback-now 7
 ```
 
 ## The web UI does not answer
 
 ```bash
-systemctl status vixia
-journalctl -u vixia -n 100
+systemctl status fr0ntier
+journalctl -u fr0ntier -n 100
 ss -tlnp | grep 8443
-sudo vixia cli get system interface
+sudo fr0ntier cli get system interface
 ```
 
 Check that `https` is in the administrative access of the interface you connect to and
@@ -37,7 +37,7 @@ that your address is inside *trusted hosts*.
 
 ## The firewall did not load at boot
 
-`systemctl status vixia-firewall` — if the committed ruleset was invalid, the fail-safe
+`systemctl status fr0ntier-firewall` — if the committed ruleset was invalid, the fail-safe
 ruleset is active (administration from private networks only, no forwarding). Fix the
 configuration and commit again.
 
@@ -56,7 +56,7 @@ diagnose dns lookup example.com
 diagnose dns check ads.example.com
 ```
 
-`journalctl -u vixia-dns`. If upstreams are unhealthy, try plain `9.9.9.9` to rule out
+`journalctl -u fr0ntier-dns`. If upstreams are unhealthy, try plain `9.9.9.9` to rule out
 DoT/DoH being blocked upstream.
 
 ## Interface names did not change
@@ -71,7 +71,7 @@ official power supply; thermal throttling → add a heatsink/fan (Pi 5 active co
 ## Logs worth attaching to an issue
 
 ```bash
-vixia version
-journalctl -u vixia -u vixia-dns -u vixia-firewall -n 300 --no-pager
-cat /var/log/vixia-install.log
+fr0ntier version
+journalctl -u fr0ntier -u fr0ntier-dns -u fr0ntier-firewall -n 300 --no-pager
+cat /var/log/fr0ntier-install.log
 ```

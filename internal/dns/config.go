@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
-// Package dns implements the Vixia DNS server: a caching, filtering,
+// Package dns implements the fr0ntier DNS server: a caching, filtering,
 // forwarding resolver with local zones, DHCP host registration, DoT/DoH
 // upstreams, Pi-hole style blocklists, query logging and statistics.
 package dns
 
-// ServerConfig is rendered by the management daemon into /etc/vixia/dns.json.
+// ServerConfig is rendered by the management daemon into /etc/fr0ntier/dns.json.
 type ServerConfig struct {
 	Listen           []string            `json:"listen"`
 	Upstreams        []string            `json:"upstreams"`

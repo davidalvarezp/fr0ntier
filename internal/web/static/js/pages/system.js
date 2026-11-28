@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 import { h, clear, GET, POST, PUT, DEL, card, badge, chips, fmtTime, fmtBytes, ago, pageHead, tabs, toast, errToast, can, state, icon, modal, drawer, confirmDialog, download, renderRoute, errBox, loading } from '../core.js';
 import { objectForm, table, buildForm } from '../ui.js';
 
@@ -144,11 +144,11 @@ export async function versions(page) {
     { label: 'Changes', k: 'changes', num: true }, { label: 'Comment', k: 'comment' }, { label: 'Hash', render: (v) => h('span', { class: 'mono muted' }, v.hash.slice(0, 10)) }], rows: list,
   actions: (v) => [
     h('button', { class: 'btn sm', title: 'Compare with running', onclick: () => showDiff(v, 'running').catch(errToast) }, 'Diff'),
-    h('button', { class: 'btn sm ghost', title: 'Download JSON', onclick: () => download(`/versions/${v.id}?download=1`, `vixia-v${v.id}.json`).catch(errToast) }, icon('download')),
-    can('write') ? h('button', { class: 'btn sm', title: 'Load into the candidate for review', onclick: async () => { try { await POST(`/versions/${v.id}/load`); toast(`v${v.id} loaded into the candidate - review and commit`); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); } } }, 'Load') : null,
+    h('button', { class: 'btn sm ghost', title: 'Download JSON', onclick: () => download(`/versions/${v.id}?download=1`, `fr0ntier-v${v.id}.json`).catch(errToast) }, icon('download')),
+    can('write') ? h('button', { class: 'btn sm', title: 'Load into the candidate for review', onclick: async () => { try { await POST(`/versions/${v.id}/load`); toast(`v${v.id} loaded into the candidate - review and commit`); window.dispatchEvent(new Event('fr0ntier:changed')); } catch (e) { errToast(e); } } }, 'Load') : null,
     can('write') && v.status !== 'active' ? h('button', { class: 'btn sm danger', onclick: async () => {
       if (!(await confirmDialog('Roll back', `Apply v${v.id} immediately as the running configuration? A new version is created.`, 'Roll back', true))) return;
-      try { const r = await POST(`/versions/${v.id}/rollback`); toast(`Running v${r.version.id} (copy of v${v.id})`); renderRoute(); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); }
+      try { const r = await POST(`/versions/${v.id}/rollback`); toast(`Running v${r.version.id} (copy of v${v.id})`); renderRoute(); window.dispatchEvent(new Event('fr0ntier:changed')); } catch (e) { errToast(e); }
     } }, 'Roll back') : null] })));
 }
 
@@ -158,13 +158,13 @@ export async function backup(page) {
   const out = h('div');
   page.append(h('div', { class: 'grid g2' },
     card('Backup', h('div', { class: 'card-body' }, h('p', null, 'Download a complete archive. Keep it in a safe place: it contains password hashes and private keys.'),
-      h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', onclick: () => download('/system/backup', 'vixia-backup.tar.gz').catch(errToast) }, icon('download'), 'Download full backup'),
-        h('button', { class: 'btn', onclick: () => download('/config?source=running&download=1', 'vixia.json').catch(errToast) }, 'Export running config (JSON)'),
-        h('button', { class: 'btn', onclick: () => download('/config?download=1', 'vixia-candidate.json').catch(errToast) }, 'Export candidate (JSON)')))),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', onclick: () => download('/system/backup', 'fr0ntier-backup.tar.gz').catch(errToast) }, icon('download'), 'Download full backup'),
+        h('button', { class: 'btn', onclick: () => download('/config?source=running&download=1', 'fr0ntier.json').catch(errToast) }, 'Export running config (JSON)'),
+        h('button', { class: 'btn', onclick: () => download('/config?download=1', 'fr0ntier-candidate.json').catch(errToast) }, 'Export candidate (JSON)')))),
     card('Restore', h('div', { class: 'card-body' }, h('p', null, 'Upload a backup archive or a JSON configuration. It is loaded into the ', h('b', null, 'candidate'), ' - review it and commit to apply.'), file, h('div', { class: 'btn-row mt' },
       h('button', { class: 'btn primary', disabled: !can('write'), onclick: async () => {
         if (!file.files[0]) return toast('Choose a file first', 'warn');
-        try { const r = await (await import('../core.js')).api('POST', '/system/restore', await file.files[0].arrayBuffer()); toast(r.status); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { clear(out).appendChild(errBox(e)); }
+        try { const r = await (await import('../core.js')).api('POST', '/system/restore', await file.files[0].arrayBuffer()); toast(r.status); window.dispatchEvent(new Event('fr0ntier:changed')); } catch (e) { clear(out).appendChild(errBox(e)); }
       } }, icon('upload'), 'Load into candidate')), out))),
   h('div', { class: 'mt' }, card('Factory reset', h('div', { class: 'card-body' }, h('p', null, 'Restores the configuration created by the installer (interfaces keep their names, administrators are kept). Useful if you locked yourself out of a feature.'),
     h('button', { class: 'btn danger', disabled: !can('super'), onclick: async () => {
@@ -174,7 +174,7 @@ export async function backup(page) {
 }
 
 export async function services(page) {
-  page.appendChild(pageHead('Services', 'systemd units managed by Vixia'));
+  page.appendChild(pageHead('Services', 'systemd units managed by fr0ntier'));
   const rows = await GET('/system/services');
   page.appendChild(card(null, table({ columns: [{ label: 'Unit', k: 'unit', render: (s) => h('b', { class: 'mono' }, s.unit) }, { label: 'State', render: (s) => badge(s.active, s.active === 'active' ? 'ok' : s.active === 'inactive' ? 'muted' : 'crit') }, { label: 'Boot', k: 'enabled' }], rows,
     actions: (s) => (can('super') ? [h('button', { class: 'btn sm', onclick: async () => { try { await POST(`/system/services/${s.unit}/restart`); toast('Restarted ' + s.unit); services(clear(page)); } catch (e) { errToast(e); } } }, 'Restart'),
@@ -209,24 +209,24 @@ export async function diagnostics(page) {
   h('div', { class: 'mt' }, card('Packet capture (pcap)', h('div', { class: 'card-body' }, h('p', { class: 'muted' }, 'Captures with tcpdump and downloads a .pcap you can open in Wireshark.'),
     h('div', { class: 'btn-row' }, iface, filter, h('span', { class: 'muted' }, 'packets'), count, h('span', { class: 'muted' }, 'max s'), secs,
       h('button', { class: 'btn primary', disabled: !can('write'), onclick: () => { toast(`Capturing on ${iface.value} for up to ${secs.value}s…`); download(`/tools/capture?iface=${iface.value}&filter=${encodeURIComponent(filter.value)}&count=${count.value}&seconds=${secs.value}`, 'capture.pcap').catch(errToast); } }, icon('download'), 'Capture'))))),
-  can('super') ? h('div', { class: 'mt' }, card('System journal', h('div', { class: 'card-body' }, h('div', { class: 'btn-row' }, ...['vixia', 'vixia-dns', 'vixia-dhcp', 'systemd-networkd', 'strongswan', 'kernel'].map((u) =>
+  can('super') ? h('div', { class: 'mt' }, card('System journal', h('div', { class: 'card-body' }, h('div', { class: 'btn-row' }, ...['fr0ntier', 'fr0ntier-dns', 'fr0ntier-dhcp', 'systemd-networkd', 'strongswan', 'kernel'].map((u) =>
     h('button', { class: 'btn sm', onclick: async () => { const r = await GET('/system/journal?lines=300' + (u === 'kernel' ? '' : '&unit=' + u)); out.textContent = r.output; out.scrollIntoView({ behavior: 'smooth' }); } }, u)))))) : null);
 }
 
 export async function about(page) {
   const i = await GET('/system/info');
-  page.appendChild(pageHead('About Vixia', ''));
+  page.appendChild(pageHead('About fr0ntier', ''));
   page.append(h('div', { class: 'grid g2' },
     card(null, h('div', { class: 'card-body' }, h('div', { style: { display: 'flex', gap: '18px', alignItems: 'center', marginBottom: '16px' } }, h('img', { src: '/img/logo.svg', alt: '', style: { width: '72px' } }),
-      h('div', null, h('h2', { style: { fontSize: '26px', letterSpacing: '.14em' } }, 'VIXIA'), h('div', { class: 'muted' }, 'Lightweight next-generation firewall for ARM · "vixía" means lookout in Galician'))),
+      h('div', null, h('h2', { style: { fontSize: '26px', letterSpacing: '.14em' } }, 'FR0NTIER'), h('div', { class: 'muted' }, 'Lightweight next-generation firewall for ARM'))),
     h('dl', { class: 'kv' }, h('dt', null, 'Version'), h('dd', null, i.version), h('dt', null, 'Build'), h('dd', null, `${i.commit} · ${i.build_date}`),
       h('dt', null, 'Author'), h('dd', null, 'By ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'dap'), ' · ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'davidalvarezp.com'), ' · ', h('a', { href: 'mailto:' + i.email }, i.email)),
       h('dt', null, 'Source code'), h('dd', null, h('a', { href: i.repo, target: '_blank', rel: 'noopener' }, i.repo)),
       h('dt', null, 'License'), h('dd', null, 'GNU Affero General Public License v3.0 with additional terms (section 7)')))),
-    card('License notice', h('div', { class: 'card-body' }, h('p', { style: { marginTop: 0 } }, 'Vixia is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3.'),
+    card('License notice', h('div', { class: 'card-body' }, h('p', { style: { marginTop: 0 } }, 'fr0ntier is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3.'),
       h('p', null, 'This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.'),
-      h('p', null, 'If you modify Vixia and let users interact with it over a network, AGPL section 13 requires you to offer them the corresponding source code. The complete source of this version is available at ', h('a', { href: i.repo, target: '_blank', rel: 'noopener' }, i.repo), '.'),
-      h('p', null, h('b', null, 'Additional terms (AGPL-3.0 section 7). '), 'Copies and modified versions must keep the author attribution "By dap" linked to ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'https://davidalvarezp.com'), ' in the footer of the web interface and on this page, and must be marked as modified; no rights to the Vixia name or logo are granted beyond stating that a work is based on Vixia. See the NOTICE file for the full terms.'),
+      h('p', null, 'If you modify fr0ntier and let users interact with it over a network, AGPL section 13 requires you to offer them the corresponding source code. The complete source of this version is available at ', h('a', { href: i.repo, target: '_blank', rel: 'noopener' }, i.repo), '.'),
+      h('p', null, h('b', null, 'Additional terms (AGPL-3.0 section 7). '), 'Copies and modified versions must keep the author attribution "By dap" linked to ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'https://davidalvarezp.com'), ' in the footer of the web interface and on this page, and must be marked as modified; no rights to the fr0ntier name or logo are granted beyond stating that a work is based on fr0ntier. See the NOTICE file for the full terms.'),
       h('p', { class: 'muted' }, 'Built on Linux, nftables, systemd-networkd, dnsmasq, WireGuard, OpenVPN, strongSwan, hostapd and chrony - thanks to their authors.')))));
 }
 

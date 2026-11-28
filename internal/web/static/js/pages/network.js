@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 import { h, clear, GET, POST, PUT, card, badge, chips, fmtBits, fmtTime, ago, pageHead, tabs, toast, errToast, can, every, icon, navigate } from '../core.js';
 import { crudPage, objectForm, table, yesNo, buildForm } from '../ui.js';
 
@@ -76,7 +76,7 @@ export async function interfaces(page) {
     { label: 'Kind', render: (r) => (r.wifi ? 'Wi-Fi' : r.virtual ? 'virtual' : 'Ethernet') },
     { label: 'Link', render: (r) => badge(r.state, r.state === 'up' ? 'ok' : 'muted') },
     { label: 'Speed', render: (r) => (r.speed > 0 ? r.speed + ' Mb/s' : '–') },
-    { label: 'Vixia port', render: (r) => (r.assigned ? h('b', { class: 'mono' }, r.assigned) : r.virtual ? '–' : badge('unassigned', 'warn')) },
+    { label: 'fr0ntier port', render: (r) => (r.assigned ? h('b', { class: 'mono' }, r.assigned) : r.virtual ? '–' : badge('unassigned', 'warn')) },
   ], rows: nics.filter((n) => !n.virtual), empty: 'No hardware detected',
   actions: (r) => (!r.assigned && !r.virtual && can('write') ? h('button', { class: 'btn sm', onclick: async () => {
     const used = new Set(opts.physical);
@@ -84,7 +84,7 @@ export async function interfaces(page) {
     try {
       await POST('/config/interfaces', { name: r.wifi ? 'wifi' + i : 'port' + i, type: r.wifi ? 'wifi' : 'physical', mac: r.mac, enabled: !r.wifi, mode: 'none', role: 'undefined',
         wifi: { mode: 'ap', security: 'wpa2', country: 'ES', band: '2.4' } });
-      toast('Port added - edit it to configure addressing'); c.reload(); window.dispatchEvent(new Event('vixia:changed'));
+      toast('Port added - edit it to configure addressing'); c.reload(); window.dispatchEvent(new Event('fr0ntier:changed'));
     } catch (e) { errToast(e); }
   } }, 'Add as port') : null) });
   nicsCard.appendChild(h('div', { class: 'mt' }, card('Detected network hardware', tbl, h('span', { class: 'muted' }, 'Port renames take effect after a reboot'))));
@@ -145,7 +145,7 @@ export async function dhcp(page) {
         { label: 'Hostname', k: 'hostname' }, { label: 'Type', render: (r) => (r.static ? badge('reserved', 'info') : badge('dynamic', 'muted')) },
         { label: 'Expires', render: (r) => (r.expiry ? fmtTime(r.expiry) : 'never') }], rows, empty: 'No leases yet',
       actions: (r) => (!r.static && can('write') ? h('button', { class: 'btn sm', onclick: async () => {
-        try { await POST('/config/dhcp.static_leases', { name: (r.hostname || 'host-' + r.ip.split('.').pop()).toLowerCase().replace(/[^a-z0-9-]/g, '-'), mac: r.mac, ip: r.ip }); toast('Reservation created (pending commit)'); window.dispatchEvent(new Event('vixia:changed')); } catch (e) { errToast(e); }
+        try { await POST('/config/dhcp.static_leases', { name: (r.hostname || 'host-' + r.ip.split('.').pop()).toLowerCase().replace(/[^a-z0-9-]/g, '-'), mac: r.mac, ip: r.ip }); toast('Reservation created (pending commit)'); window.dispatchEvent(new Event('fr0ntier:changed')); } catch (e) { errToast(e); }
       } }, 'Reserve') : null) });
       inner.appendChild(card(`Active leases (${rows.length})`, tbl));
     }

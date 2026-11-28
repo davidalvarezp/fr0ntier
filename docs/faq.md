@@ -1,6 +1,6 @@
 # FAQ
 
-**Is Vixia a Linux distribution?**
+**Is fr0ntier a Linux distribution?**
 No. It installs on top of standard Debian 13 and keeps it a normal Debian system you
 can update with `apt`.
 
@@ -27,6 +27,6 @@ bypass, query log and statistics are built in.
 Not in this beta. The focus is a light, solid core; see the [roadmap](development/roadmap.md).
 
 **Can companies use it?**
-Yes — the AGPL allows any use. If you modify Vixia and provide it to users over a
+Yes — the AGPL allows any use. If you modify fr0ntier and provide it to users over a
 network you must offer them the modified source code, and every copy must keep the
-`Vixia | By dap` attribution (see [License](about/license.md)).
+`fr0ntier | By dap` attribution (see [License](about/license.md)).

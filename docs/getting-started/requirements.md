@@ -1,6 +1,6 @@
 # Hardware requirements
 
-Vixia targets **64-bit ARM (arm64 / aarch64)** and is developed on a Raspberry Pi 5.
+fr0ntier targets **64-bit ARM (arm64 / aarch64)** and is developed on a Raspberry Pi 5.
 It also runs on amd64 for development and virtual machines.
 
 ## Boards
@@ -18,7 +18,7 @@ It also runs on amd64 for development and virtual machines.
 
 ## Network interfaces
 
-Vixia works with any number of interfaces:
+fr0ntier works with any number of interfaces:
 
 | Interfaces | Typical design |
 |---|---|
@@ -42,11 +42,11 @@ Metrics are stored locally with automatic downsampling. Each series costs about
 hourly) use roughly **145 KB per series** — around 20–40 MB for a typical box.
 With NVMe (e.g. Pi 5 + M.2 HAT) you can keep raw data for weeks and hourly data for years.
 
-On microSD the installer enables `noatime`, limits journald and Vixia writes the
+On microSD the installer enables `noatime`, limits journald and fr0ntier writes the
 metric store every 30 minutes to minimise wear.
 
 ## Power
 
-Use the official power supply. Vixia reads the Raspberry Pi firmware throttling
+Use the official power supply. fr0ntier reads the Raspberry Pi firmware throttling
 flags: under-voltage and thermal throttling are shown on the dashboard and raise
 alerts.

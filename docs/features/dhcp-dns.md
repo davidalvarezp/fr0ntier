@@ -10,9 +10,9 @@ domain, extra options (dnsmasq syntax) and IPv6 router advertisements (SLAAC + R
 - **Active leases** shows current clients with a *Reserve* button.
 - Hostnames are registered in the local DNS zone automatically.
 
-## Vixia DNS server
+## fr0ntier DNS server
 
-The DNS server is part of the Vixia binary and runs as the unprivileged `vixia-dns`
+The DNS server is part of the fr0ntier binary and runs as the unprivileged `fr0ntier-dns`
 user. It listens on port 53 for clients on interfaces with **DNS** administrative
 access (plus an internal ACL with the same networks).
 
@@ -35,7 +35,7 @@ flowchart LR
 
 ### Local DNS
 
-- `hostname.domain` and `vixia.domain` resolve to the firewall LAN addresses.
+- `hostname.domain` and `fr0ntier.domain` resolve to the firewall LAN addresses.
 - DHCP clients and reservations are published as `name.domain` (+ reverse PTR).
 - **Local records**: A, AAAA, CNAME, TXT, MX, PTR, SRV; short names get the local domain
   appended; wildcards such as `*.apps.lan` are supported.

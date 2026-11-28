@@ -1,9 +1,9 @@
 #!/usr/sbin/nft -f
-# Vixia fail-safe ruleset - loaded only if /etc/vixia/nftables.nft is broken.
+# fr0ntier fail-safe ruleset - loaded only if /etc/fr0ntier/nftables.nft is broken.
 # Allows administration from private networks and drops all forwarding.
-table inet vixia
-delete table inet vixia
-table inet vixia {
+table inet fr0ntier
+delete table inet fr0ntier
+table inet fr0ntier {
 	chain input {
 		type filter hook input priority filter; policy drop;
 		ct state vmap { established : accept, related : accept, invalid : drop }

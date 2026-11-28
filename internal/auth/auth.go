@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
 // Package auth manages administrators, password hashing, TOTP two-factor
 // authentication, API tokens, sessions and brute-force protection.
@@ -29,7 +29,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/davidalvarezp/vixia/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/sysx"
 )
 
 const (
@@ -358,7 +358,7 @@ func (m *Manager) SetPassword(name, old, pw string, reset bool) error {
 	return m.save()
 }
 
-// ForcePassword is used by the local `vixia passwd` recovery command.
+// ForcePassword is used by the local `fr0ntier passwd` recovery command.
 func (m *Manager) ForcePassword(name, pw string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -383,7 +383,7 @@ func (m *Manager) TOTPBegin(name string) (string, string, error) {
 	if err := m.save(); err != nil {
 		return "", "", err
 	}
-	return u.TOTPSecret, TOTPURI("Vixia", name, u.TOTPSecret), nil
+	return u.TOTPSecret, TOTPURI("fr0ntier", name, u.TOTPSecret), nil
 }
 
 func (m *Manager) TOTPConfirm(name, code string) error {
@@ -555,7 +555,7 @@ func (m *Manager) CreateToken(owner, name, role string, days int) (string, Token
 	if rank[role] > rank[u.Role] {
 		return "", Token{}, errors.New("a token cannot exceed the role of its owner")
 	}
-	clear := "vx_" + RandomString(32)
+	clear := "fr_" + RandomString(32)
 	t := Token{ID: RandomString(6), Name: name, Hash: tokenHash(clear), Role: role, Owner: owner, Created: time.Now().UTC()}
 	if days > 0 {
 		t.Expires = t.Created.AddDate(0, 0, days)

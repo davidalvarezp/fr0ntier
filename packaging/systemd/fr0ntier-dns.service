@@ -1,16 +1,16 @@
 [Unit]
-Description=Vixia DNS server (cache, local zone, DoT/DoH, filtering)
-Documentation=https://github.com/davidalvarezp/vixia
+Description=fr0ntier DNS server (cache, local zone, DoT/DoH, filtering)
+Documentation=https://github.com/davidalvarezp/fr0ntier
 After=network.target
 Before=nss-lookup.target
 Wants=nss-lookup.target
-ConditionPathExists=/etc/vixia/dns.json
+ConditionPathExists=/etc/fr0ntier/dns.json
 
 [Service]
-ExecStart=/usr/local/bin/vixia dns --config /etc/vixia/dns.json
+ExecStart=/usr/local/bin/fr0ntier dns --config /etc/fr0ntier/dns.json
 ExecReload=/bin/kill -HUP $MAINPID
-User=vixia-dns
-Group=vixia-dns
+User=fr0ntier-dns
+Group=fr0ntier-dns
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
@@ -26,9 +26,9 @@ RestrictNamespaces=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
-ReadWritePaths=/var/lib/vixia/dns /var/lib/vixia/logs/dns
-ReadOnlyPaths=/var/lib/vixia/dhcp
-RuntimeDirectory=vixia-dns
+ReadWritePaths=/var/lib/fr0ntier/dns /var/lib/fr0ntier/logs/dns
+ReadOnlyPaths=/var/lib/fr0ntier/dhcp
+RuntimeDirectory=fr0ntier-dns
 RuntimeDirectoryMode=0750
 Restart=always
 RestartSec=2

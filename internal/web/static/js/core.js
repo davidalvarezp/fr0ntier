@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/vixia
-// Additional terms (AGPL-3.0 section 7): keep the "Vixia | By dap" attribution - see NOTICE.
-// Vixia web UI core: API client, DOM helpers, formatting, overlays, router.
+// Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
+// Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
+// fr0ntier web UI core: API client, DOM helpers, formatting, overlays, router.
 // Author: dap - https://davidalvarezp.com - AGPL-3.0
 
 export const state = { me: null, csrf: '', commit: null, options: null, sections: null };
@@ -105,8 +105,8 @@ export async function api(method, path, body, opts = {}) {
   else data = await res.text();
   if (!res.ok) {
     const err = new ApiError(res.status, data);
-    if (res.status === 401 && !opts.noAuthRedirect) window.dispatchEvent(new CustomEvent('vixia:logout'));
-    if (res.status === 428) window.dispatchEvent(new CustomEvent('vixia:mustchange'));
+    if (res.status === 401 && !opts.noAuthRedirect) window.dispatchEvent(new CustomEvent('fr0ntier:logout'));
+    if (res.status === 428) window.dispatchEvent(new CustomEvent('fr0ntier:mustchange'));
     throw err;
   }
   return data;
@@ -268,7 +268,7 @@ export async function renderRoute() {
   const page = h('div', { class: 'page' });
   main.appendChild(page);
   main.scrollTop = 0;
-  window.dispatchEvent(new CustomEvent('vixia:route', { detail: path }));
+  window.dispatchEvent(new CustomEvent('fr0ntier:route', { detail: path }));
   try { await render(page, path); } catch (e) { page.appendChild(errBox(e)); console.error(e); }
 }
 export function pageHead(title, sub, ...actions) {

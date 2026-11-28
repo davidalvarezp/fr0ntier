@@ -5,8 +5,8 @@ Material for the docs.
 
 ```bash
 make help          # list targets
-make build         # bin/vixia for the host
-make build-arm64   # bin/vixia-linux-arm64 (static, CGO disabled)
+make build         # bin/fr0ntier for the host
+make build-arm64   # bin/fr0ntier-linux-arm64 (static, CGO disabled)
 make test          # unit tests (root enables the NFLOG and nft integration tests)
 make lint          # go vet amd64+arm64, JS syntax, shellcheck
 make dev           # dry-run daemon with a demo configuration
@@ -16,10 +16,10 @@ make release       # dist/ tarballs + checksums
 
 ## Dry-run development mode
 
-`vixia serve --dev` (or `--root DIR`) never executes system commands: every rendered
+`fr0ntier serve --dev` (or `--root DIR`) never executes system commands: every rendered
 file is written under the sandbox root and every command is appended to
-`run/vixia/dryrun.log` inside it. A demo configuration (router preset, WireGuard,
-objects, policies, DNAT) and the user `admin` / `VixiaDemo!2026` are created.
+`run/fr0ntier/dryrun.log` inside it. A demo configuration (router preset, WireGuard,
+objects, policies, DNAT) and the user `admin` / `Fr0ntierDemo!2026` are created.
 
 ## Releasing
 
