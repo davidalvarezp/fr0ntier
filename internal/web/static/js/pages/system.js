@@ -215,19 +215,23 @@ export async function diagnostics(page) {
 
 export async function about(page) {
   const i = await GET('/system/info');
-  page.appendChild(pageHead('About fr0ntier', ''));
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text || href.replace(/^https?:\/\//, ''));
+  page.appendChild(pageHead('About', ''));
   page.append(h('div', { class: 'grid g2' },
-    card(null, h('div', { class: 'card-body' }, h('div', { style: { display: 'flex', gap: '18px', alignItems: 'center', marginBottom: '16px' } }, h('img', { src: '/img/logo.svg', alt: '', style: { width: '72px' } }),
-      h('div', null, h('h2', { style: { fontSize: '26px', letterSpacing: '.14em' } }, 'FR0NTIER'), h('div', { class: 'muted' }, 'Lightweight next-generation firewall for ARM'))),
+    card(null, h('div', { class: 'card-body' }, h('div', { class: 'about-brand' }, h('img', { src: '/img/logo.svg', alt: '' }),
+      h('div', null, h('h2', null, 'fr0ntier'), h('div', { class: 'muted' }, i.tagline))),
     h('dl', { class: 'kv' }, h('dt', null, 'Version'), h('dd', null, i.version), h('dt', null, 'Build'), h('dd', null, `${i.commit} · ${i.build_date}`),
-      h('dt', null, 'Author'), h('dd', null, 'By ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'dap'), ' · ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'davidalvarezp.com'), ' · ', h('a', { href: 'mailto:' + i.email }, i.email)),
-      h('dt', null, 'Source code'), h('dd', null, h('a', { href: i.repo, target: '_blank', rel: 'noopener' }, i.repo)),
-      h('dt', null, 'License'), h('dd', null, 'GNU Affero General Public License v3.0 with additional terms (section 7)')))),
+      // author attribution required by the additional terms of the license (NOTICE)
+      h('dt', null, 'Author'), h('dd', null, 'By ', link(i.author_url, 'dap'), ' · ', h('a', { href: 'mailto:' + i.email }, i.email)),
+      h('dt', null, 'Website'), h('dd', null, link(i.website)),
+      h('dt', null, 'Documentation'), h('dd', null, link(i.docs)),
+      h('dt', null, 'Source code'), h('dd', null, link(i.repo)),
+      h('dt', null, 'License'), h('dd', null, 'GNU AGPL v3.0 with additional terms (section 7)')))),
     card('License notice', h('div', { class: 'card-body' }, h('p', { style: { marginTop: 0 } }, 'fr0ntier is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3.'),
       h('p', null, 'This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.'),
-      h('p', null, 'If you modify fr0ntier and let users interact with it over a network, AGPL section 13 requires you to offer them the corresponding source code. The complete source of this version is available at ', h('a', { href: i.repo, target: '_blank', rel: 'noopener' }, i.repo), '.'),
-      h('p', null, h('b', null, 'Additional terms (AGPL-3.0 section 7). '), 'Copies and modified versions must keep the author attribution "By dap" linked to ', h('a', { href: 'https://davidalvarezp.com', target: '_blank', rel: 'noopener' }, 'https://davidalvarezp.com'), ' in the footer of the web interface and on this page, and must be marked as modified; no rights to the fr0ntier name or logo are granted beyond stating that a work is based on fr0ntier. See the NOTICE file for the full terms.'),
-      h('p', { class: 'muted' }, 'Built on Linux, nftables, systemd-networkd, dnsmasq, WireGuard, OpenVPN, strongSwan, hostapd and chrony - thanks to their authors.')))));
+      h('p', null, 'If you modify fr0ntier and let users interact with it over a network, AGPL section 13 requires you to offer them the corresponding source code. The complete source of this version is available at ', link(i.repo), '.'),
+      h('p', null, h('b', null, 'Additional terms (AGPL-3.0 section 7). '), 'Copies and modified versions must keep the author attribution "fr0ntier | By dap", with "dap" linked to ', link(i.author_url), ', in the footer of the web interface, on the login page and on this page, and must be marked as modified. No rights to the fr0ntier name or logo are granted beyond stating that a work is based on fr0ntier. See the NOTICE file for the full terms.'),
+      h('p', { class: 'muted' }, 'Built on Linux, nftables, systemd-networkd, dnsmasq, nginx, WireGuard, OpenVPN, strongSwan, hostapd and chrony - thanks to their authors.')))));
 }
 
 export { loading, fmtBytes, chips };

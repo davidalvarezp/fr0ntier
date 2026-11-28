@@ -383,3 +383,6 @@ pre.out { background: var(--bg); border: 1px solid var(--border); border-radius:
 .mt-xs { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; }
 .small { font-size: 11.5px; }
 .mb { margin-bottom: 12px; }
+.about-brand { display: flex; gap: 18px; align-items: center; margin-bottom: 16px; }
+.about-brand img { width: 72px; height: 72px; }
+.about-brand h2 { font-size: 28px; letter-spacing: .06em; margin: 0; }

@@ -28,6 +28,7 @@ import (
 	"github.com/davidalvarezp/fr0ntier/internal/hw"
 	"github.com/davidalvarezp/fr0ntier/internal/monitor"
 	"github.com/davidalvarezp/fr0ntier/internal/version"
+	"github.com/davidalvarezp/fr0ntier/internal/vpnauth"
 )
 
 // Env gives the CLI access to the firewall.
@@ -40,6 +41,7 @@ type Env struct {
 	Audit   func(user, cmd string)
 	Backup  func() (string, error)
 	Factory func(user string) error
+	VPN     *vpnauth.Manager // OpenVPN users and sessions (nil in tests)
 }
 
 // frame is one level of the config editing stack.
@@ -192,7 +194,8 @@ func (s *Session) printHelp(w io.Writer) {
 	fmt.Fprint(w, `Commands:
   get        system status | system performance | system interface | system arp
              router info routing-table all | router info gateway
-             vpn status | dhcp lease | dns statistics | monitor alerts
+             vpn status | vpn sessions | user status | proxy certificates
+             dhcp lease | dns statistics | monitor alerts
   show       <section> [key] | full-configuration
   config     <section>   (then: edit <key> / set / unset / append / next / end / abort)
   diagnose   sniffer packet <iface> ['<filter>'] [count]
@@ -206,6 +209,7 @@ func (s *Session) printHelp(w io.Writer) {
   execute    ping <host> [count] | ping6 <host> | traceroute <host> | nslookup <name>
              commit [confirm <minutes>] [comment...] | confirm | discard | diff
              revision list | revision diff <a> <b> | rollback <version> | load-revision <version>
+             vpn disconnect <server> <session-id> | user unlock <name>
              backup | reboot | shutdown | factoryreset | shell
   exit
 `)
@@ -620,7 +624,7 @@ func isZero(v any) bool {
 	return false
 }
 
-var secretKeys = map[string]bool{"psk": true, "private_key": true, "preshared_key": true, "password": true, "token": true}
+var secretKeys = map[string]bool{"psk": true, "private_key": true, "preshared_key": true, "password": true, "token": true, "totp_secret": true}
 
 func printObject(w io.Writer, m map[string]any, t reflect.Type, depth int, all bool, path string) {
 	ind := strings.Repeat("    ", depth)
@@ -730,12 +734,14 @@ func (s *Session) showSection(w io.Writer, m map[string]any, sec config.Section,
 
 var commandTree = map[string][]string{
 	"":                              {"config", "diagnose", "execute", "exit", "get", "help", "show"},
-	"get":                           {"dhcp", "dns", "monitor", "router", "system", "vpn"},
+	"get":                           {"dhcp", "dns", "monitor", "proxy", "router", "system", "user", "vpn"},
+	"get user":                      {"status"},
+	"get proxy":                     {"certificates"},
 	"get system":                    {"arp", "interface", "performance", "status"},
 	"get router":                    {"info"},
 	"get router info":               {"gateway", "routing-table"},
 	"get router info routing-table": {"all"},
-	"get vpn":                       {"status"},
+	"get vpn":                       {"sessions", "status"},
 	"get dhcp":                      {"lease"},
 	"get dns":                       {"statistics"},
 	"get monitor":                   {"alerts"},
@@ -750,7 +756,9 @@ var commandTree = map[string][]string{
 	"diagnose netlink":              {"interface", "neighbor"},
 	"diagnose netlink interface":    {"list"},
 	"diagnose debug":                {"log", "service"},
-	"execute":                       {"backup", "commit", "confirm", "diff", "discard", "factoryreset", "load-revision", "nslookup", "ping", "ping6", "reboot", "revision", "rollback", "shell", "shutdown", "traceroute"},
+	"execute":                       {"backup", "commit", "confirm", "diff", "discard", "factoryreset", "load-revision", "nslookup", "ping", "ping6", "reboot", "revision", "rollback", "shell", "shutdown", "traceroute", "user", "vpn"},
+	"execute vpn":                   {"disconnect"},
+	"execute user":                  {"unlock"},
 	"execute revision":              {"diff", "list"},
 	"execute commit":                {"confirm"},
 }
@@ -1089,6 +1097,65 @@ func (s *Session) get(ctx context.Context, a []string, w io.Writer) error {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.2f\t%s\n", al.Rule, al.Severity, al.State, al.Series, al.Value, al.Since.Local().Format("15:04:05"))
 		}
 		return tw.Flush()
+	case "vpn sessions":
+		if s.env.VPN == nil {
+			return errors.New("the VPN authenticator is not running")
+		}
+		tw := tab(w)
+		fmt.Fprintln(tw, "SERVER\tID\tUSER\tGROUPS\tREMOTE\tVPN-IP\t2FA\tSINCE\tRX\tTX")
+		for _, x := range s.env.VPN.Sessions() {
+			fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", x.Instance, x.CID, x.User, strings.Join(x.Groups, ","), x.RealIP, dash(x.VPNIP),
+				dash(x.TwoFactor), x.Since.Local().Format("01-02 15:04"), human(float64(x.RxBytes)), human(float64(x.TxBytes)))
+		}
+		return tw.Flush()
+	case "user status":
+		c := s.env.Store.Running()
+		st := map[string]vpnauth.UserState{}
+		if s.env.VPN != nil {
+			for _, u := range s.env.VPN.Users() {
+				st[u.User] = u
+			}
+		}
+		tw := tab(w)
+		fmt.Fprintln(tw, "USER\tSTATUS\t2FA\tGROUPS\tSESSIONS\tLAST-LOGIN\tEXPIRES")
+		for _, u := range c.Users {
+			status := "active"
+			switch {
+			case !u.Enabled:
+				status = "disabled"
+			case u.Expired(time.Now()):
+				status = "expired"
+			case st[u.Name].LockedUntil != nil:
+				status = "LOCKED until " + st[u.Name].LockedUntil.Local().Format("15:04")
+			}
+			last := "never"
+			if t := st[u.Name].LastLogin; t != nil {
+				last = t.Local().Format("2006-01-02 15:04")
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", u.Name, status, u.TwoFactor, strings.Join(u.Groups, ","), st[u.Name].Sessions, last, dash(u.Expires))
+		}
+		return tw.Flush()
+	case "proxy certificates":
+		tw := tab(w)
+		fmt.Fprintln(tw, "HOST\tTYPE\tDOMAINS\tISSUER\tEXPIRES\tSTATE")
+		for _, x := range s.env.Engine.Certs.Status(s.env.Store.Running()) {
+			state, exp := "ok", "-"
+			switch {
+			case x.TLS == "none":
+				state = "http only"
+			case x.Error != "":
+				state = x.Error
+			case x.Pending:
+				state = "waiting for Let's Encrypt"
+			case !x.Covers:
+				state = "NAME MISMATCH"
+			}
+			if !x.NotAfter.IsZero() {
+				exp = fmt.Sprintf("%s (%dd)", x.NotAfter.Local().Format("2006-01-02"), x.DaysLeft)
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", x.Host, x.TLS, strings.Join(x.Domains, ","), dash(x.Issuer), exp, state)
+		}
+		return tw.Flush()
 	}
 	return fmt.Errorf("unknown get command %q", k)
 }
@@ -1345,11 +1412,34 @@ func (s *Session) execute(ctx context.Context, a []string, w io.Writer) error {
 	if len(a) == 0 {
 		return errors.New("incomplete command (try 'execute ?')")
 	}
-	writeCmd := map[string]bool{"commit": true, "confirm": true, "discard": true, "rollback": true, "load-revision": true, "reboot": true, "shutdown": true, "factoryreset": true, "backup": true}
+	writeCmd := map[string]bool{"commit": true, "confirm": true, "discard": true, "rollback": true, "load-revision": true, "reboot": true, "shutdown": true, "factoryreset": true, "backup": true,
+		"vpn": true, "user": true}
 	if writeCmd[a[0]] && !auth.Can(s.env.Role, "write") {
 		return errPerm
 	}
 	switch a[0] {
+	case "vpn":
+		if len(a) != 4 || a[1] != "disconnect" {
+			return errors.New("usage: execute vpn disconnect <server> <session-id>  (see 'get vpn sessions')")
+		}
+		id, err := strconv.Atoi(a[3])
+		if err != nil || s.env.VPN == nil {
+			return errors.New("invalid session")
+		}
+		if err := s.env.VPN.Kill(a[2], id); err != nil {
+			return err
+		}
+		fmt.Fprintln(w, "disconnected")
+		return nil
+	case "user":
+		if len(a) != 3 || a[1] != "unlock" {
+			return errors.New("usage: execute user unlock <name>")
+		}
+		if s.env.VPN != nil {
+			s.env.VPN.Unlock(a[2])
+		}
+		fmt.Fprintf(w, "%s unlocked\n", a[2])
+		return nil
 	case "ping", "ping6":
 		if len(a) < 2 {
 			return errors.New("usage: execute ping <host> [count]")
@@ -1552,3 +1642,10 @@ func RunOnce(ctx context.Context, env Env, line string) string {
 }
 
 var _ = netip.Addr{}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}

@@ -679,6 +679,7 @@ func (s *Server) systemRoutes(mux *http.ServeMux) {
 		h := hw.Detect()
 		writeJSON(w, 200, map[string]any{"hardware": h, "version": version.Version, "commit": version.Commit, "build_date": version.Date,
 			"repo": version.Repo, "author": version.Author, "author_url": version.AuthorURL, "email": version.Email, "license": version.License,
+			"website": version.Website, "docs": version.Docs, "tagline": version.Tagline,
 			"dry_run": s.Run.DryRun(), "time": time.Now(), "throttled": hw.Throttled(),
 			"tsdb_series": s.Mon.DB.Count(), "tsdb_bytes": s.Mon.DB.DiskUsage(), "log_streams": s.Mon.Logs.Streams()})
 	}))

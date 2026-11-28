@@ -126,7 +126,7 @@ func (s *Server) audit(r *http.Request, action string, fields map[string]any) {
 
 // CLIEnv builds a CLI environment for a user.
 func (s *Server) CLIEnv(user, role string) cli.Env {
-	return cli.Env{Store: s.Store, Engine: s.Engine, Mon: s.Mon, User: user, Role: role, Backup: s.Backup, Factory: s.Factory,
+	return cli.Env{Store: s.Store, Engine: s.Engine, Mon: s.Mon, User: user, Role: role, Backup: s.Backup, Factory: s.Factory, VPN: s.VPN,
 		Audit: func(u, c string) {
 			s.Mon.Publish(monitor.NewEvent("audit", map[string]any{"action": "cli", "user": u, "command": c, "severity": "info"}))
 		}}
