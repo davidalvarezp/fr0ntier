@@ -10,7 +10,7 @@
 // style). The last N committed configurations are kept as versions.
 package config
 
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 type Config struct {
 	Meta          Meta           `json:"meta"`
@@ -30,6 +30,10 @@ type Config struct {
 	WireGuard     []WGTunnel     `json:"wireguard"`
 	OpenVPN       []OpenVPN      `json:"openvpn"`
 	IPsec         []IPsec        `json:"ipsec"`
+	Users         []User         `json:"users"`
+	UserGroups    []UserGroup    `json:"user_groups"`
+	Auth          AuthSettings   `json:"authentication"`
+	Email         EmailServer    `json:"email"`
 	Firewall      Firewall       `json:"firewall"`
 	Monitoring    Monitoring     `json:"monitoring"`
 }
@@ -190,6 +194,7 @@ type Policy struct {
 	Action   string   `json:"action"` // accept, deny, reject
 	Log      bool     `json:"log"`
 	NAT      bool     `json:"nat"`
+	Groups   []string `json:"groups"` // identity: only VPN users of these user groups
 	Comment  string   `json:"comment"`
 }
 
@@ -334,22 +339,31 @@ type WGPeer struct {
 }
 
 type OpenVPN struct {
-	Name            string          `json:"name"`
-	Enabled         bool            `json:"enabled"`
-	Mode            string          `json:"mode"` // server, client
-	Description     string          `json:"description"`
-	Proto           string          `json:"proto"`
-	Port            int             `json:"port"`
-	Network         string          `json:"network"`
-	PushRoutes      []string        `json:"push_routes"`
-	PushDNS         bool            `json:"push_dns"`
-	RedirectGateway bool            `json:"redirect_gateway"`
-	Cipher          string          `json:"cipher"`
-	PublicHost      string          `json:"public_host"`
-	MaxClients      int             `json:"max_clients"`
-	Role            string          `json:"role"`
-	Clients         []OpenVPNClient `json:"clients"`
-	ClientConfig    string          `json:"client_config"`
+	Name            string   `json:"name"`
+	Enabled         bool     `json:"enabled"`
+	Mode            string   `json:"mode"` // server, client
+	Description     string   `json:"description"`
+	Proto           string   `json:"proto"`
+	Port            int      `json:"port"`
+	Network         string   `json:"network"`
+	PushRoutes      []string `json:"push_routes"`
+	PushDNS         bool     `json:"push_dns"`
+	RedirectGateway bool     `json:"redirect_gateway"`
+	Cipher          string   `json:"cipher"`
+	PublicHost      string   `json:"public_host"`
+	MaxClients      int      `json:"max_clients"`
+	Role            string   `json:"role"`
+	// Auth selects how remote users authenticate on a server:
+	//   certificate          - device certificates only (Clients)
+	//   password             - username + password (+ 2FA), no client certificate
+	//   certificate+password - per-user certificate and password (+ 2FA)
+	Auth           string          `json:"auth"`
+	UserGroups     []string        `json:"user_groups"`   // groups allowed to connect; empty = every user
+	SessionHours   int             `json:"session_hours"` // re-authentication interval (auth token lifetime)
+	MultipleLogins bool            `json:"multiple_logins"`
+	ClientToClient bool            `json:"client_to_client"`
+	Clients        []OpenVPNClient `json:"clients"`
+	ClientConfig   string          `json:"client_config"`
 }
 
 type OpenVPNClient struct {
@@ -374,6 +388,52 @@ type IPsec struct {
 	StartAction   string   `json:"start_action"` // start, trap, none
 	DPDDelay      int      `json:"dpd_delay"`
 	Role          string   `json:"role"`
+}
+
+// ---------------------------------------------------------------- users & authentication
+
+// User is a local remote-access user (OpenVPN) that can also be referenced by
+// identity-based firewall policies through its groups.
+type User struct {
+	Name        string   `json:"name"`
+	Enabled     bool     `json:"enabled"`
+	FullName    string   `json:"full_name"`
+	Email       string   `json:"email"`
+	Password    string   `json:"password"`    // PBKDF2 hash; plain text is hashed when saved
+	TwoFactor   string   `json:"two_factor"`  // none, totp, email
+	TOTPSecret  string   `json:"totp_secret"` // base32, generated automatically
+	Groups      []string `json:"groups"`
+	Expires     string   `json:"expires"`     // YYYY-MM-DD; empty = never
+	VPNAddress  string   `json:"vpn_address"` // optional fixed OpenVPN tunnel address
+	Description string   `json:"description"`
+}
+
+type UserGroup struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// AuthSettings tune remote-user authentication.
+type AuthSettings struct {
+	LockoutAttempts   int    `json:"lockout_attempts"`
+	LockoutMinutes    int    `json:"lockout_minutes"`
+	PasswordMinLength int    `json:"password_min_length"`
+	TOTPIssuer        string `json:"totp_issuer"` // name shown in authenticator apps
+	EmailCodeLength   int    `json:"email_code_length"`
+	EmailCodeTTLSec   int    `json:"email_code_ttl_sec"`
+}
+
+// EmailServer is the outgoing mail server used for e-mail one-time codes,
+// authenticator activation e-mails and (optionally) alert notifications.
+type EmailServer struct {
+	Enabled  bool   `json:"enabled"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Security string `json:"security"` // starttls, tls, none
+	Username string `json:"username"`
+	Password string `json:"password"`
+	From     string `json:"from"`
+	FromName string `json:"from_name"`
 }
 
 // ---------------------------------------------------------------- firewall settings

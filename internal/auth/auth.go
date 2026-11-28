@@ -209,6 +209,27 @@ func TOTPCode(secret string, t time.Time) (string, error) {
 	return fmt.Sprintf("%06d", code), nil
 }
 
+// IsPasswordHash reports whether s is a hash produced by HashPassword.
+func IsPasswordHash(s string) bool {
+	return strings.HasPrefix(s, "pbkdf2-sha256$") && strings.Count(s, "$") == 3
+}
+
+// TOTPMatch validates a code against the current, previous and next 30 s
+// steps and returns the matching step so callers can refuse replays.
+func TOTPMatch(secret, code string, t time.Time) (int64, bool) {
+	code = strings.TrimSpace(code)
+	if len(code) != 6 {
+		return 0, false
+	}
+	for _, d := range []time.Duration{0, -30 * time.Second, 30 * time.Second} {
+		tt := t.Add(d)
+		if c, err := TOTPCode(secret, tt); err == nil && subtle.ConstantTimeCompare([]byte(c), []byte(code)) == 1 {
+			return tt.Unix() / 30, true
+		}
+	}
+	return 0, false
+}
+
 func TOTPValid(secret, code string, t time.Time) bool {
 	code = strings.TrimSpace(code)
 	for _, d := range []time.Duration{0, -30 * time.Second, 30 * time.Second} {

@@ -215,6 +215,9 @@ func (s *Store) Mutate(user string, op Op) (string, Errors, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	if errs := Prepare(s.candidate, nc); len(errs) > 0 {
+		return "", errs, nil
+	}
 	if errs := Validate(nc); len(errs) > 0 {
 		return "", errs, nil
 	}
@@ -231,10 +234,14 @@ func (s *Store) ReplaceCandidate(user string, c *Config, op string) (Errors, err
 	if err := s.checkLock(user); err != nil {
 		return nil, err
 	}
+	c = Clone(c)
+	if errs := Prepare(s.candidate, c); len(errs) > 0 {
+		return errs, nil
+	}
 	if errs := Validate(c); len(errs) > 0 {
 		return errs, nil
 	}
-	return nil, s.setCandidateLocked(Clone(c), Change{Time: time.Now().UTC(), User: user, Op: op, Section: "*"})
+	return nil, s.setCandidateLocked(c, Change{Time: time.Now().UTC(), User: user, Op: op, Section: "*"})
 }
 
 func (s *Store) setCandidateLocked(c *Config, ch Change) error {

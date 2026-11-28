@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // FieldError is a validation error bound to a JSON path.
@@ -40,6 +41,10 @@ var (
 	reMAC      = regexp.MustCompile(`^([0-9a-f]{2}:){5}[0-9a-f]{2}$`)
 	reHHMM     = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 	reLease    = regexp.MustCompile(`^([0-9]+[smhd]?|infinite)$`)
+	reUserName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
+	reGroup    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,30}$`)
+	reEmail    = regexp.MustCompile(`^[^\s@<>",;]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$`)
+	reDate     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	reFQDN     = regexp.MustCompile(`^(\*\.)?([A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.?$`)
 )
 
@@ -81,6 +86,7 @@ func Validate(c *Config) Errors {
 	v.dhcp()
 	v.dns()
 	v.vpn()
+	v.users()
 	v.firewall()
 	v.monitoring()
 	return v.errs
@@ -384,6 +390,11 @@ func (v *validator) policies() {
 		}
 		if pol.NAT && pol.Action != "accept" {
 			v.add(p+".nat", "NAT only applies to accept policies")
+		}
+		for _, g := range pol.Groups {
+			if v.c.UserGroup(g) == nil {
+				v.add(p+".groups", "unknown user group %q", g)
+			}
 		}
 	}
 }
@@ -761,6 +772,17 @@ func (v *validator) vpn() {
 				}
 				cn[c.Name] = true
 			}
+			if !set("certificate", "password", "certificate+password")[o.Auth] {
+				v.add(p+".auth", "must be certificate, password or certificate+password")
+			}
+			for _, g := range o.UserGroups {
+				if v.c.UserGroup(g) == nil {
+					v.add(p+".user_groups", "unknown user group %q", g)
+				}
+			}
+			if o.SessionHours < 1 || o.SessionHours > 720 {
+				v.add(p+".session_hours", "must be 1-720 hours")
+			}
 		case "client":
 			if o.Enabled && !strings.Contains(o.ClientConfig, "remote ") {
 				v.add(p+".client_config", "paste a complete client .ovpn profile")
@@ -792,6 +814,119 @@ func (v *validator) vpn() {
 		}
 		if !set("start", "trap", "none", "")[s.StartAction] {
 			v.add(p+".start_action", "must be start, trap or none")
+		}
+	}
+}
+
+func (v *validator) users() {
+	groups := map[string]bool{}
+	setNames := map[string]string{}
+	for i, g := range v.c.UserGroups {
+		p := fmt.Sprintf("user_groups[%d]", i)
+		if !reGroup.MatchString(g.Name) {
+			v.add(p+".name", "must start with a letter and contain letters, digits, '-' or '_' (max 31)")
+		}
+		if groups[g.Name] {
+			v.add(p+".name", "duplicate group %q", g.Name)
+		}
+		groups[g.Name] = true
+		if o, dup := setNames[GroupSetName(g.Name)]; dup {
+			v.add(p+".name", "%q collides with group %q (- and _ are equivalent)", g.Name, o)
+		}
+		setNames[GroupSetName(g.Name)] = g.Name
+	}
+	names := map[string]bool{}
+	for i, u := range v.c.Users {
+		p := fmt.Sprintf("users[%d]", i)
+		if !reUserName.MatchString(u.Name) {
+			v.add(p+".name", "letters, digits and . _ @ - only (max 64)")
+		}
+		if names[u.Name] {
+			v.add(p+".name", "duplicate user %q", u.Name)
+		}
+		names[u.Name] = true
+		if u.Email != "" && !reEmail.MatchString(u.Email) {
+			v.add(p+".email", "invalid e-mail address")
+		}
+		switch u.TwoFactor {
+		case "none", "totp":
+		case "email":
+			if u.Email == "" {
+				v.add(p+".email", "an e-mail address is required for e-mail codes")
+			}
+			if !v.c.Email.Enabled {
+				v.add(p+".two_factor", "configure and enable the e-mail server first (System > E-mail Server)")
+			}
+		default:
+			v.add(p+".two_factor", "must be none, totp or email")
+		}
+		if u.Password == "" {
+			v.add(p+".password", "password required")
+		}
+		for _, g := range u.Groups {
+			if !groups[g] {
+				v.add(p+".groups", "unknown user group %q", g)
+			}
+		}
+		if u.Expires != "" {
+			if _, err := time.Parse("2006-01-02", u.Expires); err != nil || !reDate.MatchString(u.Expires) {
+				v.add(p+".expires", "date must be YYYY-MM-DD")
+			}
+		}
+		if u.VPNAddress != "" {
+			a, err := netip.ParseAddr(u.VPNAddress)
+			ok := false
+			for _, o := range v.c.OpenVPN {
+				if pr, e := netip.ParsePrefix(o.Network); e == nil && err == nil && o.Mode == "server" && pr.Contains(a) &&
+					a != pr.Masked().Addr() && a != pr.Masked().Addr().Next() {
+					ok = true
+				}
+			}
+			if !ok {
+				v.add(p+".vpn_address", "must be a free address inside an OpenVPN server tunnel network")
+			}
+			for j, w := range v.c.Users[:i] {
+				if w.VPNAddress == u.VPNAddress {
+					v.add(p+".vpn_address", "already assigned to %q", v.c.Users[j].Name)
+				}
+			}
+		}
+	}
+	a := v.c.Auth
+	if a.LockoutAttempts < 0 || a.LockoutAttempts > 100 {
+		v.add("authentication.lockout_attempts", "must be 0-100 (0 disables the lockout)")
+	}
+	if a.LockoutMinutes < 1 || a.LockoutMinutes > 1440 {
+		v.add("authentication.lockout_minutes", "must be 1-1440")
+	}
+	if a.PasswordMinLength < 6 || a.PasswordMinLength > 64 {
+		v.add("authentication.password_min_length", "must be 6-64")
+	}
+	if a.EmailCodeLength < 6 || a.EmailCodeLength > 10 {
+		v.add("authentication.email_code_length", "must be 6-10 digits")
+	}
+	if a.EmailCodeTTLSec < 60 || a.EmailCodeTTLSec > 1800 {
+		v.add("authentication.email_code_ttl_sec", "must be 60-1800 seconds")
+	}
+	if strings.TrimSpace(a.TOTPIssuer) == "" || strings.ContainsAny(a.TOTPIssuer, ":") {
+		v.add("authentication.totp_issuer", "required, without ':'")
+	}
+	e := v.c.Email
+	if !set("starttls", "tls", "none")[e.Security] {
+		v.add("email.security", "must be starttls, tls or none")
+	}
+	if e.Port < 1 || e.Port > 65535 {
+		v.add("email.port", "must be 1-65535")
+	}
+	if e.Enabled {
+		if e.Host == "" {
+			v.add("email.host", "SMTP server required")
+		}
+		if !reEmail.MatchString(e.From) {
+			v.add("email.from", "valid sender address required")
+		}
+		if e.Password != "" && e.Username == "" {
+			v.add("email.username", "username required when a password is set")
 		}
 	}
 }

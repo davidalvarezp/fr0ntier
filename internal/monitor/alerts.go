@@ -6,22 +6,20 @@ package monitor
 
 import (
 	"bytes"
-	"crypto/tls"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
-	"net/smtp"
 	"net/url"
 	"os"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/davidalvarezp/fr0ntier/internal/config"
+	"github.com/davidalvarezp/fr0ntier/internal/mail"
 )
 
 // ActiveAlert is a firing or pending alert instance.
@@ -47,6 +45,7 @@ type Alerter struct {
 	events    func(Event)
 	log       *slog.Logger
 	host      string
+	mail      *mail.Server // system e-mail server (nil when disabled)
 }
 
 func NewAlerter(log *slog.Logger, events func(Event)) *Alerter {
@@ -59,6 +58,7 @@ func (a *Alerter) Configure(c *config.Config) {
 	defer a.mu.Unlock()
 	a.rules = c.Monitoring.Alerts
 	a.notifiers = map[string]config.Notifier{}
+	a.mail = SystemMail(c)
 	for _, n := range c.Monitoring.Notifiers {
 		a.notifiers[n.Name] = n
 	}
@@ -176,7 +176,10 @@ func (a *Alerter) Evaluate(samples []Sample, now time.Time) {
 			a.mu.Unlock()
 			if ok && nt.Enabled {
 				go func(nt config.Notifier, al ActiveAlert, state string) {
-					if err := Notify(nt, a.host, al, state); err != nil {
+					a.mu.Lock()
+					sys := a.mail
+					a.mu.Unlock()
+					if err := Notify(nt, sys, a.host, al, state); err != nil {
 						a.log.Warn("notification failed", "notifier", nt.Name, "err", err)
 					}
 				}(nt, n.al, n.state)
@@ -238,7 +241,18 @@ func postJSON(u string, v any, hdr map[string]string) error {
 }
 
 // Notify delivers one alert notification.
-func Notify(n config.Notifier, host string, al ActiveAlert, state string) error {
+// SystemMail returns the e-mail server of the configuration, if enabled.
+func SystemMail(c *config.Config) *mail.Server {
+	if c == nil || !c.Email.Enabled {
+		return nil
+	}
+	e := c.Email
+	return &mail.Server{Host: e.Host, Port: e.Port, Security: e.Security, Username: e.Username, Password: e.Password, From: e.From, FromName: e.FromName}
+}
+
+// Notify sends an alert through a notifier. E-mail notifiers without their
+// own SMTP server use the system e-mail server (sys).
+func Notify(n config.Notifier, sys *mail.Server, host string, al ActiveAlert, state string) error {
 	title, body := alertText(host, al, state)
 	switch n.Type {
 	case "webhook":
@@ -273,53 +287,39 @@ func Notify(n config.Notifier, host string, al ActiveAlert, state string) error 
 		u := "https://api.telegram.org/bot" + url.PathEscape(n.Token) + "/sendMessage"
 		return postJSON(u, map[string]string{"chat_id": n.ChatID, "text": body}, nil)
 	case "email":
-		return sendMail(n, title, body)
+		return sendMail(n, sys, title, body)
 	}
 	return fmt.Errorf("unknown notifier type %q", n.Type)
 }
 
-func sendMail(n config.Notifier, subject, body string) error {
-	port := n.SMTPPort
-	if port == 0 {
-		port = 587
+func sendMail(n config.Notifier, sys *mail.Server, subject, body string) error {
+	var srv mail.Server
+	switch {
+	case n.SMTPHost != "":
+		port := n.SMTPPort
+		if port == 0 {
+			port = 587
+		}
+		sec := "starttls"
+		if port == 465 {
+			sec = "tls"
+		} else if port == 25 && n.Username == "" {
+			sec = "none"
+		}
+		srv = mail.Server{Host: n.SMTPHost, Port: port, Security: sec, Username: n.Username, Password: n.Password, From: n.From}
+	case sys != nil:
+		srv = *sys
+		if n.From != "" {
+			srv.From = n.From
+		}
+	default:
+		return fmt.Errorf("no SMTP server: set one on the notifier or enable System > E-mail Server")
 	}
-	addr := net.JoinHostPort(n.SMTPHost, strconv.Itoa(port))
-	msg := []byte("From: " + n.From + "\r\nTo: " + n.To + "\r\nSubject: " + subject + "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + body + "\r\n")
-	var auth smtp.Auth
-	if n.Username != "" {
-		auth = smtp.PlainAuth("", n.Username, n.Password, n.SMTPHost)
+	var to []string
+	for _, t := range strings.Split(n.To, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			to = append(to, t)
+		}
 	}
-	to := strings.Split(n.To, ",")
-	if port == 465 {
-		conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: n.SMTPHost})
-		if err != nil {
-			return err
-		}
-		c, err := smtp.NewClient(conn, n.SMTPHost)
-		if err != nil {
-			return err
-		}
-		defer c.Close()
-		if auth != nil {
-			if err := c.Auth(auth); err != nil {
-				return err
-			}
-		}
-		if err := c.Mail(n.From); err != nil {
-			return err
-		}
-		for _, r := range to {
-			if err := c.Rcpt(strings.TrimSpace(r)); err != nil {
-				return err
-			}
-		}
-		w, err := c.Data()
-		if err != nil {
-			return err
-		}
-		w.Write(msg)
-		w.Close()
-		return c.Quit()
-	}
-	return smtp.SendMail(addr, auth, n.From, to, msg)
+	return mail.Send(context.Background(), srv, mail.Message{To: to, Subject: subject, Text: body})
 }

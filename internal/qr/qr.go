@@ -8,8 +8,12 @@
 package qr
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"strings"
 )
 
@@ -423,6 +427,31 @@ func (c *Code) SVG() string {
 	}
 	sb.WriteString(`"/></svg>`)
 	return sb.String()
+}
+
+// PNG renders the code as a black-on-white PNG with a 4-module quiet zone;
+// scale is the size of a module in pixels.
+func (c *Code) PNG(scale int) []byte {
+	if scale < 1 {
+		scale = 1
+	}
+	n := (c.Size + 8) * scale
+	img := image.NewPaletted(image.Rect(0, 0, n, n), color.Palette{color.White, color.Black})
+	for y := 0; y < c.Size; y++ {
+		for x := 0; x < c.Size; x++ {
+			if !c.mod[y][x] {
+				continue
+			}
+			for dy := 0; dy < scale; dy++ {
+				for dx := 0; dx < scale; dx++ {
+					img.SetColorIndex((x+4)*scale+dx, (y+4)*scale+dy, 1)
+				}
+			}
+		}
+	}
+	var b bytes.Buffer
+	_ = png.Encode(&b, img)
+	return b.Bytes()
 }
 
 // SVG is a convenience wrapper.

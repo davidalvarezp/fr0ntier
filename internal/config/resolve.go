@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // IfaceInfo is a unified view of every L3 interface the firewall knows about,
@@ -406,4 +407,55 @@ func (c *Config) IfaceIPv4(name string) netip.Addr {
 		}
 	}
 	return netip.Addr{}
+}
+
+// UserGroup returns a user group by name.
+func (c *Config) UserGroup(name string) *UserGroup {
+	for i := range c.UserGroups {
+		if c.UserGroups[i].Name == name {
+			return &c.UserGroups[i]
+		}
+	}
+	return nil
+}
+
+// User returns a user by name.
+func (c *Config) User(name string) *User {
+	for i := range c.Users {
+		if c.Users[i].Name == name {
+			return &c.Users[i]
+		}
+	}
+	return nil
+}
+
+// GroupSetName is the nftables set that holds the tunnel addresses of the
+// connected members of a user group.
+func GroupSetName(group string) string {
+	return "ug_" + strings.ReplaceAll(group, "-", "_")
+}
+
+// InGroups reports whether the user belongs to any of the groups (an empty
+// list means "every user").
+func (u *User) InGroups(groups []string) bool {
+	if len(groups) == 0 {
+		return true
+	}
+	for _, g := range groups {
+		for _, ug := range u.Groups {
+			if g == ug {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Expired reports whether the account expiry date has passed (local time).
+func (u *User) Expired(now time.Time) bool {
+	if u.Expires == "" {
+		return false
+	}
+	t, err := time.ParseInLocation("2006-01-02", u.Expires, now.Location())
+	return err == nil && !now.Before(t.AddDate(0, 0, 1))
 }

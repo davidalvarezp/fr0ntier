@@ -73,6 +73,13 @@ func (d *Dry) Run(ctx context.Context, name string, args ...string) ([]byte, err
 	return nil, nil
 }
 
+// Commands returns a copy of the recorded commands (safe for concurrent use).
+func (d *Dry) Commands() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]string{}, d.Cmd...)
+}
+
 // Has reports whether a binary is on PATH.
 func Has(bin string) bool {
 	_, err := exec.LookPath(bin)

@@ -51,6 +51,10 @@ var Sections = []Section{
 	{Path: "wireguard", CLI: "vpn wireguard", Key: "name", Collection: true, Title: "WireGuard"},
 	{Path: "openvpn", CLI: "vpn openvpn", Key: "name", Collection: true, Title: "OpenVPN"},
 	{Path: "ipsec", CLI: "vpn ipsec", Key: "name", Collection: true, Title: "IPsec"},
+	{Path: "users", CLI: "user local", Key: "name", Collection: true, Title: "Users"},
+	{Path: "user_groups", CLI: "user group", Key: "name", Collection: true, Title: "User groups"},
+	{Path: "authentication", CLI: "user setting", Title: "Authentication settings"},
+	{Path: "email", CLI: "system email-server", Title: "E-mail server"},
 	{Path: "monitoring", CLI: "monitoring settings", Title: "Monitoring"},
 	{Path: "monitoring.alerts", CLI: "monitoring alert", Key: "name", Collection: true, Title: "Alert rules"},
 	{Path: "monitoring.notifiers", CLI: "monitoring notifier", Key: "name", Collection: true, Title: "Notifiers"},
@@ -102,6 +106,7 @@ func Parse(b []byte) (*Config, error) {
 	if err := d.Decode(&c); err != nil {
 		return nil, err
 	}
+	upgrade(&c)
 	Normalize(&c)
 	return &c, nil
 }
@@ -444,6 +449,11 @@ func templateFor(path string) map[string]any {
 		set("cipher", "AES-256-GCM")
 		set("role", "vpn")
 		set("max_clients", 32)
+		set("auth", "certificate+password")
+		set("session_hours", 8)
+		set("push_dns", true)
+	case "users":
+		set("two_factor", "none")
 	case "ipsec":
 		set("ike_proposals", "aes256gcm16-prfsha384-ecp384,aes256-sha256-modp2048")
 		set("esp_proposals", "aes256gcm16-ecp384,aes256-sha256-modp2048")

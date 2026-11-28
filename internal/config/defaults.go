@@ -111,9 +111,13 @@ func Default() *Config {
 				Deny:  []string{},
 			},
 		},
-		WireGuard: []WGTunnel{},
-		OpenVPN:   []OpenVPN{},
-		IPsec:     []IPsec{},
+		WireGuard:  []WGTunnel{},
+		OpenVPN:    []OpenVPN{},
+		IPsec:      []IPsec{},
+		Users:      []User{},
+		UserGroups: []UserGroup{},
+		Auth:       DefaultAuth(),
+		Email:      EmailServer{Port: 587, Security: "starttls"},
 		Firewall: Firewall{
 			LogDefaultDeny:  true,
 			LogBackend:      "nflog",
@@ -145,6 +149,36 @@ func Default() *Config {
 		},
 	}
 	return c
+}
+
+// DefaultAuth returns the default remote-user authentication settings.
+func DefaultAuth() AuthSettings {
+	return AuthSettings{LockoutAttempts: 5, LockoutMinutes: 15, PasswordMinLength: 8, TOTPIssuer: "fr0ntier",
+		EmailCodeLength: 6, EmailCodeTTLSec: 300}
+}
+
+// upgrade brings configurations written by older releases to the current
+// schema. It is applied every time a configuration is parsed.
+func upgrade(c *Config) {
+	if c.Meta.Schema < 2 {
+		// 1.0: users, groups, authentication settings, e-mail server and
+		// OpenVPN user authentication. Existing servers keep certificate auth.
+		if c.Auth == (AuthSettings{}) {
+			c.Auth = DefaultAuth()
+		}
+		if c.Email.Port == 0 {
+			c.Email.Port, c.Email.Security = 587, "starttls"
+		}
+		for i := range c.OpenVPN {
+			if c.OpenVPN[i].Auth == "" {
+				c.OpenVPN[i].Auth = "certificate"
+			}
+			if c.OpenVPN[i].SessionHours == 0 {
+				c.OpenVPN[i].SessionHours = 8
+			}
+		}
+		c.Meta.Schema = 2
+	}
 }
 
 func DefaultAlerts() []Alert {

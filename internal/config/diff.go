@@ -26,7 +26,7 @@ type FieldChange struct {
 	New   string `json:"new"`
 }
 
-var secretFields = map[string]bool{"psk": true, "private_key": true, "preshared_key": true, "password": true, "token": true}
+var secretFields = map[string]bool{"psk": true, "private_key": true, "preshared_key": true, "password": true, "token": true, "totp_secret": true}
 
 func show(field string, v any) string {
 	if v == nil {
