@@ -5,7 +5,11 @@
 # 60 - systemd units, CLI helpers, MOTD.
 step "Services"
 
-install -m 0644 "$FR0NTIER_SRC"/packaging/systemd/*.service /etc/systemd/system/
+install -m 0644 "$FR0NTIER_SRC"/packaging/systemd/*.service "$FR0NTIER_SRC"/packaging/systemd/*.timer /etc/systemd/system/
+install -d -m 0755 /usr/lib/fr0ntier /etc/fr0ntier/nginx /etc/fr0ntier/acme
+install -m 0755 "$FR0NTIER_SRC/packaging/acme/acme-hook.sh" /usr/lib/fr0ntier/acme-hook.sh
+install -d -m 0755 /var/lib/fr0ntier/proxy /var/lib/fr0ntier/proxy/tmp /var/lib/fr0ntier/acme /var/lib/fr0ntier/acme/webroot /var/log/fr0ntier
+install -d -m 0700 /var/lib/fr0ntier/proxy/certs /var/lib/fr0ntier/acme/certs /var/lib/fr0ntier/acme/accounts
 install -m 0644 "$FR0NTIER_SRC/packaging/nftables/failsafe.nft" /usr/share/fr0ntier/failsafe.nft
 install -m 0755 "$FR0NTIER_SRC/packaging/misc/motd.sh" /etc/update-motd.d/90-fr0ntier 2>/dev/null || true
 install -m 0755 "$FR0NTIER_SRC/uninstall.sh" /usr/share/fr0ntier/uninstall.sh

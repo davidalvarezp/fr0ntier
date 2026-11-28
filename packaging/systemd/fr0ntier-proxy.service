@@ -1,0 +1,26 @@
+[Unit]
+Description=fr0ntier reverse proxy (nginx)
+Documentation=https://davidalvarezp.github.io/fr0ntier/features/reverse-proxy/
+After=network-online.target fr0ntier.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/install -d -m 0755 /var/lib/fr0ntier/proxy/tmp /var/lib/fr0ntier/acme/webroot/.well-known/acme-challenge /var/log/fr0ntier
+ExecStartPre=/usr/sbin/nginx -t -q -c /etc/fr0ntier/nginx/nginx.conf
+ExecStart=/usr/sbin/nginx -c /etc/fr0ntier/nginx/nginx.conf -g "daemon off; master_process on;"
+ExecReload=/usr/sbin/nginx -t -q -c /etc/fr0ntier/nginx/nginx.conf
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+KillSignal=SIGQUIT
+TimeoutStopSec=10
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=16384
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

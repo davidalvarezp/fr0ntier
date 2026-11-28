@@ -93,3 +93,10 @@ func TestSyslogCEF(t *testing.T) {
 		t.Fatal(l)
 	}
 }
+
+func TestParseProxyLog(t *testing.T) {
+	ev, ok := ParseProxyLog(`<190>Nov 29 00:21:00 nginx: {"site":"nas","host":"nas.example.org","client":"203.0.113.9","status":502,"bytes":0}`)
+	if !ok || ev.Stream() != "proxy" || ev["site"] != "nas" || ev["severity"] != "error" {
+		t.Fatalf("%v %v", ok, ev)
+	}
+}

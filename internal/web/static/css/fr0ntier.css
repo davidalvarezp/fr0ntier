@@ -382,3 +382,4 @@ pre.out { background: var(--bg); border: 1px solid var(--border); border-radius:
 .badge.ident::before { display: none; }
 .mt-xs { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; }
 .small { font-size: 11.5px; }
+.mb { margin-bottom: 12px; }

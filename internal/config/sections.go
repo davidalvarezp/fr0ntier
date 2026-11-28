@@ -55,6 +55,8 @@ var Sections = []Section{
 	{Path: "user_groups", CLI: "user group", Key: "name", Collection: true, Title: "User groups"},
 	{Path: "authentication", CLI: "user setting", Title: "Authentication settings"},
 	{Path: "email", CLI: "system email-server", Title: "E-mail server"},
+	{Path: "proxy.settings", CLI: "system reverse-proxy", Title: "Reverse proxy"},
+	{Path: "proxy.hosts", CLI: "firewall proxy-host", Key: "name", Collection: true, Title: "Proxy hosts"},
 	{Path: "monitoring", CLI: "monitoring settings", Title: "Monitoring"},
 	{Path: "monitoring.alerts", CLI: "monitoring alert", Key: "name", Collection: true, Title: "Alert rules"},
 	{Path: "monitoring.notifiers", CLI: "monitoring notifier", Key: "name", Collection: true, Title: "Notifiers"},
@@ -454,6 +456,15 @@ func templateFor(path string) map[string]any {
 		set("push_dns", true)
 	case "users":
 		set("two_factor", "none")
+	case "proxy.hosts":
+		set("tls", "acme")
+		set("balance", "round_robin")
+		set("force_https", true)
+		set("hsts", true)
+		set("http2", true)
+		set("websockets", true)
+		set("max_body_mb", 100)
+		set("timeout_sec", 60)
 	case "ipsec":
 		set("ike_proposals", "aes256gcm16-prfsha384-ecp384,aes256-sha256-modp2048")
 		set("esp_proposals", "aes256gcm16-ecp384,aes256-sha256-modp2048")

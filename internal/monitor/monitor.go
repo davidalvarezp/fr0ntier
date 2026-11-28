@@ -187,6 +187,7 @@ func (m *Monitor) Leases() []Lease {
 func (m *Monitor) Start(ctx context.Context) {
 	go m.loop(ctx)
 	go m.tailDNS(ctx)
+	go m.runProxyLog(ctx, m.p.Real("/run/fr0ntier/proxy-log.sock"))
 }
 
 func (m *Monitor) loop(ctx context.Context) {

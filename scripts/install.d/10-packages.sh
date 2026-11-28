@@ -9,6 +9,7 @@ PKGS=(
   nftables iproute2 iputils-ping traceroute tcpdump conntrack ethtool iw
   dnsmasq-base wireguard-tools openvpn strongswan-swanctl charon-systemd
   hostapd wpasupplicant chrony ca-certificates curl smartmontools
+  nginx dehydrated
   openssh-server kmod procps less nano
 )
 if [[ "$FR0NTIER_SKIP_PKGS" == 1 ]]; then
@@ -26,7 +27,7 @@ else
 fi
 
 # Services shipped by those packages are driven by fr0ntier's own units.
-for svc in hostapd.service openvpn.service dnsmasq.service wpa_supplicant.service; do
+for svc in hostapd.service openvpn.service dnsmasq.service wpa_supplicant.service nginx.service; do
   if systemctl list-unit-files "$svc" >/dev/null 2>&1; then
     remember_service "$svc"
     try systemctl disable --now "$svc"

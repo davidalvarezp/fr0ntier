@@ -216,6 +216,7 @@ func (s *Server) routes() http.Handler {
 	s.systemRoutes(mux)
 	s.monitorRoutes(mux)
 	s.vpnRoutes(mux)
+	s.proxyRoutes(mux)
 	mux.HandleFunc("GET /api/v1/terminal", s.authed("read", s.terminal))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, fmt.Errorf("no such endpoint: %s %s", r.Method, r.URL.Path))

@@ -118,6 +118,7 @@ func Default() *Config {
 		UserGroups: []UserGroup{},
 		Auth:       DefaultAuth(),
 		Email:      EmailServer{Port: 587, Security: "starttls"},
+		Proxy:      ReverseProxy{Settings: DefaultProxySettings(), Hosts: []ProxyHost{}},
 		Firewall: Firewall{
 			LogDefaultDeny:  true,
 			LogBackend:      "nflog",
@@ -151,6 +152,11 @@ func Default() *Config {
 	return c
 }
 
+// DefaultProxySettings returns the default reverse proxy settings.
+func DefaultProxySettings() ProxySettings {
+	return ProxySettings{Interfaces: []string{}, HTTPPort: 80, HTTPSPort: 443}
+}
+
 // DefaultAuth returns the default remote-user authentication settings.
 func DefaultAuth() AuthSettings {
 	return AuthSettings{LockoutAttempts: 5, LockoutMinutes: 15, PasswordMinLength: 8, TOTPIssuer: "fr0ntier",
@@ -168,6 +174,9 @@ func upgrade(c *Config) {
 		}
 		if c.Email.Port == 0 {
 			c.Email.Port, c.Email.Security = 587, "starttls"
+		}
+		if c.Proxy.Settings.HTTPPort == 0 {
+			c.Proxy.Settings = DefaultProxySettings()
 		}
 		for i := range c.OpenVPN {
 			if c.OpenVPN[i].Auth == "" {

@@ -464,6 +464,17 @@ func renderNftables(c *config.Config, env Env, b *Bundle) error {
 		add(&in, `udp dport { 500, 4500 } accept comment "fr:in:ipsec"`)
 		add(&in, `meta l4proto esp accept comment "fr:in:ipsec"`)
 	}
+	if ps := c.Proxy.Settings; ps.Enabled {
+		hosts := 0
+		for _, h := range c.Proxy.Hosts {
+			if h.Enabled {
+				hosts++
+			}
+		}
+		if ifs, anyIf, err := c.ResolveIntfs(ps.Interfaces); err == nil && hosts > 0 && (anyIf || len(ifs) > 0) {
+			add(&in, ifaceMatch("iif", ifs, anyIf)+fmt.Sprintf("tcp dport { %d, %d } accept comment \"fr:in:proxy\"", ps.HTTPPort, ps.HTTPSPort))
+		}
+	}
 	if fw.LogDefaultDeny {
 		add(&in, n.limit()+n.logStmt("fr:in:default:deny"))
 	}

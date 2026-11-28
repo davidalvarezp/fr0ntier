@@ -5,7 +5,11 @@
 package config
 
 import (
+	"crypto/rand"
+	"crypto/sha1"
+	"encoding/base64"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/davidalvarezp/fr0ntier/internal/auth"
@@ -48,7 +52,26 @@ func Prepare(old, nc *Config) Errors {
 			u.TOTPSecret = auth.NewTOTPSecret()
 		}
 	}
+	for i := range nc.Proxy.Hosts {
+		h := &nc.Proxy.Hosts[i]
+		for j, e := range h.BasicAuth {
+			user, pw, ok := strings.Cut(e, ":")
+			if !ok || user == "" || pw == "" || strings.HasPrefix(pw, "{SSHA}") {
+				continue
+			}
+			h.BasicAuth[j] = user + ":" + SSHA(pw)
+		}
+	}
 	return errs
+}
+
+// SSHA hashes a password with salted SHA-1 in the RFC 2307 form understood by
+// nginx auth_basic ("{SSHA}base64(sha1(pw+salt)+salt)").
+func SSHA(pw string) string {
+	salt := make([]byte, 8)
+	_, _ = rand.Read(salt)
+	h := sha1.Sum(append([]byte(pw), salt...))
+	return "{SSHA}" + base64.StdEncoding.EncodeToString(append(h[:], salt...))
 }
 
 // RedactUsers blanks password hashes and authenticator secrets before users

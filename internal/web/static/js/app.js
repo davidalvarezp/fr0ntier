@@ -10,6 +10,7 @@ import * as net from './pages/network.js';
 import * as pol from './pages/policy.js';
 import * as vpn from './pages/vpn.js';
 import * as usr from './pages/users.js';
+import * as prx from './pages/proxy.js';
 import * as mon from './pages/monitor.js';
 import * as sys from './pages/system.js';
 
@@ -17,7 +18,7 @@ const NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', path: '/dashboard' },
   { id: 'network', label: 'Network', icon: 'network', items: [
     ['/network/interfaces', 'Interfaces'], ['/network/zones', 'Zones'], ['/network/routes', 'Static Routes'],
-    ['/network/dhcp', 'DHCP Server'], ['/network/dns', 'DNS Server'], ['/network/dns-filter', 'DNS Filtering']] },
+    ['/network/dhcp', 'DHCP Server'], ['/network/dns', 'DNS Server'], ['/network/dns-filter', 'DNS Filtering'], ['/network/proxy', 'Reverse Proxy']] },
   { id: 'policy', label: 'Policy & Objects', icon: 'shield', items: [
     ['/policy/firewall', 'Firewall Policy'], ['/policy/dnat', 'Port Forwarding'], ['/policy/snat', 'Source NAT'],
     ['/policy/addresses', 'Addresses'], ['/policy/address-groups', 'Address Groups'], ['/policy/services', 'Services'],
@@ -37,7 +38,7 @@ const NAV = [
 function registerRoutes() {
   route('/dashboard', dash.dashboard);
   route('/network/interfaces', net.interfaces); route('/network/zones', net.zones); route('/network/routes', net.routes);
-  route('/network/dhcp', net.dhcp); route('/network/dns', net.dnsServer); route('/network/dns-filter', net.dnsFilter);
+  route('/network/dhcp', net.dhcp); route('/network/dns', net.dnsServer); route('/network/dns-filter', net.dnsFilter); route('/network/proxy', prx.reverseProxy);
   route('/policy/firewall', pol.policies); route('/policy/dnat', pol.dnat); route('/policy/snat', pol.snat);
   route('/policy/addresses', pol.addresses); route('/policy/address-groups', pol.addressGroups); route('/policy/services', pol.services);
   route('/policy/service-groups', pol.serviceGroups); route('/policy/schedules', pol.schedules); route('/policy/lookup', pol.lookup); route('/policy/analyzer', pol.analyzer);

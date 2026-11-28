@@ -1,0 +1,15 @@
+[Unit]
+Description=fr0ntier reverse proxy certificates (Let's Encrypt via dehydrated)
+Documentation=https://davidalvarezp.github.io/fr0ntier/features/reverse-proxy/
+After=network-online.target fr0ntier-proxy.service
+Wants=network-online.target
+ConditionPathExists=/etc/fr0ntier/acme/config
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/install -d -m 0700 /var/lib/fr0ntier/acme/accounts /var/lib/fr0ntier/acme/certs
+ExecStartPre=/usr/bin/install -d -m 0755 /var/lib/fr0ntier/acme/webroot/.well-known/acme-challenge
+ExecStartPre=-/usr/bin/dehydrated --register --accept-terms --config /etc/fr0ntier/acme/config
+ExecStart=/usr/bin/dehydrated --cron --keep-going --config /etc/fr0ntier/acme/config
+ExecStartPost=-/usr/bin/dehydrated --cleanup --config /etc/fr0ntier/acme/config
+Nice=10

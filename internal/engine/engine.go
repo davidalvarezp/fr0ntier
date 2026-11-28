@@ -74,6 +74,7 @@ type Engine struct {
 	P       *paths.Paths
 	Run     sysx.Runner
 	PKI     *render.PKI
+	Certs   *render.ProxyCerts
 	Log     *slog.Logger
 	pending *Pending
 	timer   *time.Timer
@@ -85,7 +86,9 @@ type Engine struct {
 }
 
 func New(store *config.Store, p *paths.Paths, run sysx.Runner, log *slog.Logger) *Engine {
-	return &Engine{Store: store, P: p, Run: run, Log: log, PKI: &render.PKI{Dir: p.StateFile("pki")}, ConfirmUnit: time.Minute}
+	return &Engine{Store: store, P: p, Run: run, Log: log, PKI: &render.PKI{Dir: p.StateFile("pki")},
+		Certs:       &render.ProxyCerts{Dir: p.Real(render.ProxyCertDir), ACMEDir: p.Real(render.ACMEDir + "/certs")},
+		ConfirmUnit: time.Minute}
 }
 
 // OnApply registers a hook executed after every successful apply.
@@ -102,8 +105,9 @@ func (e *Engine) event(kind string, f map[string]any) {
 
 func (e *Engine) env() render.Env {
 	return render.Env{
-		P:   e.P,
-		PKI: e.PKI,
+		P:     e.P,
+		PKI:   e.PKI,
+		Certs: e.Certs,
 		LinkExists: func(n string) bool {
 			if e.Run.DryRun() {
 				return true
@@ -252,6 +256,23 @@ func (e *Engine) precheck(b *render.Bundle) error {
 					return fmt.Errorf("nftables rejected the ruleset: %s", strings.TrimSpace(string(out)))
 				}
 			}
+		case render.NginxConf:
+			if sysx.Has("nginx") {
+				t := filepath.Join(tmp, "nginx.conf")
+				// htpasswd files are referenced by absolute path: test against the new ones
+				conf := string(f.Content)
+				for _, x := range b.Files {
+					if strings.HasPrefix(x.Path, "/etc/fr0ntier/nginx/htpasswd-") {
+						hp := filepath.Join(tmp, filepath.Base(x.Path))
+						_ = os.WriteFile(hp, x.Content, 0o644)
+						conf = strings.ReplaceAll(conf, x.Path, hp)
+					}
+				}
+				_ = os.WriteFile(t, []byte(conf), 0o600)
+				if out, err := e.Run.Run(context.Background(), "nginx", "-t", "-q", "-c", t); err != nil {
+					return fmt.Errorf("nginx rejected the reverse proxy configuration: %s", strings.TrimSpace(string(out)))
+				}
+			}
 		case "/etc/fr0ntier/dnsmasq.conf":
 			if sysx.Has("dnsmasq") {
 				t := filepath.Join(tmp, "dnsmasq.conf")
@@ -265,7 +286,7 @@ func (e *Engine) precheck(b *render.Bundle) error {
 	return nil
 }
 
-var groupOrder = []string{"sysctl", "links", "nftables", "networkd", "fastpath", "dhcp", "dns", "wifi:", "openvpn:", "ipsec", "chrony", "ssh", "system"}
+var groupOrder = []string{"sysctl", "links", "nftables", "networkd", "fastpath", "dhcp", "dns", "wifi:", "openvpn:", "ipsec", "proxy", "acme", "chrony", "ssh", "system"}
 
 func groupRank(g string) int {
 	for i, p := range groupOrder {
@@ -386,6 +407,15 @@ func (e *Engine) apply(c *config.Config, force bool) (*render.Bundle, []string, 
 		case g == "ipsec":
 			e.units(b, g)
 			_ = e.run("swanctl", "--load-all", "--noprompt")
+			continue
+		case g == "acme":
+			e.units(b, g)
+			// request new or changed certificates right away (the timer renews)
+			for _, u := range b.Units {
+				if u.Name == "fr0ntier-acme.timer" && u.Active {
+					_ = e.run("systemctl", "start", "--no-block", "fr0ntier-acme.service")
+				}
+			}
 			continue
 		}
 		e.units(b, g)

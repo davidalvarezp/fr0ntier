@@ -5,6 +5,7 @@
 package render
 
 import (
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -160,4 +161,84 @@ func TestOpenVPNPKI(t *testing.T) {
 	if !strings.Contains(string(idx), `"revoked": true`) {
 		t.Fatalf("client not revoked: %s", idx)
 	}
+}
+
+func TestRangeCIDRs(t *testing.T) {
+	got := strings.Join(rangeCIDRs(netip.MustParseAddr("192.168.10.20"), netip.MustParseAddr("192.168.10.29")), ",")
+	if got != "192.168.10.20/30,192.168.10.24/30,192.168.10.28/31" {
+		t.Fatalf("got %s", got)
+	}
+	if got := strings.Join(rangeCIDRs(netip.MustParseAddr("10.0.0.0"), netip.MustParseAddr("10.0.0.255")), ","); got != "10.0.0.0/24" {
+		t.Fatalf("got %s", got)
+	}
+}
+
+func TestReverseProxy(t *testing.T) {
+	c := fullConfig(t)
+	certPEM, keyPEM := selfSignedPEM(t, "files.example.org")
+	c.Addresses = append(c.Addresses, config.Address{Name: "printers", Type: "range", Value: "192.168.10.20-192.168.10.29"})
+	c.Proxy.Settings = config.ProxySettings{Enabled: true, Interfaces: []string{"WAN"}, HTTPPort: 80, HTTPSPort: 443, ACMEEmail: "admin@example.org"}
+	c.Proxy.Hosts = []config.ProxyHost{
+		{Name: "nas", Enabled: true, Domains: []string{"nas.example.org"}, Upstreams: []string{"https://192.168.10.5:5001"}, Balance: "round_robin", TLS: "acme",
+			ForceHTTPS: true, HSTS: true, HTTP2: true, WebSockets: true, AllowFrom: []string{"printers", "203.0.113.0/24"}, BasicAuth: []string{"ana:Secret-1"},
+			MaxBodyMB: 100, TimeoutSec: 60, Headers: []string{"X-Frame-Options: SAMEORIGIN"}},
+		{Name: "files", Enabled: true, Domains: []string{"files.example.org"}, Upstreams: []string{"http://192.168.10.6", "http://192.168.10.7:8080"}, Balance: "least_conn",
+			TLS: "custom", Certificate: certPEM, PrivateKey: keyPEM, MaxBodyMB: 0, TimeoutSec: 30},
+		{Name: "plain", Enabled: true, Domains: []string{"plain.example.org"}, Upstreams: []string{"http://192.168.10.8:3000"}, Balance: "ip_hash", TLS: "none", TimeoutSec: 30},
+	}
+	if errs := config.Prepare(nil, c); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	if errs := config.Validate(c); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	certs := &ProxyCerts{Dir: t.TempDir(), ACMEDir: t.TempDir()}
+	b, err := All(c, Env{PKI: &PKI{Dir: t.TempDir()}, Certs: certs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range b.Files {
+		files[f.Path] = string(f.Content)
+	}
+	ng := files[NginxConf]
+	if os.Getenv("DUMP_NGINX") != "" {
+		os.WriteFile(os.Getenv("DUMP_NGINX"), []byte(ng), 0o644)
+	}
+	for _, want := range []string{"upstream up_nas {", "server 192.168.10.5:5001", "proxy_pass https://up_nas;", "http2 on;", "return 301 https://$host$request_uri;",
+		"allow 192.168.10.20/30;", "allow 203.0.113.0/24;", "deny all;", "auth_basic_user_file /etc/fr0ntier/nginx/htpasswd-nas;", `add_header Strict-Transport-Security "max-age=31536000" always;`,
+		`add_header X-Frame-Options "SAMEORIGIN" always;`, "least_conn;", "server 192.168.10.6:80", "client_max_body_size 0m;", "ip_hash;", "ssl_reject_handshake on;", "# certificate "} {
+		if !strings.Contains(ng, want) {
+			t.Errorf("nginx.conf lacks %q", want)
+		}
+	}
+	if strings.Count(ng, "server_name plain.example.org;") != 1 {
+		t.Error("a host without TLS must only have an HTTP server")
+	}
+	if ht := files["/etc/fr0ntier/nginx/htpasswd-nas"]; !strings.HasPrefix(ht, "ana:{SSHA}") {
+		t.Errorf("htpasswd %q", ht)
+	}
+	if !strings.Contains(files[ACMEDomains], "nas.example.org > nas") || strings.Contains(files[ACMEDomains], "files") {
+		t.Errorf("domains.txt:\n%s", files[ACMEDomains])
+	}
+	if !strings.Contains(files["/etc/fr0ntier/nftables.nft"], `tcp dport { 80, 443 } accept comment "fr:in:proxy"`) {
+		t.Error("proxy ports not opened")
+	}
+	st := certs.Status(c)
+	if len(st) != 3 || !st[0].Pending || !st[0].SelfSigned || st[1].SelfSigned == false && st[1].Subject != "files.example.org" || st[2].TLS != "none" {
+		t.Fatalf("status %+v", st)
+	}
+	if !st[1].Covers || st[1].Pending {
+		t.Fatalf("custom certificate status %+v", st[1])
+	}
+}
+
+func selfSignedPEM(t *testing.T, host string) (string, string) {
+	dir := t.TempDir()
+	if err := writeSelfSigned(filepath.Join(dir, "c.pem"), filepath.Join(dir, "k.pem"), []string{host}); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := os.ReadFile(filepath.Join(dir, "c.pem"))
+	k, _ := os.ReadFile(filepath.Join(dir, "k.pem"))
+	return string(c), string(k)
 }

@@ -34,6 +34,7 @@ type Config struct {
 	UserGroups    []UserGroup    `json:"user_groups"`
 	Auth          AuthSettings   `json:"authentication"`
 	Email         EmailServer    `json:"email"`
+	Proxy         ReverseProxy   `json:"proxy"`
 	Firewall      Firewall       `json:"firewall"`
 	Monitoring    Monitoring     `json:"monitoring"`
 }
@@ -434,6 +435,48 @@ type EmailServer struct {
 	Password string `json:"password"`
 	From     string `json:"from"`
 	FromName string `json:"from_name"`
+}
+
+// ---------------------------------------------------------------- reverse proxy
+
+// ReverseProxy publishes internal web services by host name through nginx,
+// with automatic Let's Encrypt certificates.
+type ReverseProxy struct {
+	Settings ProxySettings `json:"settings"`
+	Hosts    []ProxyHost   `json:"hosts"`
+}
+
+type ProxySettings struct {
+	Enabled     bool     `json:"enabled"`
+	Interfaces  []string `json:"interfaces"` // interfaces / zones where the proxy ports are opened
+	HTTPPort    int      `json:"http_port"`
+	HTTPSPort   int      `json:"https_port"`
+	ACMEEmail   string   `json:"acme_email"`
+	ACMEStaging bool     `json:"acme_staging"`
+}
+
+// ProxyHost is one published site.
+type ProxyHost struct {
+	Name        string   `json:"name"`
+	Enabled     bool     `json:"enabled"`
+	Domains     []string `json:"domains"`
+	Upstreams   []string `json:"upstreams"` // http://192.168.10.5:8080, https://nas.lan:5001
+	Balance     string   `json:"balance"`   // round_robin, least_conn, ip_hash
+	TLS         string   `json:"tls"`       // acme, self_signed, custom, none
+	Certificate string   `json:"certificate"`
+	PrivateKey  string   `json:"private_key"`
+	ForceHTTPS  bool     `json:"force_https"`
+	HSTS        bool     `json:"hsts"`
+	HTTP2       bool     `json:"http2"`
+	WebSockets  bool     `json:"websockets"`
+	VerifyTLS   bool     `json:"verify_upstream_tls"`
+	AllowFrom   []string `json:"allow_from"` // addresses allowed to connect; empty = anyone
+	BasicAuth   []string `json:"basic_auth"` // user:password (password hashed when saved)
+	MaxBodyMB   int      `json:"max_body_mb"`
+	TimeoutSec  int      `json:"timeout_sec"`
+	Headers     []string `json:"headers"` // extra response headers "Name: value"
+	Advanced    string   `json:"advanced"`
+	Description string   `json:"description"`
 }
 
 // ---------------------------------------------------------------- firewall settings

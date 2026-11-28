@@ -5,6 +5,8 @@
 package config
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"fmt"
 	"net"
@@ -87,6 +89,7 @@ func Validate(c *Config) Errors {
 	v.dns()
 	v.vpn()
 	v.users()
+	v.proxy()
 	v.firewall()
 	v.monitoring()
 	return v.errs
@@ -931,6 +934,149 @@ func (v *validator) users() {
 	}
 }
 
+func (v *validator) proxy() {
+	ps := v.c.Proxy.Settings
+	if ps.HTTPPort < 1 || ps.HTTPPort > 65535 || ps.HTTPSPort < 1 || ps.HTTPSPort > 65535 || ps.HTTPPort == ps.HTTPSPort {
+		v.add("proxy.settings.http_port", "HTTP and HTTPS ports must be different and in 1-65535")
+	}
+	if ps.Enabled {
+		for _, p := range []int{ps.HTTPPort, ps.HTTPSPort} {
+			if p == v.c.System.Admin.HTTPSPort {
+				v.add("proxy.settings.https_port", "port %d is used by the administration interface", p)
+			}
+		}
+		if len(ps.Interfaces) == 0 {
+			v.add("proxy.settings.interfaces", "choose the interfaces or zones where the proxy listens")
+		}
+		if _, _, err := v.c.ResolveIntfs(ps.Interfaces); err != nil && len(ps.Interfaces) > 0 {
+			v.add("proxy.settings.interfaces", "%v", err)
+		}
+		for i, d := range v.c.NAT.DNAT {
+			if !d.Enabled || d.Protocol == "udp" {
+				continue
+			}
+			for _, p := range []int{ps.HTTPPort, ps.HTTPSPort} {
+				if pr, err := ParsePorts(d.ExtPort); err == nil {
+					for _, r := range pr {
+						if p >= r.Lo && p <= r.Hi && sharesIntf(v.c, d.InIntf, ps.Interfaces) {
+							v.add(fmt.Sprintf("nat.dnat[%d].ext_port", i), "port %d is used by the reverse proxy on the same interface", p)
+						}
+					}
+				}
+			}
+		}
+	}
+	if ps.ACMEEmail != "" && !reEmail.MatchString(ps.ACMEEmail) {
+		v.add("proxy.settings.acme_email", "invalid e-mail address")
+	}
+	names := map[string]bool{}
+	domains := map[string]string{}
+	for i, h := range v.c.Proxy.Hosts {
+		p := fmt.Sprintf("proxy.hosts[%d]", i)
+		if !reHostname.MatchString(h.Name) || len(h.Name) > 40 {
+			v.add(p+".name", "lowercase letters, digits and '-' (max 40)")
+		}
+		if names[h.Name] {
+			v.add(p+".name", "duplicate proxy host %q", h.Name)
+		}
+		names[h.Name] = true
+		if len(h.Domains) == 0 {
+			v.add(p+".domains", "at least one domain name required")
+		}
+		for _, d := range h.Domains {
+			ld := strings.ToLower(strings.TrimSuffix(d, "."))
+			if !reFQDN.MatchString(ld) || !strings.Contains(ld, ".") {
+				v.add(p+".domains", "invalid domain name %q", d)
+			}
+			if strings.HasPrefix(ld, "*.") && h.TLS == "acme" {
+				v.add(p+".domains", "wildcard %q needs a custom or self-signed certificate (Let's Encrypt HTTP validation cannot issue wildcards)", d)
+			}
+			if o, dup := domains[ld]; dup && o != h.Name {
+				v.add(p+".domains", "%q is already published by %q", d, o)
+			}
+			domains[ld] = h.Name
+		}
+		if len(h.Upstreams) == 0 {
+			v.add(p+".upstreams", "at least one upstream server required")
+		}
+		scheme := ""
+		for _, u := range h.Upstreams {
+			pu, err := url.Parse(u)
+			if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || (pu.Path != "" && pu.Path != "/") || pu.RawQuery != "" {
+				v.add(p+".upstreams", "%q must be http(s)://host[:port]", u)
+				continue
+			}
+			if scheme != "" && pu.Scheme != scheme {
+				v.add(p+".upstreams", "all upstreams must use the same scheme")
+			}
+			scheme = pu.Scheme
+		}
+		if !set("round_robin", "least_conn", "ip_hash")[h.Balance] {
+			v.add(p+".balance", "must be round_robin, least_conn or ip_hash")
+		}
+		switch h.TLS {
+		case "acme":
+			if ps.ACMEEmail == "" && h.Enabled {
+				v.add("proxy.settings.acme_email", "an e-mail address is required for Let's Encrypt")
+			}
+		case "self_signed", "none":
+		case "custom":
+			if _, err := tlsPair(h.Certificate, h.PrivateKey); err != nil {
+				v.add(p+".certificate", "%v", err)
+			}
+		default:
+			v.add(p+".tls", "must be acme, self_signed, custom or none")
+		}
+		if h.TLS == "none" && h.ForceHTTPS {
+			v.add(p+".force_https", "cannot redirect to HTTPS without a certificate")
+		}
+		if _, err := v.c.ResolveAddrs(h.AllowFrom); err != nil && len(h.AllowFrom) > 0 {
+			v.add(p+".allow_from", "%v", err)
+		}
+		for _, e := range h.BasicAuth {
+			u, pw, ok := strings.Cut(e, ":")
+			if !ok || !reUserName.MatchString(u) || pw == "" {
+				v.add(p+".basic_auth", "entries must be user:password")
+			}
+		}
+		if h.MaxBodyMB < 0 || h.MaxBodyMB > 10240 {
+			v.add(p+".max_body_mb", "must be 0-10240 (0 = unlimited)")
+		}
+		if h.TimeoutSec < 1 || h.TimeoutSec > 3600 {
+			v.add(p+".timeout_sec", "must be 1-3600")
+		}
+		for _, x := range h.Headers {
+			n, val, ok := strings.Cut(x, ":")
+			if !ok || !regexp.MustCompile(`^[A-Za-z0-9-]+$`).MatchString(strings.TrimSpace(n)) || strings.TrimSpace(val) == "" || strings.ContainsAny(val, "\"\n;{}") {
+				v.add(p+".headers", "headers must be \"Name: value\" (no quotes, ';' or braces)")
+			}
+		}
+		if strings.Count(h.Advanced, "{") != strings.Count(h.Advanced, "}") {
+			v.add(p+".advanced", "unbalanced braces")
+		}
+	}
+}
+
+// sharesIntf reports whether two interface/zone lists overlap ("any" overlaps everything).
+func sharesIntf(c *Config, a, b []string) bool {
+	ra, anyA, err1 := c.ResolveIntfs(a)
+	rb, anyB, err2 := c.ResolveIntfs(b)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	if anyA || anyB {
+		return true
+	}
+	for _, x := range ra {
+		for _, y := range rb {
+			if x == y {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (v *validator) firewall() {
 	f := v.c.Firewall
 	if !set("nflog", "kmsg")[f.LogBackend] {
@@ -1026,4 +1172,16 @@ func (v *validator) monitoring() {
 			v.add(p+".type", "unknown exporter type")
 		}
 	}
+}
+
+// tlsPair checks that a PEM certificate chain and private key belong together.
+func tlsPair(certPEM, keyPEM string) (*x509.Certificate, error) {
+	if strings.TrimSpace(certPEM) == "" || strings.TrimSpace(keyPEM) == "" {
+		return nil, fmt.Errorf("paste the PEM certificate (with its chain) and the private key")
+	}
+	kp, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
+	if err != nil {
+		return nil, fmt.Errorf("certificate and key do not match or are invalid: %v", err)
+	}
+	return x509.ParseCertificate(kp.Certificate[0])
 }
