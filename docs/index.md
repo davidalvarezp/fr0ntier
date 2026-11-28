@@ -77,4 +77,4 @@ written by **dap** — [davidalvarezp.com](https://davidalvarezp.com).
 
 Website: [davidalvarezp.com/fr0ntier](https://davidalvarezp.com/fr0ntier) ·
 Source: [github.com/davidalvarezp/fr0ntier](https://github.com/davidalvarezp/fr0ntier) ·
-Documentation: [davidalvarezp.github.io/fr0ntier](https://davidalvarezp.github.io/fr0ntier)
+Documentation: [davidalvarezp.com/fr0ntier/docs](https://davidalvarezp.com/fr0ntier/docs)

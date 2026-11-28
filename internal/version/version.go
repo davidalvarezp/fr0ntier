@@ -22,7 +22,7 @@ const (
 	AuthorHost = "davidalvarezp.com" // plain-text form used by text interfaces
 	Email      = "mail@davidalvarezp.com"
 	Website    = "https://davidalvarezp.com/fr0ntier"
-	Docs       = "https://davidalvarezp.github.io/fr0ntier"
+	Docs       = "https://davidalvarezp.com/fr0ntier/docs"
 	Repo       = "https://github.com/davidalvarezp/fr0ntier"
 	License    = "AGPL-3.0-only"
 )

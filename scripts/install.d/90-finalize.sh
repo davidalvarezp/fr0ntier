@@ -19,7 +19,7 @@ cat <<EOS
   Password:               ${C_B}${FR0NTIER_ADMIN_PASS}${C_0}   (saved in /root/fr0ntier-credentials.txt)
 
   Console tools:  fr0ntier cli · fr0ntier console (rescue menu) · fr0ntier passwd admin
-  Documentation:  https://davidalvarezp.github.io/fr0ntier/
+  Documentation:  https://davidalvarezp.com/fr0ntier/docs/
 
   ${C_Y}A reboot is required${C_0}: ports get their fr0ntier names (port1, port2, wifi1…),
   networking moves to systemd-networkd and the firewall loads at boot.

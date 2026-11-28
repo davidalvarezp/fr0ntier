@@ -8,7 +8,7 @@ All notable changes to fr0ntier are documented here. The format follows
 
 First stable release. The project is renamed from *Vixia* to **fr0ntier**.
 
-Website: https://davidalvarezp.com/fr0ntier · Documentation: https://davidalvarezp.github.io/fr0ntier ·
+Website: https://davidalvarezp.com/fr0ntier · Documentation: https://davidalvarezp.com/fr0ntier/docs ·
 Source: https://github.com/davidalvarezp/fr0ntier
 
 ### Added

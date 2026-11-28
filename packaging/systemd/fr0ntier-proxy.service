@@ -1,6 +1,6 @@
 [Unit]
 Description=fr0ntier reverse proxy (nginx)
-Documentation=https://davidalvarezp.github.io/fr0ntier/features/reverse-proxy/
+Documentation=https://davidalvarezp.com/fr0ntier/docs/features/reverse-proxy/
 After=network-online.target fr0ntier.service
 Wants=network-online.target
 

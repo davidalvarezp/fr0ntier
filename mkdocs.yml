@@ -1,7 +1,7 @@
 site_name: fr0ntier
 site_description: Lightweight next-generation firewall for ARM - Raspberry Pi, ARM boards and mini-PCs
 site_author: dap
-site_url: https://davidalvarezp.github.io/fr0ntier/
+site_url: https://davidalvarezp.com/fr0ntier/docs/
 repo_url: https://github.com/davidalvarezp/fr0ntier
 repo_name: davidalvarezp/fr0ntier
 edit_uri: edit/main/docs/

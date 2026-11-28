@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://davidalvarezp.com/fr0ntier">Website</a> ·
-  <a href="https://davidalvarezp.github.io/fr0ntier">Documentation</a> ·
+  <a href="https://davidalvarezp.com/fr0ntier/docs">Documentation</a> ·
   <a href="https://github.com/davidalvarezp/fr0ntier/releases">Releases</a>
 </p>
 
@@ -119,7 +119,7 @@ flowchart LR
 ```
 
 Everything is Go (standard library only, no cgo) and Bash. See the
-[documentation](https://davidalvarezp.github.io/fr0ntier/) for the full architecture,
+[documentation](https://davidalvarezp.com/fr0ntier/docs/) for the full architecture,
 configuration reference, CLI reference and step-by-step guides.
 
 ## Development
@@ -152,4 +152,4 @@ source code available to them (AGPL §13).
 **dap** — [davidalvarezp.com](https://davidalvarezp.com) — [mail@davidalvarezp.com](mailto:mail@davidalvarezp.com) — [github.com/davidalvarezp](https://github.com/davidalvarezp)
 
 Project website: [davidalvarezp.com/fr0ntier](https://davidalvarezp.com/fr0ntier) ·
-Documentation: [davidalvarezp.github.io/fr0ntier](https://davidalvarezp.github.io/fr0ntier)
+Documentation: [davidalvarezp.com/fr0ntier/docs](https://davidalvarezp.com/fr0ntier/docs)
