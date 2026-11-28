@@ -1,0 +1,75 @@
+Vixia - lightweight next-generation firewall for ARM
+Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://davidalvarezp.com
+https://github.com/davidalvarezp/vixia
+
+Vixia is free software: you can redistribute it and/or modify it under the
+terms of the GNU Affero General Public License version 3 (see LICENSE), with
+the additional terms below, which are permitted by section 7 of that license.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for details.
+
+
+ADDITIONAL TERMS UNDER SECTION 7 OF THE GNU AGPL VERSION 3
+==========================================================
+
+These terms apply to every copy of Vixia and to every work based on it,
+including modified versions, whether conveyed or made available to users over
+a network. Per section 5 of the license, this NOTICE file and the license
+notices in the source files must be kept intact.
+
+1. Author attribution - section 7(b).
+
+   a) The user interfaces of the Program display Appropriate Legal Notices
+      that include the following author attribution:
+
+          Vixia | By dap
+
+      where "dap" is a working hyperlink to https://davidalvarezp.com
+      (in HTML: Vixia | By <a href="https://davidalvarezp.com">dap</a>).
+
+   b) In the web interface, this attribution appears in the footer shown on
+      every page after login, on the login page and on the About page. You
+      must preserve it, legible and with its hyperlink, in those places or in
+      equally visible ones. In text interfaces (the CLI banner, the output of
+      "get system status" and "vixia version", and the console login banner)
+      it appears as "By dap (https://davidalvarezp.com)" and must likewise be
+      preserved.
+
+   c) You must also preserve the copyright notices and author attributions
+      contained in the source files, in this NOTICE file, in README.md and in
+      the documentation.
+
+   d) You may add your own attribution next to it (for example
+      "Based on Vixia | By dap - modified by ACME"), but you may not remove,
+      hide or obscure the original attribution. Only the text and hyperlink
+      above are required; no logo or graphic is required.
+
+2. Marking of modified versions - section 7(c).
+
+   Modified versions must be marked in reasonable ways as different from the
+   original version, and must not misrepresent their origin or be presented
+   as the official Vixia released by its author.
+
+3. Trademarks - section 7(e).
+
+   No rights are granted to use the name "Vixia", its logo or the author's
+   name to endorse or promote products or services, except (i) to keep the
+   attribution required by term 1, and (ii) to truthfully state that a work is
+   "based on Vixia". Forks that are distributed or offered as a product or
+   service should use a different name and logo.
+
+Copies of these terms must accompany the Program as required by section 7.
+
+
+THIRD-PARTY NOTICES
+===================
+
+The QR code encoder (internal/qr) follows the algorithm described by
+Project Nayuki's "QR Code generator library" (MIT License).
+
+Vixia orchestrates, but does not include, the following software installed from
+Debian: Linux/netfilter (nftables), systemd-networkd, dnsmasq, WireGuard tools,
+OpenVPN, strongSwan, hostapd, wpa_supplicant, chrony, tcpdump, conntrack-tools,
+smartmontools. Each is distributed under its own license.
