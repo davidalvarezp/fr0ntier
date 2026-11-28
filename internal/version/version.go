@@ -7,7 +7,7 @@ package version
 
 // Values are overridden with -ldflags "-X github.com/davidalvarezp/fr0ntier/internal/version.Version=...".
 var (
-	Version = "0.1.0-beta.1"
+	Version = "1.0.1"
 	Commit  = "dev"
 	Date    = "unknown"
 )
