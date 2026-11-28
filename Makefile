@@ -9,7 +9,7 @@ LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PK
 GOFLAGS := -trimpath
 DIST    := dist
 
-.PHONY: all build build-arm64 build-amd64 test vet fmt lint check-js dev docs docs-serve release clean help
+.PHONY: all build build-arm64 build-amd64 test vet fmt lint check-js dev docs docs-ref docs-serve release release-notes clean help
 
 all: vet test build ## vet, test and build for the host
 
@@ -33,7 +33,7 @@ vet: ## go vet (host and arm64)
 	GOARCH=arm64 go vet ./...
 
 fmt: ## format Go code
-	gofmt -s -w cmd internal
+	gofmt -s -w cmd internal tools
 
 lint: vet check-js ## static checks (Go, JS, shell)
 	@command -v shellcheck >/dev/null && shellcheck -x install.sh uninstall.sh scripts/lib/*.sh scripts/install.d/*.sh || echo "shellcheck not installed - skipped"
@@ -43,6 +43,9 @@ check-js: ## syntax-check the web UI modules
 
 dev: ## run the daemon in dry-run development mode on https://127.0.0.1:8443
 	go run ./cmd/fr0ntier serve --dev --listen 127.0.0.1:8443
+
+docs-ref: ## regenerate the reference pages (configuration, API, CLI sections)
+	go run ./tools/docgen
 
 docs: ## build the documentation site
 	mkdocs build --strict
@@ -57,6 +60,11 @@ release: ## build release tarballs + checksums into dist/
 		tar -C $(DIST) -czf $(DIST)/fr0ntier_$(VERSION)_linux_$$arch.tar.gz fr0ntier && rm $(DIST)/fr0ntier; \
 	done
 	cd $(DIST) && sha256sum *.tar.gz > checksums.txt
+
+release-notes: ## extract the notes of $(VERSION) from CHANGELOG.md into dist/notes.md
+	@mkdir -p $(DIST)
+	@awk -v v="$(VERSION)" '/^## \[/{p = index($$0, "[" v "]") > 0; next} p' CHANGELOG.md > $(DIST)/notes.md
+	@test -s $(DIST)/notes.md || { echo "no CHANGELOG entry for $(VERSION)"; exit 1; }
 
 clean: ## remove build output
 	rm -rf bin $(DIST) site .fr0ntier-dev

@@ -17,7 +17,7 @@ jobs:
         with:
           go-version: "1.24"
       - name: gofmt
-        run: test -z "$(gofmt -l cmd internal)"
+        run: test -z "$(gofmt -l cmd internal tools)"
       - name: vet (amd64 + arm64)
         run: make vet
       - name: test
@@ -37,7 +37,7 @@ jobs:
       - name: shellcheck
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q shellcheck
-          shellcheck -x -S warning install.sh uninstall.sh scripts/lib/*.sh scripts/install.d/*.sh
+          shellcheck -x -S warning install.sh uninstall.sh scripts/lib/*.sh scripts/install.d/*.sh packaging/acme/*.sh
 
   docs:
     runs-on: ubuntu-latest
