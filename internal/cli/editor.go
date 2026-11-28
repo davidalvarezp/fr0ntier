@@ -8,6 +8,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -15,12 +16,19 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/davidalvarezp/fr0ntier/internal/pty"
 )
 
 // Term is the transport: input bytes arrive on In, output is written to Out.
+//
+// While a command runs (RunInterruptible) a single goroutine owns In: it turns
+// Ctrl-C into a cancellation and hands every other byte to whoever is reading
+// inside the command (a y/n question, a password prompt or the system shell)
+// through sub. Without that hand-over two goroutines would compete for In and
+// every second keystroke would be lost.
 type Term struct {
 	In   <-chan []byte
 	Out  io.Writer
@@ -29,6 +37,12 @@ type Term struct {
 	rows int
 	ptyF *os.File
 	pend []byte
+
+	inRun   atomic.Bool  // a command is running under RunInterruptible
+	readers atomic.Int32 // nested readers waiting for input inside that command
+	sub     chan []byte  // input handed to nested readers
+	amu     sync.Mutex
+	ahead   []byte // type-ahead received while nobody was reading
 }
 
 func NewTerm(in <-chan []byte, out io.Writer, cols, rows int) *Term {
@@ -38,7 +52,31 @@ func NewTerm(in <-chan []byte, out io.Writer, cols, rows int) *Term {
 	if rows <= 0 {
 		rows = 24
 	}
-	return &Term{In: in, Out: out, cols: cols, rows: rows}
+	return &Term{In: in, Out: out, cols: cols, rows: rows, sub: make(chan []byte, 256)}
+}
+
+func (t *Term) addAhead(b []byte) {
+	t.amu.Lock()
+	t.ahead = append(t.ahead, b...)
+	t.amu.Unlock()
+}
+
+func (t *Term) takeAhead() []byte {
+	t.amu.Lock()
+	defer t.amu.Unlock()
+	b := t.ahead
+	t.ahead = nil
+	return b
+}
+
+// source registers the caller as a reader and returns the channel to read
+// from, any buffered type-ahead and a release function.
+func (t *Term) source() (<-chan []byte, []byte, func()) {
+	if !t.inRun.Load() {
+		return t.In, nil, func() {}
+	}
+	t.readers.Add(1)
+	return t.sub, t.takeAhead(), func() { t.readers.Add(-1) }
 }
 
 func (t *Term) Resize(cols, rows int) {
@@ -80,10 +118,15 @@ func (t *Term) next(ctx context.Context) ([]byte, bool) {
 		t.pend = nil
 		return b, true
 	}
+	src, ahead, release := t.source()
+	defer release()
+	if len(ahead) > 0 {
+		return ahead, true
+	}
 	select {
 	case <-ctx.Done():
 		return nil, false
-	case b, ok := <-t.In:
+	case b, ok := <-src:
 		return b, ok
 	}
 }
@@ -351,10 +394,26 @@ func (t *Term) Confirm(ctx context.Context, q string) bool {
 	}
 }
 
-// RunInterruptible runs fn and cancels it when Ctrl-C is received.
+// RunInterruptible runs fn and cancels it when Ctrl-C is received. Input read
+// by fn itself (prompts, the system shell) is forwarded untouched.
 func (t *Term) RunInterruptible(ctx context.Context, fn func(context.Context)) {
 	cctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
+	t.inRun.Store(true)
+	defer func() {
+		t.inRun.Store(false)
+		// keep unread input as type-ahead for the next prompt
+		for {
+			select {
+			case b := <-t.sub:
+				t.addAhead(b)
+				continue
+			default:
+			}
+			break
+		}
+		t.pend = append(t.pend, t.takeAhead()...)
+	}()
 	go func() {
 		defer close(done)
 		fn(cctx)
@@ -370,11 +429,19 @@ func (t *Term) RunInterruptible(ctx context.Context, fn func(context.Context)) {
 				<-done
 				return
 			}
-			for _, c := range b {
-				if c == 3 {
-					cancel()
+			if t.readers.Load() > 0 {
+				select {
+				case t.sub <- b:
+				case <-done:
+					t.addAhead(b)
 				}
+				continue
 			}
+			if bytes.IndexByte(b, 3) >= 0 {
+				cancel()
+				continue
+			}
+			t.addAhead(b)
 		}
 	}
 }
@@ -419,6 +486,15 @@ func (t *Term) Shell(ctx context.Context) error {
 	}()
 	waitErr := make(chan error, 1)
 	go func() { waitErr <- cmd.Wait() }()
+	src, ahead, release := t.source()
+	defer release()
+	if len(t.pend) > 0 {
+		ahead = append(t.pend, ahead...)
+		t.pend = nil
+	}
+	if len(ahead) > 0 {
+		_, _ = f.Write(ahead)
+	}
 	for {
 		select {
 		case <-done:
@@ -427,7 +503,11 @@ func (t *Term) Shell(ctx context.Context) error {
 		case err := <-waitErr:
 			<-done
 			return err
-		case b, ok := <-t.In:
+		case <-ctx.Done():
+			_ = cmd.Process.Kill()
+			<-done
+			return nil
+		case b, ok := <-src:
 			if !ok {
 				_ = cmd.Process.Kill()
 				return nil
