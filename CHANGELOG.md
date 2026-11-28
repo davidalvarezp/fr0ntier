@@ -4,9 +4,39 @@ All notable changes to fr0ntier are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-11-29
+
+First stable release. The project is renamed from *Vixia* to **fr0ntier**.
+
+Website: https://davidalvarezp.com/fr0ntier · Documentation: https://davidalvarezp.github.io/fr0ntier ·
+Source: https://github.com/davidalvarezp/fr0ntier
+
+### Added
+- **Users & groups** (User & Authentication): local remote-access users with full name, e-mail, PBKDF2 password, expiry date, groups and optional fixed VPN address; user groups; authentication settings (password length, lockout, authenticator issuer, e-mail code length/validity).
+- **Two-factor authentication** for VPN users: authenticator apps (TOTP, RFC 6238, single-use codes, QR enrolment) or one-time codes by e-mail.
+- **OpenVPN user authentication** decided by the daemon over the management interface (`management-client-auth`): personal certificate + password, password only, or device certificates; static and dynamic (CRV1) challenges; session tokens (`auth-gen-token external-auth`) so codes are not asked on every reconnection; lockout; account and group checks on every renegotiation; personal certificates issued and revoked automatically.
+- **Remote sessions** page and CLI (`get vpn sessions`, `execute vpn disconnect`, `get user status`, `execute user unlock`): user, groups, addresses, 2FA method, client, traffic, disconnect.
+- **Identity-based firewall policies**: restrict a policy to connected members of user groups (nftables sets maintained at runtime); policy lookup by VPN user; analyzer aware of groups.
+- **Access e-mail** for users: instructions, authenticator QR code and optional `.ovpn` profile.
+- **E-mail server** (SMTP with STARTTLS/TLS, PLAIN/LOGIN) with test button; e-mail notifiers can use it.
+- **Reverse proxy** (nginx): proxy hosts by domain name, load balancing, WebSockets, upstream TLS, Let's Encrypt (dehydrated, HTTP-01), uploaded or self-signed certificates, HTTP→HTTPS redirect, HSTS, HTTP/2, source restrictions, basic authentication, custom headers and directives, certificate status and renewal, JSON access log in the `proxy` stream.
+- `tools/docgen` and `make docs-ref` regenerate the configuration, API and CLI reference pages.
+- `make release-notes`; the release workflow publishes the CHANGELOG section as release notes.
+
+### Changed
+- New name, logo and links; author attribution `fr0ntier | By dap` (web) and `By dap (davidalvarezp.com)` (text interfaces).
+- Sidebar menus work as an accordion (one group open at a time) and open as a fly-out when the sidebar is collapsed.
+- Configuration schema 2: existing configurations are upgraded automatically (OpenVPN servers keep certificate authentication).
+- About page with website, documentation and source links.
+
+### Fixed
+- Web terminal: in the system shell (and in prompts inside commands) every second keystroke was lost because two readers competed for the input.
+- Duplicate cipher in OpenVPN `data-ciphers`.
+- Page headers keep their action buttons on the right with long descriptions.
+
 ## [0.1.0-beta.1] - 2026-11-28
 
-First public beta.
+First public beta (as *Vixia*).
 
 ### Added
 - License: AGPL-3.0 with additional terms under section 7 (author attribution `fr0ntier | By dap` linked to davidalvarezp.com, marking of modified versions, no trademark rights), shown in the web footer, login and About pages, CLI and console banners.

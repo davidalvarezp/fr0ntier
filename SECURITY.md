@@ -19,7 +19,8 @@ they prefer otherwise.
 
 | Version | Supported |
 |---|---|
-| 0.1.x (beta) | ✅ latest beta only |
+| 1.0.x | ✅ |
+| 0.1.x (beta, as Vixia) | ❌ upgrade to 1.0 |
 
 ## Hardening notes
 
@@ -28,5 +29,6 @@ they prefer otherwise.
 - Administrative access is controlled per interface (allow-access) and can be
   restricted to trusted networks (enforced both in nftables and in the API).
 - Passwords are stored as PBKDF2-SHA256 hashes; sessions use HttpOnly, Secure,
-  SameSite=Strict cookies plus a CSRF token; TOTP two-factor authentication is supported.
+  SameSite=Strict cookies plus a CSRF token; TOTP two-factor authentication is supported
+  for administrators and TOTP or e-mail codes for VPN users.
 - Keep the system updated: `apt-get upgrade` for the OS and `git pull && ./install.sh --upgrade` for fr0ntier.
