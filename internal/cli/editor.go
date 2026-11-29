@@ -450,10 +450,7 @@ func (t *Term) RunInterruptible(ctx context.Context, fn func(context.Context)) {
 func (t *Term) Shell(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-l")
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "FR0NTIER_SHELL=1")
-	cmd.Dir = "/root"
-	if _, err := os.Stat(cmd.Dir); err != nil {
-		cmd.Dir = "/"
-	}
+	cmd.Dir = shellDir()
 	t.mu.Lock()
 	cols, rows := t.cols, t.rows
 	t.mu.Unlock()
@@ -515,4 +512,19 @@ func (t *Term) Shell(ctx context.Context) error {
 			_, _ = f.Write(b)
 		}
 	}
+}
+
+// shellDir is the working directory of the system shell: the home directory of
+// the user running fr0ntier (/root for the daemon) when it can be entered,
+// otherwise "/".
+func shellDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return "/"
+	}
+	if f, err := os.Open(home); err == nil {
+		f.Close()
+		return home
+	}
+	return "/"
 }

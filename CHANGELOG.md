@@ -4,6 +4,11 @@ All notable changes to fr0ntier are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Web terminal: the system shell starts in the home directory of the user running fr0ntier (falling back to `/`) instead of always `/root`, so it also works when not running as root. The release workflow's tests no longer fail on non-root runners.
+
 ## [1.0.1] - 2026-11-29
 
 First stable release. The project is renamed from *Vixia* to **fr0ntier**, a

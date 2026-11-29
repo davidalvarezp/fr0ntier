@@ -76,7 +76,11 @@ func TestSystemShellReceivesEveryKey(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	term.RunInterruptible(ctx, func(ctx context.Context) { _ = term.Shell(ctx) })
+	var shellErr error
+	term.RunInterruptible(ctx, func(ctx context.Context) { shellErr = term.Shell(ctx) })
+	if shellErr != nil && !strings.Contains(out.String(), "fr0ntier-42") {
+		t.Fatalf("shell failed to start: %v", shellErr)
+	}
 	if !strings.Contains(out.String(), "fr0ntier-42") {
 		t.Fatalf("shell did not run the command, output:\n%s", out.String())
 	}
