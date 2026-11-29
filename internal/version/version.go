@@ -5,6 +5,8 @@
 // Package version exposes build metadata injected at link time.
 package version
 
+import "runtime"
+
 // Values are overridden with -ldflags "-X github.com/davidalvarezp/fr0ntier/internal/version.Version=...".
 var (
 	Version = "1.0.1"
@@ -16,7 +18,8 @@ var (
 // the additional terms of the license (AGPL-3.0 section 7, see NOTICE).
 const (
 	Name       = "fr0ntier"
-	Tagline    = "Lightweight next-generation firewall for ARM"
+	Tagline    = "Lightweight next-generation firewall"
+	Slogan     = "From a Raspberry Pi to an x86 appliance"
 	Author     = "dap"
 	AuthorURL  = "https://davidalvarezp.com"
 	AuthorHost = "davidalvarezp.com" // plain-text form used by text interfaces
@@ -29,3 +32,15 @@ const (
 
 // Attribution is the plain-text author credit shown by text interfaces.
 const Attribution = "By " + Author + " (" + AuthorHost + ")"
+
+// Edition is the release edition of this binary: "ARM" (arm64 / aarch64) or
+// "x64" (x86-64). Both are built from the same source.
+func Edition() string {
+	switch runtime.GOARCH {
+	case "arm64":
+		return "ARM"
+	case "amd64":
+		return "x64"
+	}
+	return runtime.GOARCH
+}

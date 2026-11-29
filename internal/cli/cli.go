@@ -1003,7 +1003,7 @@ func (s *Session) get(ctx context.Context, a []string, w io.Writer) error {
 		av, _ := s.env.Store.ActiveVersion()
 		up, _ := s.metric("fr0ntier_uptime_seconds")
 		tw := tab(w)
-		fmt.Fprintf(tw, "Version:\tfr0ntier %s (%s)\n", version.Version, version.Commit)
+		fmt.Fprintf(tw, "Version:\tfr0ntier %s %s edition (%s)\n", version.Version, version.Edition(), version.Commit)
 		fmt.Fprintf(tw, "Author:\t%s\n", version.Attribution)
 		fmt.Fprintf(tw, "Hostname:\t%s\n", run_.System.Hostname)
 		fmt.Fprintf(tw, "Model:\t%s\n", h.Model)

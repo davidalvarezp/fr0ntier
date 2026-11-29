@@ -45,7 +45,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintf(os.Stderr, `fr0ntier %s - lightweight firewall for ARM
+	fmt.Fprintf(os.Stderr, `fr0ntier %s - lightweight next-generation firewall
 Usage: fr0ntier <command> [flags]
 
 Commands:
@@ -103,8 +103,8 @@ func main() {
 	case "apply":
 		err = cmdApply(args)
 	case "version", "--version", "-v":
-		fmt.Printf("fr0ntier %s (commit %s, built %s)\n%s <%s>\nLicense: %s with additional terms (see NOTICE)\nWebsite: %s\nDocs:    %s\nSource:  %s\n",
-			version.Version, version.Commit, version.Date, version.Attribution, version.Email, version.License,
+		fmt.Printf("fr0ntier %s %s edition (commit %s, built %s)\n%s <%s>\nLicense: %s with additional terms (see NOTICE)\nWebsite: %s\nDocs:    %s\nSource:  %s\n",
+			version.Version, version.Edition(), version.Commit, version.Date, version.Attribution, version.Email, version.License,
 			version.Website, version.Docs, version.Repo)
 	case "help", "-h", "--help":
 		usage()

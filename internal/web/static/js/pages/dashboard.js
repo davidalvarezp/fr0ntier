@@ -31,7 +31,7 @@ export async function dashboard(page) {
     h('dt', null, 'CPU'), h('dd', null, `${hw.cpus} × ${hw.cpu_model || hw.arch}`),
     h('dt', null, 'Memory'), h('dd', null, fmtBytes(hw.mem_total)),
     h('dt', null, 'OS'), h('dd', null, `${hw.os || 'Linux'} · ${hw.kernel}`),
-    h('dt', null, 'Firmware'), h('dd', null, `fr0ntier ${info.version}`, info.dry_run ? h('span', null, ' ', badge('dry-run', 'warn')) : null),
+    h('dt', null, 'Firmware'), h('dd', null, `fr0ntier ${info.version}` + (info.edition ? ` · ${info.edition}` : ''), info.dry_run ? h('span', null, ' ', badge('dry-run', 'warn')) : null),
     h('dt', null, 'Uptime'), h('dd', { id: 'd-uptime' }, '–'),
     h('dt', null, 'Running config'), h('dd', { id: 'd-version' }, '–')));
   const wanKeys = [];

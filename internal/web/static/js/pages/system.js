@@ -19,7 +19,7 @@ export async function settings(page) {
         { k: 'trusted_hosts', label: 'Trusted hosts', type: 'tags', full: true, help: 'Only these networks may use HTTPS/SSH administration (enforced in nftables and in the API). Empty = any network with access enabled.' }]],
       commit: ['system.commit', [{ k: 'confirm_by_default', label: 'Commit-confirmed', type: 'toggle', toggleLabel: 'Require confirmation after commit by default' },
         { k: 'confirm_timeout_min', label: 'Auto-rollback after (minutes)', type: 'number' }, { k: 'max_versions', label: 'Versions to keep', type: 'number', help: 'Each commit, rollback and restore creates a version.' }]],
-      firewall: ['firewall', [{ k: 'fastpath', label: 'Fast path', type: 'toggle', toggleLabel: 'Flow offload (nftables flowtable) - big speed-up on ARM', group: 'Performance' },
+      firewall: ['firewall', [{ k: 'fastpath', label: 'Fast path', type: 'toggle', toggleLabel: 'Flow offload (nftables flowtable) - big speed-up on small CPUs', group: 'Performance' },
         { k: 'mss_clamp', label: 'MSS clamping', type: 'toggle', toggleLabel: 'Clamp TCP MSS to path MTU (needed for WireGuard / PPPoE)', group: 'Performance' },
         { k: 'conntrack_max', label: 'Max sessions (0 = kernel default)', type: 'number', group: 'Performance' },
         { k: 'ipv6_forwarding', label: 'IPv6 routing', type: 'toggle', toggleLabel: 'Forward IPv6', group: 'Performance' },
@@ -219,8 +219,8 @@ export async function about(page) {
   page.appendChild(pageHead('About', ''));
   page.append(h('div', { class: 'grid g2' },
     card(null, h('div', { class: 'card-body' }, h('div', { class: 'about-brand' }, h('img', { src: '/img/logo.svg', alt: '' }),
-      h('div', null, h('h2', null, 'fr0ntier'), h('div', { class: 'muted' }, i.tagline))),
-    h('dl', { class: 'kv' }, h('dt', null, 'Version'), h('dd', null, i.version), h('dt', null, 'Build'), h('dd', null, `${i.commit} · ${i.build_date}`),
+      h('div', null, h('h2', null, 'fr0ntier'), h('div', { class: 'muted' }, i.tagline), i.slogan ? h('div', { class: 'muted small' }, i.slogan) : null)),
+    h('dl', { class: 'kv' }, h('dt', null, 'Version'), h('dd', null, i.version + (i.edition ? ` · ${i.edition} edition` : '')), h('dt', null, 'Build'), h('dd', null, `${i.commit} · ${i.build_date}`),
       // author attribution required by the additional terms of the license (NOTICE)
       h('dt', null, 'Author'), h('dd', null, 'By ', link(i.author_url, 'dap'), ' · ', h('a', { href: 'mailto:' + i.email }, i.email)),
       h('dt', null, 'Website'), h('dd', null, link(i.website)),

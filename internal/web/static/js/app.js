@@ -88,7 +88,7 @@ function loginView(msg) {
   } }, h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Username'), user),
   h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Password'), pass), totpRow, err, btn);
   app.appendChild(h('div', { class: 'login' }, h('div', { class: 'login-card' },
-    h('div', { class: 'logo' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'fr0ntier'), h('span', null, 'Next-generation firewall for ARM'))),
+    h('div', { class: 'logo' }, h('img', { src: '/img/logo.svg', alt: '' }), h('div', null, h('b', null, 'fr0ntier'), h('span', null, 'Next-generation firewall'))),
     msg ? h('div', { class: 'note accent', style: { marginBottom: '14px' } }, msg) : null, banner, form,
     h('div', { class: 'login-foot' }, meta, h('span', null, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, 'Theme')))),
     h('footer', { class: 'login-attrib' }, h('b', null, 'fr0ntier'), h('span', { class: 'sep' }, '|'), 'By ',
