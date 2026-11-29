@@ -18,12 +18,12 @@ jobs:
           go-version: "1.24"
       - name: gofmt
         run: test -z "$(gofmt -l cmd internal tools)"
-      - name: vet (amd64 + arm64)
+      - name: vet (x64 + ARM)
         run: make vet
       - name: test
         run: sudo -E env "PATH=$PATH" go test ./...
-      - name: build arm64
-        run: make build-arm64
+      - name: build both editions
+        run: make build-arm build-x64
 
   web-and-scripts:
     runs-on: ubuntu-latest

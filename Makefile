@@ -9,7 +9,10 @@ LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PK
 GOFLAGS := -trimpath
 DIST    := dist
 
-.PHONY: all build build-arm64 build-amd64 test vet fmt lint check-js dev docs docs-ref docs-serve release release-notes clean help
+# Release editions: <edition>:<GOARCH>. Same source, one static binary each.
+EDITIONS := arm:arm64 x64:amd64
+
+.PHONY: all build build-arm build-x64 test vet fmt lint check-js dev docs docs-ref docs-serve release release-notes clean help
 
 all: vet test build ## vet, test and build for the host
 
@@ -19,17 +22,17 @@ help: ## show this help
 build: ## build for the host architecture
 	CGO_ENABLED=0 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o bin/fr0ntier ./cmd/fr0ntier
 
-build-arm64: ## cross-compile for Raspberry Pi / ARM64
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o bin/fr0ntier-linux-arm64 ./cmd/fr0ntier
+build-arm: ## ARM edition: arm64 / aarch64 (Raspberry Pi, ARM boards and servers)
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o bin/fr0ntier-arm ./cmd/fr0ntier
 
-build-amd64: ## cross-compile for x86-64 (development VMs)
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o bin/fr0ntier-linux-amd64 ./cmd/fr0ntier
+build-x64: ## x64 edition: x86-64 / amd64 (PCs, mini-PCs, virtual machines)
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o bin/fr0ntier-x64 ./cmd/fr0ntier
 
 test: ## run unit tests
 	go test ./...
 
-vet: ## go vet (host and arm64)
-	go vet ./...
+vet: ## go vet for both editions (x64 and ARM)
+	GOARCH=amd64 go vet ./...
 	GOARCH=arm64 go vet ./...
 
 fmt: ## format Go code
@@ -53,18 +56,31 @@ docs: ## build the documentation site
 docs-serve: ## serve the documentation locally
 	mkdocs serve
 
-release: ## build release tarballs + checksums into dist/
+release: ## build the ARM and x64 release tarballs + checksums into dist/
 	rm -rf $(DIST) && mkdir -p $(DIST)
-	for arch in arm64 amd64; do \
-		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/fr0ntier ./cmd/fr0ntier && \
-		tar -C $(DIST) -czf $(DIST)/fr0ntier_$(VERSION)_linux_$$arch.tar.gz fr0ntier && rm $(DIST)/fr0ntier; \
+	set -e; for e in $(EDITIONS); do \
+		ed=$${e%%:*}; arch=$${e##*:}; d=fr0ntier-v$(VERSION)-$$ed; \
+		mkdir -p $(DIST)/$$d; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$$d/fr0ntier ./cmd/fr0ntier; \
+		cp LICENSE NOTICE README.md CHANGELOG.md $(DIST)/$$d/; \
+		tar -C $(DIST) --owner=0 --group=0 --numeric-owner -czf $(DIST)/$$d.tar.gz $$d; \
+		rm -rf $(DIST)/$$d; \
 	done
 	cd $(DIST) && sha256sum *.tar.gz > checksums.txt
 
 release-notes: ## extract the notes of $(VERSION) from CHANGELOG.md into dist/notes.md
 	@mkdir -p $(DIST)
-	@awk -v v="$(VERSION)" '/^## \[/{p = index($$0, "[" v "]") > 0; next} p' CHANGELOG.md > $(DIST)/notes.md
-	@test -s $(DIST)/notes.md || { echo "no CHANGELOG entry for $(VERSION)"; exit 1; }
+	@awk -v v="$(VERSION)" '/^## \[/{p = index($$0, "[" v "]") > 0; next} p' CHANGELOG.md > $(DIST)/changes.md
+	@test -s $(DIST)/changes.md || { echo "no CHANGELOG entry for $(VERSION)"; exit 1; }
+	@{ printf '## Downloads\n\n'; \
+	   printf '| Edition | File | For |\n|---|---|---|\n'; \
+	   printf '| **ARM** | `fr0ntier-v$(VERSION)-arm.tar.gz` | arm64 / aarch64: Raspberry Pi 3, 4 and 5, ARM boards and ARM servers |\n'; \
+	   printf '| **x64** | `fr0ntier-v$(VERSION)-x64.tar.gz` | x86-64 / amd64: PCs, mini-PCs, appliances and virtual machines |\n\n'; \
+	   printf 'Both editions are built from the same source and have the same features. The installer picks the right one automatically:\n\n'; \
+	   printf '```bash\ngit clone https://github.com/davidalvarezp/fr0ntier.git\ncd fr0ntier && sudo ./install.sh\n```\n\n'; \
+	   printf 'Verify a manual download with `sha256sum -c checksums.txt --ignore-missing`. Documentation: https://davidalvarezp.com/fr0ntier/docs\n\n'; \
+	   cat $(DIST)/changes.md; } > $(DIST)/notes.md
+	@rm -f $(DIST)/changes.md
 
 clean: ## remove build output
 	rm -rf bin $(DIST) site .fr0ntier-dev
