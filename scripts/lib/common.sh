@@ -82,16 +82,28 @@ fr0ntier_arch() {
   esac
 }
 
+# fr0ntier_edition - release edition for this machine: arm (arm64) or x64 (amd64).
+# Both editions are built from the same source; only the binary differs.
+fr0ntier_edition() {
+  case "$(fr0ntier_arch)" in
+    arm64) echo arm ;;
+    amd64) echo x64 ;;
+    *) echo unsupported ;;
+  esac
+}
+
 banner() {
+  local ed
+  case "$(fr0ntier_edition)" in arm) ed="ARM edition" ;; x64) ed="x64 edition" ;; *) ed="$(uname -m)" ;; esac
   cat <<EOF
 ${C_G}
-   ██╗   ██╗██╗██╗  ██╗██╗ █████╗
-   ██║   ██║██║╚██╗██╔╝██║██╔══██╗
-   ██║   ██║██║ ╚███╔╝ ██║███████║
-   ╚██╗ ██╔╝██║ ██╔██╗ ██║██╔══██║
-    ╚████╔╝ ██║██╔╝ ██╗██║██║  ██║
-     ╚═══╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═╝${C_0}
-   ${C_B}Lightweight next-generation firewall for ARM${C_0}
+   ███████╗██████╗  ██████╗ ███╗   ██╗████████╗██╗███████╗██████╗
+   ██╔════╝██╔══██╗██╔═████╗████╗  ██║╚══██╔══╝██║██╔════╝██╔══██╗
+   █████╗  ██████╔╝██║██╔██║██╔██╗ ██║   ██║   ██║█████╗  ██████╔╝
+   ██╔══╝  ██╔══██╗████╔╝██║██║╚██╗██║   ██║   ██║██╔══╝  ██╔══██╗
+   ██║     ██║  ██║╚██████╔╝██║ ╚████║   ██║   ██║███████╗██║  ██║
+   ╚═╝     ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝   ╚═╝   ╚═╝╚══════╝╚═╝  ╚═╝${C_0}
+   ${C_B}Lightweight next-generation firewall${C_0} · ${ed}
    ${C_M}v${FR0NTIER_VERSION:-?} | By dap (davidalvarezp.com) · AGPL-3.0${C_0}
 EOF
 }

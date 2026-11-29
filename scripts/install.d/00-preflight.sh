@@ -7,7 +7,8 @@ step "Pre-flight checks"
 
 . /etc/os-release 2>/dev/null || die "cannot read /etc/os-release"
 FR0NTIER_ARCH="$(fr0ntier_arch)"
-export FR0NTIER_ARCH
+FR0NTIER_EDITION="$(fr0ntier_edition)"
+export FR0NTIER_ARCH FR0NTIER_EDITION
 info "system: ${PRETTY_NAME:-unknown} · $(uname -r) · ${FR0NTIER_ARCH}"
 
 case "${VERSION_CODENAME:-}" in
@@ -19,11 +20,16 @@ case "${VERSION_CODENAME:-}" in
 esac
 
 case "$FR0NTIER_ARCH" in
-  arm64) ok "architecture arm64" ;;
-  amd64) warn "amd64 is supported for development and virtual machines only" ;;
+  arm64) ok "architecture arm64 - fr0ntier ARM edition" ;;
+  amd64) ok "architecture x86-64 - fr0ntier x64 edition" ;;
   armv7) die "32-bit ARM is not supported: install the 64-bit (arm64) image of Debian / Raspberry Pi OS" ;;
-  *) die "unsupported architecture: $FR0NTIER_ARCH" ;;
+  *) die "unsupported architecture: $FR0NTIER_ARCH (fr0ntier ships ARM/arm64 and x64/x86-64 editions)" ;;
 esac
+
+virt="$(systemd-detect-virt 2>/dev/null || true)"
+if [[ -n "$virt" && "$virt" != none ]]; then
+  info "virtual machine detected ($virt): give it at least two virtual NICs (WAN + LAN) and use virtio drivers"
+fi
 
 [[ -d /run/systemd/system ]] || die "systemd is required"
 

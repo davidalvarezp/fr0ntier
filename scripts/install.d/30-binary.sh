@@ -15,12 +15,12 @@ fi
 
 if [[ -z "$got" && "$FR0NTIER_FROM_SOURCE" == 0 && "$FR0NTIER_VERSION" != "dev" ]]; then
   base="https://github.com/${FR0NTIER_REPO}/releases/download/v${FR0NTIER_VERSION}"
-  tarball="fr0ntier_${FR0NTIER_VERSION}_linux_${FR0NTIER_ARCH}.tar.gz"
-  info "downloading release v${FR0NTIER_VERSION} (${FR0NTIER_ARCH})"
+  tarball="fr0ntier-v${FR0NTIER_VERSION}-${FR0NTIER_EDITION}.tar.gz"
+  info "downloading release v${FR0NTIER_VERSION} (${FR0NTIER_EDITION} edition)"
   if curl -fsSL --retry 3 -o "$tmpd/$tarball" "$base/$tarball" 2>>"$FR0NTIER_LOG" &&
      curl -fsSL --retry 3 -o "$tmpd/checksums.txt" "$base/checksums.txt" 2>>"$FR0NTIER_LOG"; then
     (cd "$tmpd" && grep " ${tarball}\$" checksums.txt | sha256sum -c --status) || die "checksum mismatch for $tarball"
-    tar -xzf "$tmpd/$tarball" -C "$tmpd" fr0ntier
+    tar -xzf "$tmpd/$tarball" -C "$tmpd" --strip-components=1 "fr0ntier-v${FR0NTIER_VERSION}-${FR0NTIER_EDITION}/fr0ntier"
     got="release"
     ok "release verified (sha256)"
   else
@@ -36,7 +36,7 @@ if [[ -z "$got" ]]; then
   fi
   go version | grep -qE 'go1\.(2[4-9]|[3-9][0-9])' || die "Go >= 1.24 required, found: $(go version)"
   commit="$(git -C "$FR0NTIER_SRC" rev-parse --short HEAD 2>/dev/null || echo source)"
-  info "compiling (this takes a few minutes on a Raspberry Pi)…"
+  info "compiling (a minute on x64, a few minutes on a Raspberry Pi)…"
   (
     cd "$FR0NTIER_SRC"
     export CGO_ENABLED=0 GOFLAGS=-trimpath GOCACHE="$tmpd/gocache" GOPATH="$tmpd/gopath"
