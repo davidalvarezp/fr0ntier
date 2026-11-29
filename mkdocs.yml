@@ -44,6 +44,7 @@ extra_css:
   - stylesheets/extra.css
 
 extra:
+  generator: false
   social:
     - icon: fontawesome/solid/globe
       link: https://davidalvarezp.com/fr0ntier
