@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Lightweight next-generation firewall</b><br>
-  From a Raspberry Pi to an x64 appliance — web-managed, commit-based, observable.
+  From a Raspberry Pi to an x64 appliance | web-managed, commit-based, observable.
 </p>
 
 <p align="center">
@@ -26,11 +26,11 @@
 
 ---
 
-fr0ntier turns a fresh **Debian 13** installation — on a **Raspberry Pi** or ARM board, a
-**mini-PC**, a server or a **virtual machine** — into a professional firewall with a clean, FortiGate-like web
-interface, a **Palo Alto-style commit model**, a FortiOS-style CLI, **remote-access VPN
+fr0ntier turns a fresh **Debian 13 minimal** installation [ on a **Raspberry Pi** or ARM board, a
+**mini-PC**, a server or a **virtual machine** ] into a professional firewall with a clean, easy and 
+powerfull web interface, a **commit model**, a WebUI CLI, **remote-access VPN
 with users and two-factor authentication**, a **reverse proxy with automatic HTTPS** and a
-**complete local monitoring stack** — all in a single Go binary plus standard Linux components.
+**complete local monitoring stack**. All in a single Go binary plus standard Linux components.
 
 ![Dashboard](docs/assets/screenshots/dashboard-dark.png)
 
@@ -41,14 +41,14 @@ with users and two-factor authentication**, a **reverse proxy with automatic HTT
 | **Commit model** | Edit a *candidate*, review a structured diff + the exact system files that change, then commit. **Commit-confirmed** rolls back automatically if you lose access. Last **10 versions** kept; diff, load or roll back any of them. Optional exclusive lock. |
 | **Firewall** | nftables, zones, ordered policies (interfaces/zones, address objects & groups, FQDN objects, services, schedules, **VPN user groups**), accept/deny/reject, per-policy NAT, SNAT rules, port forwarding with auto-policy, flow offload (fast path), MSS clamping, SYN-flood protection, per-interface administrative access, trusted hosts. |
 | **Policy tools** | **Policy lookup** (simulate a connection, see the evaluation trace) and a **rule analyzer** (shadowed, redundant, overly permissive rules, unused objects, risky exposure) shown before every commit. |
-| **Users & 2FA** | FortiGate-style **local users and groups** for remote access: PBKDF2 passwords, expiry, lockout, **authenticator apps (TOTP)** or **e-mail codes**, QR enrolment, access e-mails with the VPN profile, live **remote sessions** with disconnect and **identity-based policies**. |
+| **Users & 2FA** | **local users and groups** for remote access: PBKDF2 passwords, expiry, lockout, **authenticator apps (TOTP)** or **e-mail codes**, QR enrolment, access e-mails with the VPN profile, live **remote sessions** with disconnect and **identity-based policies**. |
 | **VPN** | **OpenVPN** decided by fr0ntier through the management interface (personal certificate + password + 2FA, session tokens, built-in CA, tls-crypt, CRL), **WireGuard** (road warriors with QR codes, site-to-site, or *WAN over WireGuard* to a VPS) and **IPsec** IKEv2 route-based tunnels (strongSwan + XFRM). |
 | **Reverse proxy** | Publish internal web apps by domain name with **nginx** and free **Let's Encrypt** certificates: load balancing, WebSockets, HTTP→HTTPS, HSTS, HTTP/2, source restrictions, basic auth, JSON access log. |
 | **Networking** | Stable port names by MAC (`port1`, `port2`, `wifi1`…), VLANs, bridges, Wi-Fi AP or client, static/DHCP/IPv6, static routes, multi-WAN gateway monitoring with failover, CAKE egress shaping. |
 | **DHCP & DNS** | dnsmasq DHCP/RA with reservations; **own DNS server** in Go: cache, local zone with DHCP names, local records, conditional forwarders, DNS-over-TLS / DNS-over-HTTPS upstreams, **Pi-hole style blocklists**, allow/deny lists with regex, CNAME-cloaking detection, rebind protection, rate limiting, query log and analytics. |
 | **Monitoring** | Embedded multi-resolution TSDB (raw → 1 min → 5 min → 1 h, up to years on NVMe), interface/system/thermal/throttling/disk/S.M.A.R.T. metrics, sessions, top talkers, firewall log (NFLOG), flow log, DNS analytics, VPN and proxy logs, gateway health, alert rules with notifications (webhook, Slack, Discord, ntfy, Telegram, e-mail) and a metrics explorer. |
 | **Export** | Prometheus endpoint, InfluxDB v1/v2, Graphite, syslog (RFC 5424/3164, **CEF**, JSON over UDP/TCP/TLS), HTTP (JSON, NDJSON, **Splunk HEC**, **Elasticsearch/OpenSearch**, **Grafana Loki**) and JSONL files for a NAS. |
-| **Administration** | HTTPS web UI (dark/light), **web terminal** with FortiOS-style CLI (`config`/`edit`/`set`/`next`/`end`, `get`, `show`, `diagnose`, `execute`, TAB completion, `?` help) and optional system shell, REST API with tokens, roles (superadmin/admin/auditor), TOTP 2FA, brute-force lockout, audit log, backups, packet capture to pcap. |
+| **Administration** | HTTPS web UI (dark/light), **web terminal** with usefull CLI (`config`/`edit`/`set`/`next`/`end`, `get`, `show`, `diagnose`, `execute`, TAB completion, `?` help) and optional system shell, REST API with tokens, roles (superadmin/admin/auditor), TOTP 2FA, brute-force lockout, audit log, backups, packet capture to pcap. |
 
 ## Screenshots
 
