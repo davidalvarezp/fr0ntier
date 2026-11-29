@@ -1,6 +1,6 @@
 # WAN over WireGuard (single NIC + VPS)
 
-**Scenario:** the Raspberry Pi has a single Ethernet port connected to an existing
+**Scenario:** the firewall (for example a Raspberry Pi or a mini-PC) has a single Ethernet port connected to an existing
 network (for example behind the ISP router). Devices that use fr0ntier as their gateway
 reach the Internet **through a WireGuard tunnel to a VPS**, which provides the public IP.
 

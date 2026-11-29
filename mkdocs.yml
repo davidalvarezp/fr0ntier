@@ -1,5 +1,5 @@
 site_name: fr0ntier
-site_description: Lightweight next-generation firewall for ARM - Raspberry Pi, ARM boards and mini-PCs
+site_description: Lightweight next-generation firewall - from a Raspberry Pi to an x86 appliance. ARM and x64 editions.
 site_author: dap
 site_url: https://davidalvarezp.com/fr0ntier/docs/
 repo_url: https://github.com/davidalvarezp/fr0ntier
@@ -83,7 +83,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting started:
-      - Hardware requirements: getting-started/requirements.md
+      - Requirements (ARM / x64): getting-started/requirements.md
       - Installation: getting-started/installation.md
       - First steps: getting-started/first-steps.md
       - Upgrade & uninstall: getting-started/upgrade.md

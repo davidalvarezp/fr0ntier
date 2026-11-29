@@ -6,14 +6,24 @@ can update with `apt`.
 
 **Why Go and Bash only?**
 A single static binary with no third-party dependencies is easy to audit, cross-compile
-and ship to small ARM boards. Bash handles installation glue.
+and ship to both editions (ARM and x64) from the same code. Bash handles installation glue.
 
 **Why not apply changes immediately like FortiGate?**
 Remote firewalls on small boards are often managed over the very link you are changing.
 A candidate + commit-confirmed model makes mistakes reversible by design.
 
 **Does it work without a Raspberry Pi?**
-Yes, on any arm64 system running Debian 13, and on amd64 for labs.
+Yes. The **x64 edition** runs on any 64-bit x86 PC, mini-PC, server or virtual
+machine with Debian 13, and the **ARM edition** on any arm64 board or server. Both are
+built from the same source and have the same features.
+
+**ARM or x64: which one should I download?**
+You don't have to choose: `install.sh` detects the architecture and downloads the
+right release. For a manual download, `uname -m` prints `aarch64` (ARM edition) or
+`x86_64` (x64 edition).
+
+**Is 32-bit supported?**
+No. Use a 64-bit image (arm64 or amd64).
 
 **Can I use the Pi on-board Wi-Fi as LAN?**
 Yes (preset `wifi-lan`), with modest performance and client count. A dedicated AP is

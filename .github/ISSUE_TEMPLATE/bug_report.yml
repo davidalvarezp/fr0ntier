@@ -16,7 +16,7 @@ body:
     id: hardware
     attributes:
       label: Hardware and OS
-      placeholder: Raspberry Pi 5 8GB, NVMe, Debian 13 arm64
+      placeholder: "ARM: Raspberry Pi 5 8GB, NVMe, Debian 13 / x64: Intel N100 mini-PC or Proxmox VM, Debian 13"
     validations:
       required: true
   - type: textarea

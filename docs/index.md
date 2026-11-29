@@ -8,12 +8,14 @@ hide:
 
 # fr0ntier
 
-**Lightweight next-generation firewall for ARM**
+**Lightweight next-generation firewall**
 { .lead }
+
+From a Raspberry Pi to an x86 appliance · **ARM** and **x64** editions
 </div>
 
-fr0ntier turns a clean **Debian 13 arm64** system —
-a Raspberry Pi, any arm64 board or mini-PC — into a professional firewall managed
+fr0ntier turns a clean **Debian 13** system — a Raspberry Pi or ARM board, a
+mini-PC, a server or a virtual machine — into a professional firewall managed
 from a fast, minimal web interface, with a **commit/rollback model**, a
 **FortiOS-style CLI** and a **complete local monitoring stack**.
 
@@ -61,8 +63,11 @@ from a fast, minimal web interface, with a **commit/rollback model**, a
 
 ## Design principles
 
-- **ARM first and light.** One static Go binary (standard library only, no cgo) plus
-  Debian base packages. The management daemon idles at roughly 20 MB of RSS (measured on amd64 with the demo config); the DNS server adds memory in proportion to the blocklists you load.
+- **Light enough for a Raspberry Pi, at home on x86.** One static Go binary
+  (standard library only, no cgo) plus Debian base packages, shipped as an **ARM**
+  (arm64) and an **x64** (x86-64) edition from the same source with the same features.
+  The management daemon idles at roughly 20 MB of RSS; the DNS server adds memory in
+  proportion to the blocklists you load.
 - **Linux native.** nftables, systemd-networkd, dnsmasq, nginx, WireGuard, OpenVPN,
   strongSwan, hostapd and chrony do the heavy lifting; fr0ntier renders their
   configuration from a single declarative model.
