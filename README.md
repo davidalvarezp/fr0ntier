@@ -188,7 +188,7 @@ source code available to them (AGPL §13).
 
 ## Author
 
-**dap** — [davidalvarezp.com](https://davidalvarezp.com) — [mail@davidalvarezp.com](mailto:mail@davidalvarezp.com) — [github.com/davidalvarezp](https://github.com/davidalvarezp)
+**[dap](https://davidalvarezp.com)** | [davidalvarezp.com](https://davidalvarezp.com) | [github.com/davidalvarezp](https://github.com/davidalvarezp) | Contact:  [mail@davidalvarezp.com](mailto:mail@davidalvarezp.com)
 
 Project website: [davidalvarezp.com/fr0ntier](https://davidalvarezp.com/fr0ntier) ·
 Documentation: [davidalvarezp.com/fr0ntier/docs](https://davidalvarezp.com/fr0ntier/docs)
