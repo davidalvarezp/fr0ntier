@@ -6,7 +6,10 @@ All notable changes to fr0ntier are documented here. The format follows
 
 ## [1.0.1] - 2026-11-29
 
-First stable release. The project is renamed from *Vixia* to **fr0ntier**.
+First stable release. The project is renamed from *Vixia* to **fr0ntier**, a
+lightweight next-generation firewall shipped in two editions built from the same
+source: **ARM** (arm64, Raspberry Pi and ARM boards) and **x64** (x86-64 PCs,
+appliances and virtual machines).
 
 Website: https://davidalvarezp.com/fr0ntier · Documentation: https://davidalvarezp.com/fr0ntier/docs ·
 Source: https://github.com/davidalvarezp/fr0ntier
@@ -20,11 +23,13 @@ Source: https://github.com/davidalvarezp/fr0ntier
 - **Access e-mail** for users: instructions, authenticator QR code and optional `.ovpn` profile.
 - **E-mail server** (SMTP with STARTTLS/TLS, PLAIN/LOGIN) with test button; e-mail notifiers can use it.
 - **Reverse proxy** (nginx): proxy hosts by domain name, load balancing, WebSockets, upstream TLS, Let's Encrypt (dehydrated, HTTP-01), uploaded or self-signed certificates, HTTP→HTTPS redirect, HSTS, HTTP/2, source restrictions, basic authentication, custom headers and directives, certificate status and renewal, JSON access log in the `proxy` stream.
+- **x64 edition** fully supported (previously development only), alongside the ARM edition: release archives `fr0ntier-vX.Y.Z-arm.tar.gz` and `fr0ntier-vX.Y.Z-x64.tar.gz` (binary, LICENSE, NOTICE, README, CHANGELOG), selected automatically by the installer; virtual machine detection and guidance; edition shown by `fr0ntier version`, `get system status`, the dashboard and the About page.
 - `tools/docgen` and `make docs-ref` regenerate the configuration, API and CLI reference pages.
-- `make release-notes`; the release workflow publishes the CHANGELOG section as release notes.
+- `make release-notes`; the release workflow publishes a download table for both editions and the CHANGELOG section as release notes.
+- Make targets `build-arm` and `build-x64` (replace `build-arm64` / `build-amd64`).
 
 ### Changed
-- New name, logo and links; author attribution `fr0ntier | By dap` (web) and `By dap (davidalvarezp.com)` (text interfaces).
+- New name, logo, tagline ("Lightweight next-generation firewall") and links; author attribution `fr0ntier | By dap` (web) and `By dap (davidalvarezp.com)` (text interfaces).
 - Sidebar menus work as an accordion (one group open at a time) and open as a fly-out when the sidebar is collapsed.
 - Configuration schema 2: existing configurations are upgraded automatically (OpenVPN servers keep certificate authentication).
 - About page with website, documentation and source links.

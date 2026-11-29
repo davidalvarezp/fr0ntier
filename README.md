@@ -5,8 +5,8 @@
 <h1 align="center">fr0ntier</h1>
 
 <p align="center">
-  <b>Lightweight next-generation firewall for ARM</b><br>
-  Raspberry Pi · ARM boards · mini-PCs — web-managed, commit-based, observable.
+  <b>Lightweight next-generation firewall</b><br>
+  From a Raspberry Pi to an x86 appliance — web-managed, commit-based, observable.
 </p>
 
 <p align="center">
@@ -18,15 +18,16 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0%20%2B%20attribution-00a000"></a>
   <a href="https://github.com/davidalvarezp/fr0ntier/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.1-006600"></a>
-  <img alt="Arch" src="https://img.shields.io/badge/arch-arm64-00dd00">
+  <img alt="ARM edition" src="https://img.shields.io/badge/edition-ARM%20(arm64)-00dd00">
+  <img alt="x64 edition" src="https://img.shields.io/badge/edition-x64%20(x86--64)-00dd00">
   <img alt="Go" src="https://img.shields.io/badge/Go-1.24%2B-00ADD8">
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13%20trixie-A81D33">
 </p>
 
 ---
 
-fr0ntier turns a fresh **Debian 13** installation on a **Raspberry Pi** (or any arm64
-board or mini-PC) into a professional firewall with a clean, FortiGate-like web
+fr0ntier turns a fresh **Debian 13** installation — on a **Raspberry Pi** or ARM board, a
+**mini-PC**, a server or a **virtual machine** — into a professional firewall with a clean, FortiGate-like web
 interface, a **Palo Alto-style commit model**, a FortiOS-style CLI, **remote-access VPN
 with users and two-factor authentication**, a **reverse proxy with automatic HTTPS** and a
 **complete local monitoring stack** — all in a single Go binary plus standard Linux components.
@@ -59,34 +60,67 @@ with users and two-factor authentication**, a **reverse proxy with automatic HTT
 | **CLI console** | **Light theme** |
 | ![CLI](docs/assets/screenshots/cli-dark.png) | ![Light](docs/assets/screenshots/interface-light.png) |
 
-## Hardware
+## Editions
+
+fr0ntier is released in **two editions built from the same source, with the same features**.
+The installer detects your hardware and downloads the right one.
+
+| Edition | Architecture | For | Download |
+|---|---|---|---|
+| **fr0ntier ARM** | arm64 / aarch64 | Raspberry Pi 3, 4 and 5, ARM boards, ARM servers | `fr0ntier-v1.0.1-arm.tar.gz` |
+| **fr0ntier x64** | x86-64 / amd64 | PCs, mini-PCs and appliances (Intel N100…), servers, VMs (Proxmox, VMware, Hyper-V, VirtualBox) | `fr0ntier-v1.0.1-x64.tar.gz` |
+
+Both are published in every [release](https://github.com/davidalvarezp/fr0ntier/releases)
+together with `checksums.txt`.
+
+## Requirements
+
+### ARM edition
 
 | | Minimum | Recommended |
 |---|---|---|
-| Board | Raspberry Pi 3B / 3B+ (arm64, 1 GB) | **Raspberry Pi 4 (4 GB) or Raspberry Pi 5 (4–8 GB)**, or any arm64 mini-PC |
-| RAM | 1 GB | 2 GB or more (large DNS blocklists, long session tracking) |
-| Storage | 8 GB microSD (A1) | 32 GB A2 microSD or, better, **NVMe / USB SSD** (Pi 5 + M.2 HAT) for long metric and log retention |
+| Board | Raspberry Pi 3B / 3B+ (1 GB) | **Raspberry Pi 4 (4 GB) or Raspberry Pi 5 (4–8 GB)**, or any arm64 board supported by Debian |
+| Storage | 8 GB microSD (A1) | 32 GB A2 microSD or, better, **NVMe / USB SSD** (Pi 5 + M.2 HAT) for long retention |
 | Network | 1 Ethernet port (WAN over WireGuard, or Wi-Fi as second interface) | 2+ ports: on-board + USB 3 gigabit adapters (RTL8153 / AX88179) |
-| Power | Official PSU | Official PSU (under-voltage is detected and alerted) |
 | OS | Debian 13 *trixie* arm64 (or Raspberry Pi OS Lite 64-bit based on trixie) | Debian 13 minimal arm64 |
 
-Performance depends heavily on the board, NICs and features enabled. Fast path
+Raspberry Pi extras: SoC temperature, under-voltage / throttling alerts, SD-card wear
+reduction and hardware watchdog are handled automatically. 32-bit images are not supported.
+
+### x64 edition
+
+| | Minimum | Recommended |
+|---|---|---|
+| Machine | Any 64-bit x86 CPU, 2 cores, 1 GB RAM | Mini-PC / appliance with 4 GB RAM and 2+ Intel NICs (i210 / i211 / i226) |
+| Storage | 8 GB | 32 GB+ SSD / NVMe |
+| Virtual machine | 1 vCPU, 1 GB RAM, 2 virtio NICs | 2 vCPU, 2 GB RAM, one NIC per network |
+| OS | Debian 13 *trixie* amd64 (netinst, no desktop) | Debian 13 minimal amd64 |
+
+Performance depends heavily on the hardware, NICs and features enabled. Fast path
 (flow offload) is enabled by default. Contributions of benchmark results are welcome.
 
 ## Install
 
+The same steps for both editions. Prepare the system first:
+
+- **ARM**: flash Debian 13 arm64 (Raspberry Pi images: [raspi.debian.net](https://raspi.debian.net)).
+- **x64**: install Debian 13 amd64 from the [netinst image](https://www.debian.org/download)
+  with only *SSH server* and *standard system utilities*. For a VM, add two virtual NICs.
+
+Then, as root (SSH or console):
+
 ```bash
-# On a fresh Debian 13 arm64 system (SSH or console), as root:
 apt-get install -y git
 git clone https://github.com/davidalvarezp/fr0ntier.git
 cd fr0ntier
 sudo ./install.sh
 ```
 
-The installer is modular (`scripts/install.d/`) and idempotent. It installs the base
-packages, the `fr0ntier` binary (verified GitHub release, or built from source with Go),
-names your ports, creates the first configuration from a **preset**, migrates
-networking to systemd-networkd and prints the admin credentials. After the reboot open:
+The installer is modular (`scripts/install.d/`) and idempotent. It detects the edition,
+installs the base packages, the `fr0ntier` binary (verified GitHub release, or built
+from source with Go), names your ports, creates the first configuration from a
+**preset**, migrates networking to systemd-networkd and prints the admin credentials.
+After the reboot open:
 
 ```
 https://<firewall-ip>:8443
@@ -94,7 +128,9 @@ https://<firewall-ip>:8443
 
 Presets: `mgmt` (keep current addressing — safest), `router` (WAN + LAN with DHCP/DNS),
 `wifi-lan` (Ethernet WAN + Wi-Fi access point), `wg-wan` (single Ethernet LAN + WireGuard
-tunnel to a VPS as WAN). Run `./install.sh --help` for all options.
+tunnel to a VPS as WAN). Run `./install.sh --help` for all options, or see the
+[installation guide](https://davidalvarezp.com/fr0ntier/docs/getting-started/installation/)
+for the ARM and x64 details, VMs and offline installation.
 
 Upgrade: `cd fr0ntier && git pull && sudo ./install.sh --upgrade` · Remove: `sudo ./uninstall.sh [--purge]`
 
@@ -118,7 +154,8 @@ flowchart LR
   M --> X[Exporters: Prometheus · Influx · syslog/CEF · Splunk · Elastic · Loki · NAS]
 ```
 
-Everything is Go (standard library only, no cgo) and Bash. See the
+Everything is Go (standard library only, no cgo) and Bash; the ARM and x64 editions are
+the same code compiled for two architectures. See the
 [documentation](https://davidalvarezp.com/fr0ntier/docs/) for the full architecture,
 configuration reference, CLI reference and step-by-step guides.
 
@@ -126,8 +163,10 @@ configuration reference, CLI reference and step-by-step guides.
 
 ```bash
 make dev          # dry-run daemon with a demo config on https://127.0.0.1:8443 (admin / Fr0ntierDemo!2026)
-make test lint    # unit tests, go vet (amd64+arm64), JS and shell checks
-make build-arm64  # static binary for the Raspberry Pi
+make test lint    # unit tests, go vet (both editions), JS and shell checks
+make build-arm    # ARM edition: static arm64 binary (bin/fr0ntier-arm)
+make build-x64    # x64 edition: static x86-64 binary (bin/fr0ntier-x64)
+make release      # both release archives + checksums.txt in dist/
 make docs-serve   # documentation at http://127.0.0.1:8000
 ```
 
