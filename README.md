@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Lightweight next-generation firewall</b><br>
-  From a Raspberry Pi to an x86 appliance — web-managed, commit-based, observable.
+  From a Raspberry Pi to an x64 appliance — web-managed, commit-based, observable.
 </p>
 
 <p align="center">

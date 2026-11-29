@@ -19,7 +19,7 @@ var (
 const (
 	Name       = "fr0ntier"
 	Tagline    = "Lightweight next-generation firewall"
-	Slogan     = "From a Raspberry Pi to an x86 appliance"
+	Slogan     = "From a Raspberry Pi to an x64 appliance"
 	Author     = "dap"
 	AuthorURL  = "https://davidalvarezp.com"
 	AuthorHost = "davidalvarezp.com" // plain-text form used by text interfaces

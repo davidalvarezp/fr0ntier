@@ -11,7 +11,7 @@ hide:
 **Lightweight next-generation firewall**
 { .lead }
 
-From a Raspberry Pi to an x86 appliance · **ARM** and **x64** editions
+From a Raspberry Pi to an x64 appliance · **ARM** and **x64** editions
 </div>
 
 fr0ntier turns a clean **Debian 13** system — a Raspberry Pi or ARM board, a
