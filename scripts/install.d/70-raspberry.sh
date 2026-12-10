@@ -20,7 +20,7 @@ for cfg in /boot/firmware/config.txt /boot/config.txt; do
   fi
   break
 done
-if [[ -w /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor ]]; then
+if [[ -w /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor || "$FR0NTIER_IMAGE" == 1 ]]; then
   echo 'ACTION=="add", SUBSYSTEM=="cpu", ATTR{cpufreq/scaling_governor}="schedutil"' >/etc/udev/rules.d/90-fr0ntier-cpufreq.rules
   ok "CPU governor: schedutil"
 fi

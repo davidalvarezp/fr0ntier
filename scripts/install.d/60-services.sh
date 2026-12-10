@@ -23,8 +23,15 @@ cp -r "$FR0NTIER_SRC"/{install.sh,uninstall.sh,VERSION,LICENSE,NOTICE,scripts,pa
 rm -f /usr/share/fr0ntier/installer.new/packaging/keys/*.go
 rm -rf /usr/share/fr0ntier/installer
 mv /usr/share/fr0ntier/installer.new /usr/share/fr0ntier/installer
-run systemctl daemon-reload
+[[ "$FR0NTIER_IMAGE" == 1 ]] || run systemctl daemon-reload
 for u in fr0ntier-firewall.service systemd-networkd.service fr0ntier-dns.service fr0ntier.service; do run systemctl enable "$u"; done
+if [[ "$FR0NTIER_IMAGE" == 1 ]]; then
+  # images: the first boot detects the network ports and creates the configuration
+  install -m 0755 "$FR0NTIER_SRC/packaging/image/firstboot.sh" /usr/lib/fr0ntier/firstboot.sh
+  install -m 0755 "$FR0NTIER_SRC/packaging/image/install-to-disk.sh" /usr/lib/fr0ntier/install-to-disk.sh
+  install -m 0644 "$FR0NTIER_SRC/packaging/image/fr0ntier-firstboot.service" /etc/systemd/system/
+  run systemctl enable fr0ntier-firstboot.service
+fi
 ok "units installed and enabled"
 
 if [[ "$FR0NTIER_UPGRADE" == 1 ]]; then

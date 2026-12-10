@@ -5,6 +5,7 @@
 # 40 - kernel modules, sysctl defaults, journald, watchdog, resolver.
 step "System tuning"
 
+mkdir -p /etc/modules-load.d /etc/modprobe.d /etc/sysctl.d
 cat >/etc/modules-load.d/fr0ntier.conf <<'MOD'
 # fr0ntier firewall
 nf_conntrack
@@ -13,7 +14,10 @@ nft_ct
 nft_flow_offload
 wireguard
 MOD
-for m in nf_conntrack nfnetlink_log nft_flow_offload wireguard; do try modprobe "$m"; done
+# building an image (chroot): never touch the build machine's kernel
+if [[ "$FR0NTIER_IMAGE" == 0 ]]; then
+  for m in nf_conntrack nfnetlink_log nft_flow_offload wireguard; do try modprobe "$m"; done
+fi
 cat >/etc/modprobe.d/fr0ntier.conf <<'MOD'
 # larger conntrack hash for routers
 options nf_conntrack hashsize=16384
@@ -21,19 +25,19 @@ MOD
 ok "kernel modules"
 
 install -m 0644 "$FR0NTIER_SRC/packaging/misc/sysctl-base.conf" /etc/sysctl.d/80-fr0ntier-base.conf
-try sysctl --system
+if [[ "$FR0NTIER_IMAGE" == 0 ]]; then try sysctl --system; fi
 ok "sysctl defaults"
 
 mkdir -p /etc/systemd/journald.conf.d
 journal_max="200M"
-if findmnt -no SOURCE / | grep -q mmcblk; then journal_max="64M"; fi
+if [[ "$FR0NTIER_IS_PI" == 1 ]] || findmnt -no SOURCE / 2>/dev/null | grep -q mmcblk; then journal_max="64M"; fi
 cat >/etc/systemd/journald.conf.d/fr0ntier.conf <<JRN
 [Journal]
 SystemMaxUse=${journal_max}
 RuntimeMaxUse=48M
 MaxRetentionSec=1month
 JRN
-try systemctl restart systemd-journald
+if [[ "$FR0NTIER_IMAGE" == 0 ]]; then try systemctl restart systemd-journald; fi
 ok "journald limited to ${journal_max}"
 
 mkdir -p /etc/systemd/system.conf.d
@@ -86,4 +90,4 @@ APT
 fi
 
 if [[ -n "${FR0NTIER_TZ}" ]]; then try timedatectl set-timezone "$FR0NTIER_TZ"; fi
-try systemctl enable --now chrony
+if [[ "$FR0NTIER_IMAGE" == 1 ]]; then try systemctl enable chrony; else try systemctl enable --now chrony; fi

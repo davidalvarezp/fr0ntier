@@ -44,6 +44,8 @@ Initial configuration (first install only)
 
 Other
       --no-reboot           do not offer to reboot at the end
+      --image               build mode for the installation images (run inside the image
+                            chroot: no services are started, the network is set up at first boot)
   -h, --help                this help
 
 Presets
@@ -54,7 +56,7 @@ Presets
 EOF
 }
 
-export FR0NTIER_YES=0 FR0NTIER_UPGRADE=0 FR0NTIER_FROM_SOURCE=0 FR0NTIER_SKIP_PKGS=0 FR0NTIER_REINIT=0 FR0NTIER_NO_REBOOT=0
+export FR0NTIER_YES=0 FR0NTIER_UPGRADE=0 FR0NTIER_FROM_SOURCE=0 FR0NTIER_SKIP_PKGS=0 FR0NTIER_REINIT=0 FR0NTIER_NO_REBOOT=0 FR0NTIER_IMAGE=0
 export FR0NTIER_PRESET="" FR0NTIER_MGMT_IF="" FR0NTIER_LAN_ADDR="192.168.10.1/24" FR0NTIER_HOSTNAME="" FR0NTIER_TZ="" FR0NTIER_ADMIN_PW="" FR0NTIER_BINARY=""
 
 while [[ $# -gt 0 ]]; do
@@ -72,6 +74,7 @@ while [[ $# -gt 0 ]]; do
     --admin-password) FR0NTIER_ADMIN_PW="$2"; shift ;;
     --reinit) FR0NTIER_REINIT=1 ;;
     --no-reboot) FR0NTIER_NO_REBOOT=1 ;;
+    --image) FR0NTIER_IMAGE=1; FR0NTIER_YES=1; FR0NTIER_SKIP_PKGS=1; FR0NTIER_NO_REBOOT=1 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac

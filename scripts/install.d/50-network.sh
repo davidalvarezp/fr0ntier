@@ -3,7 +3,7 @@
 # Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
 # Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 # 50 - detect network hardware, name ports and create the first configuration.
-[[ "$FR0NTIER_UPGRADE" == 1 ]] && return 0
+[[ "$FR0NTIER_UPGRADE" == 1 || "$FR0NTIER_IMAGE" == 1 ]] && return 0
 step "Network detection"
 
 # Physical NICs sorted: on-board first, USB adapters after (stable order).

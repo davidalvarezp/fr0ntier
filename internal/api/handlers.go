@@ -102,6 +102,9 @@ func (s *Server) authRoutes(mux *http.ServeMux) {
 			return
 		}
 		s.audit(r, "password-changed", nil)
+		// images show the initial passwords on the local console until the
+		// first administrator chooses their own
+		_ = os.Remove(s.P.Real("/etc/issue.d/fr0ntier-credentials.issue"))
 		writeJSON(w, 200, map[string]string{"status": "changed"})
 	}))
 	mux.HandleFunc("POST /api/v1/auth/totp/setup", s.authed("read", func(w http.ResponseWriter, r *http.Request) {
