@@ -92,13 +92,19 @@ BANNER
 
   # ------------------------------------------------------------ settings
   step "Settings"
-  local host root_pw admin_pw neth=0 preset lan="" p
+  local host root_pw admin_pw sshkey="" neth=0 preset lan="" p
   while true; do
     ask host "Hostname" fr0ntier
     [[ "$host" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] && break
     say "  ${Y}lowercase letters, digits and '-'${N}"
   done
   ask_password root_pw "Password of root (console)" 0 root_ok
+  say "  SSH as root only accepts keys. Paste a public key (ssh-ed25519 AAAA...) or leave it empty"
+  while true; do
+    ask sshkey "SSH public key for root" ""
+    [[ -z "$sshkey" || "$sshkey" =~ ^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com)\ [A-Za-z0-9+/=]+(\ [^[:cntrl:]]*)?$ ]] && break
+    say "  ${Y}that does not look like an OpenSSH public key${N}"
+  done
   say "  Web administrator 'admin' (empty = random password shown on the console at first boot)"
   ask_password admin_pw "Password of admin" 1 admin_ok
   for p in /sys/class/net/*; do
@@ -165,6 +171,7 @@ FSTAB
       echo "HOSTNAME=$host"
       [[ -n "$lan" ]] && echo "LAN_ADDR=$lan"
       [[ -n "$admin_pw" ]] && echo "ADMIN_PASSWORD=$admin_pw"
+      [[ -n "$sshkey" ]] && echo "SSH_KEY=$sshkey"
       echo "ROOT_PASSWORD_SET=1"
     } >"$T/etc/fr0ntier-setup.conf"
   )
