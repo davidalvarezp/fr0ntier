@@ -160,8 +160,21 @@ customize() {
     install -m 0644 "$IMGDIR/grub-default" "$R/etc/default/grub"
     mkdir -p "$R/boot/efi"
   else
+    mkdir -p "$R/boot/firmware"
     install -m 0644 "$IMGDIR/fr0ntier-setup.txt" "$R/boot/firmware/fr0ntier-setup.txt"
-    in_chroot "$R" update-initramfs -u -k all # raspi-firmware refreshes /boot/firmware
+    # raspi-firmware copies the kernel, initrd, DTBs, config.txt and cmdline.txt
+    # (root=LABEL=RASPIROOT) to /boot/firmware from its kernel hooks
+    printf 'ROOTPART=LABEL=RASPIROOT\nCONSOLES="auto"\n' >"$R/etc/default/raspi-firmware"
+    local kver
+    kver="$(find "$R/lib/modules" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -1)"
+    in_chroot "$R" update-initramfs -u -k "$kver"
+    if [[ -x "$R/etc/kernel/postinst.d/z50-raspi-firmware" ]]; then
+      in_chroot "$R" /etc/kernel/postinst.d/z50-raspi-firmware "$kver"
+    fi
+    local f
+    for f in config.txt cmdline.txt; do
+      [[ -f "$R/boot/firmware/$f" ]] || { echo "raspi-firmware did not write /boot/firmware/$f" >&2; exit 1; }
+    done
   fi
   in_chroot "$R" apt-get clean
   chroot_umount "$R"
