@@ -218,7 +218,7 @@ iso_x64() {
   local iso="$WORK/iso" svc
   install -m 0644 "$IMGDIR/fr0ntier-installer.service" "$IMGDIR/fr0ntier-installer-serial.service" "$R/etc/systemd/system/"
   # the live system only runs the installer: fr0ntier itself and ssh stay off
-  for svc in fr0ntier.service fr0ntier-firstboot.service ssh.service nginx.service; do
+  for svc in fr0ntier.service fr0ntier-dns.service fr0ntier-dhcp.service fr0ntier-proxy.service fr0ntier-firstboot.service ssh.service; do
     mkdir -p "$R/etc/systemd/system/$svc.d"
     install -m 0644 "$IMGDIR/fr0ntier-live.conf" "$R/etc/systemd/system/$svc.d/fr0ntier-live.conf"
   done
