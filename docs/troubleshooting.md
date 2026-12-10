@@ -126,9 +126,9 @@ and in `journalctl -u fr0ntier-update`. If fr0ntier is not running at all:
 sudo fr0ntier update rollback
 ```
 
-*release … has no checksums.txt.sig* or *INVALID release signature* means the release
-on GitHub is not signed with the key built into your version: nothing is installed.
-Report it in an issue.
+*sha256 … does not match*, *release … has no checksums.txt.sig* or *INVALID release
+signature* means the files on GitHub do not match what your version expects: nothing is
+installed. Report it in an issue.
 
 ## Logs worth attaching to an issue
 

@@ -6,8 +6,8 @@ The changelog is maintained in the repository:
 ## 1.0.2 — 2026-12-10
 
 Installation images (x64 ISO, disk image and qcow2; Raspberry Pi 3/4), first boot
-setup, built-in updates from the GitHub releases with signature verification and
-automatic rollback, signed releases, automatic Debian security updates and stricter
+setup, built-in updates from the GitHub releases with checksum verification and
+automatic rollback, optional release signing, automatic Debian security updates and stricter
 defaults for administrative access, SSH and the kernel.
 
 ## 1.0.1 — 2026-11-29

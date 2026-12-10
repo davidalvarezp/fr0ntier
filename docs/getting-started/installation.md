@@ -9,8 +9,8 @@ fr0ntier can be installed in two ways, with the same result:
 | Best for | Dedicated firewalls, mini-PCs, VMs, Raspberry Pi 3/4 | Raspberry Pi 5, ARM boards, VPS, machines you already installed |
 
 Every file is published on the [GitHub releases](https://github.com/davidalvarezp/fr0ntier/releases)
-page together with `checksums.txt` (SHA-256 of every file) and `checksums.txt.sig`
-(Ed25519 signature of the release key, see [Updates](upgrade.md#how-updates-are-verified)).
+page together with `checksums.txt`, the SHA-256 of every file (see
+[how downloads are verified](upgrade.md#how-updates-are-verified)).
 
 ```bash
 sha256sum -c checksums.txt --ignore-missing     # check what you downloaded
@@ -171,8 +171,8 @@ cd fr0ntier
 sudo ./install.sh
 ```
 
-The installer downloads the release of your edition and checks its signature and
-checksum before installing it. It is **modular** (`scripts/install.d/NN-*.sh`) and
+The installer downloads the release of your edition and checks its checksum before
+installing it. It is **modular** (`scripts/install.d/NN-*.sh`) and
 logs everything to `/var/log/fr0ntier-install.log`:
 
 | Module | What it does |
@@ -180,7 +180,7 @@ logs everything to `/var/log/fr0ntier-install.log`:
 | `00-preflight` | Checks Debian release, architecture and edition (ARM / x64), RAM, disk, board model, virtualisation, existing installation |
 | `10-packages` | Installs nftables, dnsmasq-base, WireGuard tools, OpenVPN, strongSwan, hostapd, wpa_supplicant, chrony, nginx, dehydrated, tcpdump, conntrack, smartmontools, unattended-upgrades… and disables their stock services (fr0ntier runs them with its own units) |
 | `20-users-dirs` | Creates the unprivileged `fr0ntier-dns` user and the directory layout |
-| `30-binary` | Downloads the release bundle of your edition, verifies its Ed25519 signature and SHA-256, or builds the binary from source with Go if no release exists |
+| `30-binary` | Downloads the release bundle of your edition, verifies its SHA-256 (and Ed25519 signature when a release key is configured), or builds the binary from source with Go if no release exists |
 | `40-system` | Kernel modules, sysctl, journald limits, hardware watchdog, local resolver, automatic Debian security updates |
 | `50-network` | Detects NICs, names them `port1…`/`wifi1…`, asks for a preset, creates the first configuration, migrates networking to systemd-networkd |
 | `60-services` | Installs and enables the systemd units and keeps a copy of the installer for updates |

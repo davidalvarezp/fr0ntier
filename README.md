@@ -49,7 +49,7 @@ with users and two-factor authentication**, a **reverse proxy with automatic HTT
 | **Monitoring** | Embedded multi-resolution TSDB (raw → 1 min → 5 min → 1 h, up to years on NVMe), interface/system/thermal/throttling/disk/S.M.A.R.T. metrics, sessions, top talkers, firewall log (NFLOG), flow log, DNS analytics, VPN and proxy logs, gateway health, alert rules with notifications (webhook, Slack, Discord, ntfy, Telegram, e-mail) and a metrics explorer. |
 | **Export** | Prometheus endpoint, InfluxDB v1/v2, Graphite, syslog (RFC 5424/3164, **CEF**, JSON over UDP/TCP/TLS), HTTP (JSON, NDJSON, **Splunk HEC**, **Elasticsearch/OpenSearch**, **Grafana Loki**) and JSONL files for a NAS. |
 | **Administration** | HTTPS web UI (dark/light), **web terminal** with usefull CLI (`config`/`edit`/`set`/`next`/`end`, `get`, `show`, `diagnose`, `execute`, TAB completion, `?` help) and optional system shell, REST API with tokens, roles (superadmin/admin/auditor), TOTP 2FA, brute-force lockout, audit log, backups, packet capture to pcap. |
-| **Install & updates** | ISO, disk, qcow2 and Raspberry Pi **images**, or the script on Debian 13. **Signed releases** (Ed25519), updates from the web interface with health check and **automatic rollback**, automatic Debian security updates. |
+| **Install & updates** | ISO, disk, qcow2 and Raspberry Pi **images**, or the script on Debian 13. **Verified releases** (SHA-256, optional Ed25519 signature), updates from the web interface with health check and **automatic rollback**, automatic Debian security updates. |
 
 ## Screenshots
 
@@ -64,7 +64,7 @@ with users and two-factor authentication**, a **reverse proxy with automatic HTT
 ## Downloads
 
 Every [release](https://github.com/davidalvarezp/fr0ntier/releases) is built by GitHub
-Actions from this repository and signed (`checksums.txt` + Ed25519 `checksums.txt.sig`).
+Actions from this repository, with `checksums.txt` (SHA-256 of every file).
 
 | File | For |
 |---|---|
@@ -122,7 +122,7 @@ sudo ./install.sh
 ```
 
 The installer is modular (`scripts/install.d/`) and idempotent. It detects the edition,
-installs the base packages, the `fr0ntier` binary (signed GitHub release, or built
+installs the base packages, the `fr0ntier` binary (verified GitHub release, or built
 from source with Go), names your ports, creates the first configuration from a
 **preset**, migrates networking to systemd-networkd and prints the admin credentials.
 After the reboot open:
@@ -138,7 +138,7 @@ tunnel to a VPS as WAN). See the
 for images, VMs, first-boot settings and offline installation.
 
 **Updates**: **System → Updates** in the web interface (or `sudo fr0ntier update`) checks
-GitHub, verifies the signature and installs the new version with automatic rollback if it
+GitHub, verifies the download and installs the new version with automatic rollback if it
 does not come up healthy. Debian security updates are installed automatically.
 Remove a script installation with `sudo ./uninstall.sh [--purge]`.
 

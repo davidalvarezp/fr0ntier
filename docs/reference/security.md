@@ -68,12 +68,13 @@ Strict Content-Security-Policy (no inline scripts, no third-party resources), HS
 
 - Releases are built only by GitHub Actions from the public repository; bundles are
   reproducible tarballs (fixed owners, order and timestamps).
-- `checksums.txt` lists the SHA-256 of every release file and is signed with the
-  project's **Ed25519** release key. The public key is built into fr0ntier; the private
-  key is a GitHub Actions secret.
-- The updater and the script installer download over HTTPS only, refuse unsigned
-  releases or releases signed with another key, check the SHA-256 and extract the bundle
-  safely (no absolute paths, `..`, links or files outside the bundle).
+- `checksums.txt` lists the SHA-256 of every release file. Optionally it is signed with
+  an **Ed25519** release key: the public key is built into fr0ntier, the private key is
+  a GitHub Actions secret, and builds with a key refuse unsigned or foreign releases.
+- The updater and the script installer download over HTTPS only, check the SHA-256 (and
+  the signature when there is a key) and extract the bundle safely (no absolute paths,
+  `..`, links or files outside the bundle). Without a release key, the integrity of a
+  release rests on the GitHub account and HTTPS.
 - An update runs in its own unit after saving a rollback copy (binary, installer and
   `/etc/fr0ntier`); if fr0ntier does not come back healthy with the new version the copy
   is restored automatically. Only super administrators can install, every action is

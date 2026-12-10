@@ -52,16 +52,18 @@ execute commit
 
 ### How updates are verified
 
-Each release publishes `checksums.txt` (SHA-256 of every file) and
-`checksums.txt.sig`, an **Ed25519 signature** made with the project's release key. The
-public key is built into fr0ntier (and kept in `packaging/keys/release-signing.pub` in
-the repository). Before anything is installed, the updater:
+Each release publishes `checksums.txt`, the SHA-256 of every file. Before anything is
+installed, the updater:
 
 1. downloads only over HTTPS from GitHub, with size limits;
-2. verifies the signature of `checksums.txt` with the built-in key: a release signed
+2. if the build carries a release key (`packaging/keys/release-signing.pub`), verifies
+   the **Ed25519 signature** of `checksums.txt` (`checksums.txt.sig`): a release signed
    with another key, or not signed, is refused;
 3. checks the SHA-256 of the bundle against `checksums.txt`;
 4. extracts it safely (no absolute paths, `..`, links or files outside the bundle).
+
+Release signing is optional (see [Releasing](../development/releasing.md)); without it,
+step 2 is skipped and the Updates page says so.
 
 The script installer applies the same checks when it downloads a release.
 

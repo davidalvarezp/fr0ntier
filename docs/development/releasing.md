@@ -1,22 +1,28 @@
 # Releasing
 
 Everything is built from the GitHub repository by the **Release** workflow
-(`.github/workflows/release.yml`): the bundles, the images, the signed checksums and the
-GitHub release. Nothing is uploaded by hand.
+(`.github/workflows/release.yml`): the bundles, the images, the checksums and the GitHub
+release. Nothing is uploaded by hand.
 
 | Job | Runner | Output |
 |---|---|---|
 | `bundles` | ubuntu-latest | tests, `fr0ntier-vX.Y.Z-{arm,x64}.tar.gz` (`make release`) |
 | `image-x64` | ubuntu-latest | `.iso`, `.img.xz`, `.qcow2` (`image/build.sh x64`) |
 | `image-rpi` | ubuntu-24.04-arm | `-arm-rpi.img.xz` (`image/build.sh rpi`) |
-| `publish` | ubuntu-latest | `checksums.txt`, `checksums.txt.sig`, the GitHub release (tags only) |
+| `publish` | ubuntu-latest | `checksums.txt` (and `checksums.txt.sig` when signing is set up), the GitHub release (tags only) |
 
-## The release signing key (once)
+## Release signing (optional)
 
-The updater and the installer only accept releases whose `checksums.txt` is signed with
-the project's **Ed25519** key. The public key is committed in
-`packaging/keys/release-signing.pub` and built into the binary; the private key is a
-GitHub Actions secret and **never** goes into the repository (`*.key` is ignored).
+Without a key, releases are published with `checksums.txt` only and the updater and the
+installer check the SHA-256. With an **Ed25519** key, `checksums.txt` is also signed and
+every build made from then on **requires** the signature: a release that is not signed,
+or signed with another key, is refused. This protects the firewalls even if the GitHub
+account or a release file were tampered with.
+
+The public key is committed in `packaging/keys/release-signing.pub` and built into the
+binary; the private key is a GitHub Actions secret and **never** goes into the
+repository (`*.key` is ignored). Once the public key is committed the secret must exist,
+or the release fails.
 
 Create it on your computer. On Windows, the OpenSSL that comes with Git works
 (PowerShell, from the repository folder):
@@ -59,7 +65,7 @@ To check a local build: `FR0NTIER_SIGNING_KEY="$(cat ~/fr0ntier-release.key)" ma
     ```
 
 The workflow checks that `VERSION` matches the tag, builds everything, signs the
-checksums and publishes the release with the notes of the CHANGELOG and the downloads
+checksums (if a key is set up) and publishes the release with the notes of the CHANGELOG and the downloads
 table. A tag with a `-` (`v1.1.0-beta.1`) is published as a pre-release, which only the
 `beta` update channel receives. The documentation is published by the **Docs** workflow
 when the docs change on `main` and on tags.
