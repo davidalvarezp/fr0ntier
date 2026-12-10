@@ -17,7 +17,7 @@ BUNDLE_FILES := VERSION LICENSE NOTICE README.md CHANGELOG.md install.sh uninsta
 # Release editions: <edition>:<GOARCH>. Same source, one static binary each.
 EDITIONS := arm:arm64 x64:amd64
 
-.PHONY: checksums image-x64 image-rpi all build build-arm build-x64 test vet fmt lint check-js dev docs docs-ref docs-serve release release-notes sign verify-release clean help
+.PHONY: sign-key checksums image-x64 image-rpi all build build-arm build-x64 test vet fmt lint check-js dev docs docs-ref docs-serve release release-notes sign verify-release clean help
 
 all: vet test build ## vet, test and build for the host
 
@@ -84,7 +84,14 @@ image-x64: ## build the x64 ISO, IMG and qcow2 into dist/ (root, docker; after m
 image-rpi: ## build the Raspberry Pi image into dist/ (root, docker, arm64 host; after make release)
 	image/build.sh rpi $(DIST)/fr0ntier-v$(VERSION)-arm.tar.gz $(DIST)
 
-sign: ## sign dist/checksums.txt with the Ed25519 key in $$FR0NTIER_SIGNING_KEY (PEM)
+sign: ## sign dist/checksums.txt with the Ed25519 key in $$FR0NTIER_SIGNING_KEY (PEM), if there is one
+	@if [ -z "$$FR0NTIER_SIGNING_KEY" ]; then \
+		if grep -q 'BEGIN PUBLIC KEY' $(PUBKEY); then echo "$(PUBKEY) is configured but FR0NTIER_SIGNING_KEY is not set (GitHub secret)"; exit 1; fi; \
+		echo "no release signing key: dist/checksums.txt is published unsigned"; exit 0; \
+	fi; \
+	$(MAKE) --no-print-directory sign-key
+
+sign-key:
 	@test -n "$$FR0NTIER_SIGNING_KEY" || { echo "FR0NTIER_SIGNING_KEY is not set (GitHub secret)"; exit 1; }
 	@grep -q 'BEGIN PUBLIC KEY' $(PUBKEY) || { echo "$(PUBKEY) is not configured: see docs/development/releasing.md"; exit 1; }
 	@set -e; k=$$(mktemp); trap 'rm -f $$k' EXIT; chmod 600 $$k; printf '%s\n' "$$FR0NTIER_SIGNING_KEY" > $$k; \
@@ -113,7 +120,7 @@ release-notes: ## extract the notes of $(VERSION) from CHANGELOG.md into dist/no
 	   printf '| **ARM** | `fr0ntier-v$(VERSION)-arm.tar.gz` | arm64 / aarch64: Raspberry Pi 3, 4 and 5, ARM boards and ARM servers |\n'; \
 	   printf '| **x64** | `fr0ntier-v$(VERSION)-x64.tar.gz` | x86-64 / amd64: PCs, mini-PCs, appliances and virtual machines |\n\n'; \
 	   printf '```bash\ngit clone https://github.com/davidalvarezp/fr0ntier.git\ncd fr0ntier && sudo ./install.sh\n```\n\n'; \
-	   printf '`checksums.txt` lists the SHA-256 of every file and is signed with the fr0ntier release key (`checksums.txt.sig`, Ed25519). Verify a download with `sha256sum -c checksums.txt --ignore-missing`. Documentation: https://davidalvarezp.com/fr0ntier/docs\n\n'; \
+	   printf '`checksums.txt` lists the SHA-256 of every file. Verify a download with `sha256sum -c checksums.txt --ignore-missing`. Documentation: https://davidalvarezp.com/fr0ntier/docs\n\n'; \
 	   cat $(DIST)/changes.md; } > $(DIST)/notes.md
 	@rm -f $(DIST)/changes.md
 

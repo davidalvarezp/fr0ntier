@@ -105,7 +105,7 @@ jobs:
         run: |
           make checksums release-notes
           cat dist/checksums.txt
-      - name: Sign checksums (Ed25519)
+      - name: Sign checksums (Ed25519, when the secret exists)
         env:
           FR0NTIER_SIGNING_KEY: ${{ secrets.FR0NTIER_SIGNING_KEY }}
         run: make sign
@@ -122,3 +122,4 @@ jobs:
             dist/checksums.txt
             dist/checksums.txt.sig
           prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: false

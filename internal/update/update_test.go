@@ -139,6 +139,21 @@ func (f *fakeGitHub) publish(t *testing.T, ver string, pre bool, priv ed25519.Pr
 		"html_url": "https://example.org/v" + ver, "prerelease": pre, "draft": false, "published_at": time.Now().Format(time.RFC3339), "assets": assets})
 }
 
+// dropAsset removes a file from every published release.
+func (f *fakeGitHub) dropAsset(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rels {
+		var keep []map[string]any
+		for _, a := range r["assets"].([]map[string]any) {
+			if a["name"] != name {
+				keep = append(keep, a)
+			}
+		}
+		r["assets"] = keep
+	}
+}
+
 func newTestManager(t *testing.T, gh *fakeGitHub, pub []byte, current string) (*Manager, *[]map[string]any) {
 	p := paths.New(t.TempDir())
 	if err := p.Ensure(); err != nil {
@@ -225,14 +240,36 @@ func TestDownloadVerifiesSignatureAndChecksum(t *testing.T) {
 		t.Fatalf("foreign signature accepted: %v", err)
 	}
 
-	// a build without a key refuses to download anything
+	// a build without a key still checks the sha256 (gh serves the tampered bundle)
 	m4, _ := newTestManager(t, gh, []byte("# not configured"), "1.0.2")
 	m4.Check(context.Background())
-	if _, err := m4.Download(context.Background()); !errors.Is(err, ErrNoKey) {
-		t.Fatalf("missing key: %v", err)
+	if _, err := m4.Download(context.Background()); err == nil || !strings.Contains(err.Error(), "sha256") {
+		t.Fatalf("unsigned build accepted a tampered bundle: %v", err)
 	}
 	if m4.Status().SigningKey {
 		t.Fatal("status reports a key")
+	}
+}
+
+func TestUnsignedReleases(t *testing.T) {
+	priv, pub := keypair(t)
+	gh := newFakeGitHub(t)
+	gh.publish(t, "1.0.3", false, priv)
+	gh.dropAsset("checksums.txt.sig")
+
+	// a build without a key installs unsigned releases (sha256 only)
+	m, _ := newTestManager(t, gh, []byte("# not configured"), "1.0.2")
+	m.Check(context.Background())
+	st, err := m.Download(context.Background())
+	if err != nil || st.Downloaded != "1.0.3" {
+		t.Fatalf("unsigned download: %v %+v", err, st.State)
+	}
+
+	// a build with a key refuses a release without signature
+	m2, _ := newTestManager(t, gh, pub, "1.0.2")
+	m2.Check(context.Background())
+	if _, err := m2.Download(context.Background()); err == nil || !strings.Contains(err.Error(), "checksums.txt.sig") {
+		t.Fatalf("signed build accepted an unsigned release: %v", err)
 	}
 }
 

@@ -1732,7 +1732,7 @@ func printUpdate(w io.Writer, st update.Status) {
 		fmt.Fprintf(tw, "Message:\t%s\n", st.Message)
 	}
 	if !st.SigningKey {
-		fmt.Fprintf(tw, "Signing key:\tNOT CONFIGURED in this build - updates are refused\n")
+		fmt.Fprintf(tw, "Verification:\tSHA-256 only (this build has no release signing key)\n")
 	}
 	if st.Last != nil {
 		res := "ok"

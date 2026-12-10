@@ -2,17 +2,23 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
 # Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
-# 30 - obtain the fr0ntier binary: explicit file > release bundle > signed GitHub release > local build.
+# 30 - obtain the fr0ntier binary: explicit file > release bundle > verified GitHub release > local build.
 step "Installing the fr0ntier binary"
 
 tmpd="$(mktemp -d)"
 got=""
 
+# Release signature: mandatory when the release key is configured in
+# packaging/keys (a release without checksums.txt.sig is refused); otherwise
+# the download is checked against the SHA-256 of checksums.txt only.
+pub="$FR0NTIER_SRC/packaging/keys/release-signing.pub"
+signed=0
+grep -q 'BEGIN PUBLIC KEY' "$pub" 2>/dev/null && signed=1
+
 # verify_release DIR: checksums.txt.sig must be a valid Ed25519 signature of
-# checksums.txt made with the release key shipped in packaging/keys.
+# checksums.txt made with the release key.
 verify_release() {
-  local dir="$1" pub="$FR0NTIER_SRC/packaging/keys/release-signing.pub"
-  grep -q 'BEGIN PUBLIC KEY' "$pub" 2>/dev/null || die "no release signing key in $pub - cannot verify the download (use --from-source)"
+  local dir="$1"
   has openssl || die "openssl is required to verify the release signature"
   base64 -d "$dir/checksums.txt.sig" >"$dir/checksums.sig.bin" 2>/dev/null || die "malformed release signature"
   openssl pkeyutl -verify -pubin -inkey "$pub" -rawin -in "$dir/checksums.txt" -sigfile "$dir/checksums.sig.bin" >>"$FR0NTIER_LOG" 2>&1 ||
@@ -33,13 +39,15 @@ if [[ -z "$got" && "$FR0NTIER_FROM_SOURCE" == 0 && "$FR0NTIER_VERSION" != "dev" 
   info "downloading release v${FR0NTIER_VERSION} (${FR0NTIER_EDITION} edition)"
   if curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmpd/$tarball" "$base/$tarball" 2>>"$FR0NTIER_LOG" &&
      curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmpd/checksums.txt" "$base/checksums.txt" 2>>"$FR0NTIER_LOG"; then
-    curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmpd/checksums.txt.sig" "$base/checksums.txt.sig" 2>>"$FR0NTIER_LOG" ||
-      die "release v${FR0NTIER_VERSION} has no signature (checksums.txt.sig) - refusing to install"
-    verify_release "$tmpd"
+    if [[ "$signed" == 1 ]]; then
+      curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmpd/checksums.txt.sig" "$base/checksums.txt.sig" 2>>"$FR0NTIER_LOG" ||
+        die "release v${FR0NTIER_VERSION} has no signature (checksums.txt.sig) - refusing to install"
+      verify_release "$tmpd"
+    fi
     (cd "$tmpd" && grep " ${tarball}\$" checksums.txt | sha256sum -c --status) || die "checksum mismatch for $tarball"
     tar -xzf "$tmpd/$tarball" -C "$tmpd" --strip-components=1 "fr0ntier-v${FR0NTIER_VERSION}-${FR0NTIER_EDITION}/fr0ntier"
     got="release"
-    ok "release verified (Ed25519 signature + sha256)"
+    if [[ "$signed" == 1 ]]; then ok "release verified (Ed25519 signature + sha256)"; else ok "release verified (sha256)"; fi
   else
     warn "no published release for v${FR0NTIER_VERSION} - building from source"
   fi

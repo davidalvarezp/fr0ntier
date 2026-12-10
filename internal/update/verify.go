@@ -23,9 +23,9 @@ import (
 	"strings"
 )
 
-// ErrNoKey means this build carries no release signing key, so updates
-// cannot be verified and are refused.
-var ErrNoKey = errors.New("this build has no release signing key: updates cannot be verified")
+// ErrNoKey means this build carries no release signing key: downloads are
+// then checked against the SHA-256 of checksums.txt only.
+var ErrNoKey = errors.New("this build has no release signing key")
 
 // ParsePublicKey reads an Ed25519 public key in PEM (SubjectPublicKeyInfo).
 func ParsePublicKey(b []byte) (ed25519.PublicKey, error) {

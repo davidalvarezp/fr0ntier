@@ -305,12 +305,20 @@ func BundleName(version, edition string) string {
 }
 
 func (m *Manager) download(ctx context.Context, rel *Release) error {
+	// With a release key built in, the signature is mandatory (a release
+	// without it is refused). Without one, the bundle is checked against the
+	// SHA-256 published in the release, downloaded over HTTPS from GitHub.
 	pub, err := ParsePublicKey(m.PubKey)
-	if err != nil {
+	signed := err == nil
+	if err != nil && !errors.Is(err, ErrNoKey) {
 		return err
 	}
 	name := BundleName(rel.Version, m.Edition)
-	for _, a := range []string{name, "checksums.txt", "checksums.txt.sig"} {
+	need := []string{name, "checksums.txt"}
+	if signed {
+		need = append(need, "checksums.txt.sig")
+	}
+	for _, a := range need {
 		if rel.Assets[a] == "" {
 			return fmt.Errorf("release %s has no %s", rel.Version, a)
 		}
@@ -319,11 +327,15 @@ func (m *Manager) download(ctx context.Context, rel *Release) error {
 	if err := fetch(ctx, m.Client, rel.Assets["checksums.txt"], m.userAgent(), 64<<10, &sums); err != nil {
 		return err
 	}
-	if err := fetch(ctx, m.Client, rel.Assets["checksums.txt.sig"], m.userAgent(), 1<<10, &sig); err != nil {
-		return err
-	}
-	if err := VerifyChecksums(pub, sums.Bytes(), sig.Bytes()); err != nil {
-		return err
+	if signed {
+		if err := fetch(ctx, m.Client, rel.Assets["checksums.txt.sig"], m.userAgent(), 1<<10, &sig); err != nil {
+			return err
+		}
+		if err := VerifyChecksums(pub, sums.Bytes(), sig.Bytes()); err != nil {
+			return err
+		}
+	} else if m.Log != nil {
+		m.Log.Warn("update: no release signing key in this build, checking the sha256 only", "version", rel.Version)
 	}
 	want, err := ChecksumFor(sums.Bytes(), name)
 	if err != nil {
@@ -348,10 +360,12 @@ func (m *Manager) download(ctx context.Context, rel *Release) error {
 		return err
 	}
 	if !bytes.Equal(h.Sum(nil), want) {
-		return fmt.Errorf("sha256 of %s does not match the signed checksums", name)
+		return fmt.Errorf("sha256 of %s does not match checksums.txt", name)
 	}
 	_ = os.WriteFile(filepath.Join(vdir, "checksums.txt"), sums.Bytes(), 0o600)
-	_ = os.WriteFile(filepath.Join(vdir, "checksums.txt.sig"), sig.Bytes(), 0o600)
+	if signed {
+		_ = os.WriteFile(filepath.Join(vdir, "checksums.txt.sig"), sig.Bytes(), 0o600)
+	}
 	in, err := os.Open(tgz)
 	if err != nil {
 		return err

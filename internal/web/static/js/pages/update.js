@@ -13,7 +13,7 @@ const phaseBadge = {
 // (Ed25519 signature + sha256) and install them with automatic rollback.
 export async function updates(page) {
   const refresh = h('button', { class: 'btn', onclick: () => run('/system/update/check', 'Checking GitHub…') }, icon('refresh'), 'Check now');
-  page.appendChild(pageHead('Updates', 'New fr0ntier releases from GitHub, verified with the project signing key and installed with automatic rollback', refresh));
+  page.appendChild(pageHead('Updates', 'New fr0ntier releases from GitHub, verified before installing and installed with automatic rollback', refresh));
   const host = h('div');
   const settingsHost = h('div');
   page.append(host, h('div', { class: 'mt' }, card('Update settings', h('div', { class: 'card-body' }, settingsHost))));
@@ -41,7 +41,7 @@ export async function updates(page) {
     const [phase, kind] = st.available && st.phase === 'idle' ? ['update available', 'warn'] : (phaseBadge[st.phase] || [st.phase, '']);
     const actions = h('div', { class: 'btn-row mt' });
     if (st.available && st.phase === 'idle') {
-      actions.append(h('button', { class: 'btn primary', disabled: !can('super') || !st.signing_key, onclick: () => run('/system/update/download', `Downloading ${rel.version}…`) }, icon('download'), `Download ${rel.version}`));
+      actions.append(h('button', { class: 'btn primary', disabled: !can('super'), onclick: () => run('/system/update/download', `Downloading ${rel.version}…`) }, icon('download'), `Download ${rel.version}`));
     }
     if (st.phase === 'downloaded') {
       actions.append(h('button', { class: 'btn danger', disabled: !can('super'), onclick: () => install(st) }, icon('power'), `Install ${st.downloaded}`));
@@ -54,7 +54,7 @@ export async function updates(page) {
         h('dt', null, 'Last check'), h('dd', null, st.checked_at ? ago(st.checked_at) : 'never', st.check_error ? h('div', { class: 'err small' }, st.check_error) : null),
         h('dt', null, 'Channel'), h('dd', null, `${st.settings.channel} · automatic check ${st.settings.auto_check ? 'daily' : 'off'}`),
         st.rollback_version ? [h('dt', null, 'Rollback copy'), h('dd', null, st.rollback_version, h('span', { class: 'muted small' }, ' (console: fr0ntier update rollback)'))] : null),
-      !st.signing_key ? h('div', { class: 'note mt' }, 'This build carries no release signing key, so updates cannot be verified and are refused. Install a signed release.') : null,
+      !st.signing_key ? h('div', { class: 'note mt' }, 'Downloads are verified with the SHA-256 published in the release (this build has no release signing key).') : null,
       st.dry_run ? h('div', { class: 'note mt' }, 'Development mode: the installation is only simulated.') : null,
       st.reboot_required ? h('div', { class: 'note accent mt' }, 'A Debian security update (usually the kernel) needs a reboot to take effect.') : null,
       actions));

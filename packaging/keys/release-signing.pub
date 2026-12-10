@@ -1,4 +1,4 @@
-# fr0ntier release signing key - NOT CONFIGURED YET
+# fr0ntier release signing key - not configured (optional)
 #
 # Replace this file with the Ed25519 public key that signs the releases
 # (see docs/development/releasing.md):
@@ -6,5 +6,6 @@
 #   openssl genpkey -algorithm ed25519 -out ~/fr0ntier-release.key
 #   openssl pkey -in ~/fr0ntier-release.key -pubout -out packaging/keys/release-signing.pub
 #
-# Until then the release workflow refuses to publish and the updater refuses
-# to install updates.
+# Until then releases are published unsigned and the updater and the installer
+# check the SHA-256 of checksums.txt only. Once configured, the signature is
+# required by every build made from then on.
