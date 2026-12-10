@@ -94,6 +94,42 @@ DoT/DoH being blocked upstream.
 `diagnose hardware temperature` decodes the firmware flags. Under-voltage → use the
 official power supply; thermal throttling → add a heatsink/fan (Pi 5 active cooler).
 
+## First boot of an image did not finish
+
+The console shows *first boot setup failed*. Log in as root on the console (the password
+you chose in the ISO installer, or the one on the console notice), read
+`/var/log/fr0ntier-firstboot.log` and run the setup again:
+
+```bash
+bash /usr/lib/fr0ntier/firstboot.sh
+```
+
+It runs at every boot until `/etc/fr0ntier/running.json` exists. A common cause is a
+network card the Debian kernel does not support (no `portN` detected): check
+`ip link` and the [requirements](getting-started/requirements.md#network-interfaces-both-editions).
+
+## The image does not boot
+
+- x64: disable **Secure Boot**; on old machines try *legacy / CSM* boot. For a serial
+  console choose the *serial console* entry of the ISO (115200 8N1); installed systems
+  use both the screen and `ttyS0`.
+- Raspberry Pi: the image supports the Pi 3, 4, 400 and CM4 (on the Pi 5 use the
+  script). Update the bootloader EEPROM of a Pi 4 if it does not boot from USB.
+
+## An update failed
+
+**System → Updates → Last installation** shows the error and whether the previous
+version was restored. Details are in `/var/lib/fr0ntier/update/install-<version>.log`
+and in `journalctl -u fr0ntier-update`. If fr0ntier is not running at all:
+
+```bash
+sudo fr0ntier update rollback
+```
+
+*release … has no checksums.txt.sig* or *INVALID release signature* means the release
+on GitHub is not signed with the key built into your version: nothing is installed.
+Report it in an issue.
+
 ## Logs worth attaching to an issue
 
 ```bash

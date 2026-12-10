@@ -49,6 +49,7 @@ with users and two-factor authentication**, a **reverse proxy with automatic HTT
 | **Monitoring** | Embedded multi-resolution TSDB (raw → 1 min → 5 min → 1 h, up to years on NVMe), interface/system/thermal/throttling/disk/S.M.A.R.T. metrics, sessions, top talkers, firewall log (NFLOG), flow log, DNS analytics, VPN and proxy logs, gateway health, alert rules with notifications (webhook, Slack, Discord, ntfy, Telegram, e-mail) and a metrics explorer. |
 | **Export** | Prometheus endpoint, InfluxDB v1/v2, Graphite, syslog (RFC 5424/3164, **CEF**, JSON over UDP/TCP/TLS), HTTP (JSON, NDJSON, **Splunk HEC**, **Elasticsearch/OpenSearch**, **Grafana Loki**) and JSONL files for a NAS. |
 | **Administration** | HTTPS web UI (dark/light), **web terminal** with usefull CLI (`config`/`edit`/`set`/`next`/`end`, `get`, `show`, `diagnose`, `execute`, TAB completion, `?` help) and optional system shell, REST API with tokens, roles (superadmin/admin/auditor), TOTP 2FA, brute-force lockout, audit log, backups, packet capture to pcap. |
+| **Install & updates** | ISO, disk, qcow2 and Raspberry Pi **images**, or the script on Debian 13. **Signed releases** (Ed25519), updates from the web interface with health check and **automatic rollback**, automatic Debian security updates. |
 
 ## Screenshots
 
@@ -60,18 +61,22 @@ with users and two-factor authentication**, a **reverse proxy with automatic HTT
 | **CLI console** | **Light theme** |
 | ![CLI](docs/assets/screenshots/cli-dark.png) | ![Light](docs/assets/screenshots/interface-light.png) |
 
-## Editions
+## Downloads
 
-fr0ntier is released in **two editions built from the same source, with the same features**.
-The installer detects your hardware and downloads the right one.
+Every [release](https://github.com/davidalvarezp/fr0ntier/releases) is built by GitHub
+Actions from this repository and signed (`checksums.txt` + Ed25519 `checksums.txt.sig`).
 
-| Edition | Architecture | For | Download |
-|---|---|---|---|
-| **fr0ntier ARM** | arm64 / aarch64 | Raspberry Pi 3, 4 and 5, ARM boards, ARM servers | `fr0ntier-v1.0.1-arm.tar.gz` |
-| **fr0ntier x64** | x86-64 / amd64 | PCs, mini-PCs and appliances (Intel N100…), servers, VMs (Proxmox, VMware, Hyper-V, VirtualBox) | `fr0ntier-v1.0.1-x64.tar.gz` |
+| File | For |
+|---|---|
+| `fr0ntier-vX.Y.Z-x64.iso` | **Installer** for PCs, mini-PCs and appliances (BIOS / UEFI, screen or serial console) |
+| `fr0ntier-vX.Y.Z-x64.img.xz` | Ready-to-boot disk image (USB stick, SSD) |
+| `fr0ntier-vX.Y.Z-x64.qcow2` | Virtual machines (Proxmox, KVM, libvirt) |
+| `fr0ntier-vX.Y.Z-arm-rpi.img.xz` | Raspberry Pi 3, 4, 400 and CM4 (SD card, USB, NVMe) |
+| `fr0ntier-vX.Y.Z-arm.tar.gz` / `-x64.tar.gz` | Bundles for the script installation on Debian 13 and for the built-in updater |
 
-Both are published in every [release](https://github.com/davidalvarezp/fr0ntier/releases)
-together with `checksums.txt`.
+fr0ntier has **two editions built from the same source, with the same features**:
+**ARM** (arm64 / aarch64: Raspberry Pi, ARM boards and servers) and **x64** (x86-64:
+PCs, appliances, servers, VMs). The images and the installer pick the right one.
 
 ## Requirements
 
@@ -82,7 +87,7 @@ together with `checksums.txt`.
 | Board | Raspberry Pi 3B / 3B+ (1 GB) | **Raspberry Pi 4 (4 GB) or Raspberry Pi 5 (4–8 GB)**, or any arm64 board supported by Debian |
 | Storage | 8 GB microSD (A1) | 32 GB A2 microSD or, better, **NVMe / USB SSD** (Pi 5 + M.2 HAT) for long retention |
 | Network | 1 Ethernet port (WAN over WireGuard, or Wi-Fi as second interface) | 2+ ports: on-board + USB 3 gigabit adapters (RTL8153 / AX88179) |
-| OS | Debian 13 *trixie* arm64 (or Raspberry Pi OS Lite 64-bit based on trixie) | Debian 13 minimal arm64 |
+| OS | fr0ntier Raspberry Pi image (Pi 3 / 4), or Debian 13 *trixie* arm64 | Raspberry Pi OS Lite 64-bit (trixie) on the Pi 5 |
 
 Raspberry Pi extras: SoC temperature, under-voltage / throttling alerts, SD-card wear
 reduction and hardware watchdog are handled automatically. 32-bit images are not supported.
@@ -94,20 +99,20 @@ reduction and hardware watchdog are handled automatically. 32-bit images are not
 | Machine | Any 64-bit x86 CPU, 2 cores, 1 GB RAM | Mini-PC / appliance with 4 GB RAM and 2+ Intel NICs (i210 / i211 / i226) |
 | Storage | 8 GB | 32 GB+ SSD / NVMe |
 | Virtual machine | 1 vCPU, 1 GB RAM, 2 virtio NICs | 2 vCPU, 2 GB RAM, one NIC per network |
-| OS | Debian 13 *trixie* amd64 (netinst, no desktop) | Debian 13 minimal amd64 |
+| OS | fr0ntier x64 image, or Debian 13 *trixie* amd64 (netinst, no desktop) | fr0ntier x64 image |
 
 Performance depends heavily on the hardware, NICs and features enabled. Fast path
 (flow offload) is enabled by default. Contributions of benchmark results are welcome.
 
 ## Install
 
-The same steps for both editions. Prepare the system first:
+**From an image** (recommended): write the ISO to a USB stick and boot it, or write the
+disk / Raspberry Pi image directly, or import the qcow2 into Proxmox. At the first boot
+fr0ntier detects the ports, creates the configuration and reboots once; the console
+shows the address of the web interface. Disable Secure Boot on x64.
 
-- **ARM**: flash Debian 13 arm64 (Raspberry Pi images: [raspi.debian.net](https://raspi.debian.net)).
-- **x64**: install Debian 13 amd64 from the [netinst image](https://www.debian.org/download)
-  with only *SSH server* and *standard system utilities*. For a VM, add two virtual NICs.
-
-Then, as root (SSH or console):
+**With the script** on a Debian 13 minimal system (also the way for the Raspberry Pi 5,
+other ARM boards and VPS):
 
 ```bash
 apt-get install -y git
@@ -117,7 +122,7 @@ sudo ./install.sh
 ```
 
 The installer is modular (`scripts/install.d/`) and idempotent. It detects the edition,
-installs the base packages, the `fr0ntier` binary (verified GitHub release, or built
+installs the base packages, the `fr0ntier` binary (signed GitHub release, or built
 from source with Go), names your ports, creates the first configuration from a
 **preset**, migrates networking to systemd-networkd and prints the admin credentials.
 After the reboot open:
@@ -126,13 +131,16 @@ After the reboot open:
 https://<firewall-ip>:8443
 ```
 
-Presets: `mgmt` (keep current addressing — safest), `router` (WAN + LAN with DHCP/DNS),
+Presets: `mgmt` (keep current addressing, safest), `router` (WAN + LAN with DHCP/DNS),
 `wifi-lan` (Ethernet WAN + Wi-Fi access point), `wg-wan` (single Ethernet LAN + WireGuard
-tunnel to a VPS as WAN). Run `./install.sh --help` for all options, or see the
+tunnel to a VPS as WAN). See the
 [installation guide](https://davidalvarezp.com/fr0ntier/docs/getting-started/installation/)
-for the ARM and x64 details, VMs and offline installation.
+for images, VMs, first-boot settings and offline installation.
 
-Upgrade: `cd fr0ntier && git pull && sudo ./install.sh --upgrade` · Remove: `sudo ./uninstall.sh [--purge]`
+**Updates**: **System → Updates** in the web interface (or `sudo fr0ntier update`) checks
+GitHub, verifies the signature and installs the new version with automatic rollback if it
+does not come up healthy. Debian security updates are installed automatically.
+Remove a script installation with `sudo ./uninstall.sh [--purge]`.
 
 ## Architecture
 
@@ -167,6 +175,7 @@ make test lint    # unit tests, go vet (both editions), JS and shell checks
 make build-arm    # ARM edition: static arm64 binary (bin/fr0ntier-arm)
 make build-x64    # x64 edition: static x86-64 binary (bin/fr0ntier-x64)
 make release      # both release archives + checksums.txt in dist/
+sudo make image-x64   # x64 ISO, IMG and qcow2 from the x64 bundle (docker; see docs/development/releasing.md)
 make docs-serve   # documentation at http://127.0.0.1:8000
 ```
 

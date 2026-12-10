@@ -14,8 +14,15 @@
 
 - Per-interface allow-access controls which firewall services answer where.
 - **Trusted hosts** restrict HTTPS/SSH to given networks, enforced twice: in nftables and
-  in the API (loopback always allowed for the local CLI).
+  in the API (loopback always allowed for the local CLI). New installations trust only
+  the private networks (10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10) plus the
+  address the script installer was run from over SSH.
+- On the images the WAN port only answers ping: the web interface and SSH are closed
+  there until you open them.
 - The admin port can be moved (System → Settings → Administration).
+- SSH: root logs in with keys only (`PermitRootLogin prohibit-password`), 4 attempts per
+  connection, 30 s to log in, idle sessions closed after 10 minutes, no agent, X11 or
+  environment forwarding.
 
 ## Authentication
 
@@ -56,6 +63,35 @@
 
 Strict Content-Security-Policy (no inline scripts, no third-party resources), HSTS,
 `X-Frame-Options: DENY`, `nosniff`, no referrer, TLS 1.2+ with modern curves.
+
+## Updates and release integrity
+
+- Releases are built only by GitHub Actions from the public repository; bundles are
+  reproducible tarballs (fixed owners, order and timestamps).
+- `checksums.txt` lists the SHA-256 of every release file and is signed with the
+  project's **Ed25519** release key. The public key is built into fr0ntier; the private
+  key is a GitHub Actions secret.
+- The updater and the script installer download over HTTPS only, refuse unsigned
+  releases or releases signed with another key, check the SHA-256 and extract the bundle
+  safely (no absolute paths, `..`, links or files outside the bundle).
+- An update runs in its own unit after saving a rollback copy (binary, installer and
+  `/etc/fr0ntier`); if fr0ntier does not come back healthy with the new version the copy
+  is restored automatically. Only super administrators can install, every action is
+  audited.
+
+## Operating system
+
+- `unattended-upgrades` installs the Debian security updates every day (security
+  archive only, never an automatic reboot; the Updates page shows when one is needed).
+- The images contain no SSH host keys, no machine-id and a locked root account: they
+  are created per machine at the first boot. The initial passwords are random and the
+  web password must be changed at the first login.
+- The images do not support UEFI **Secure Boot** (the boot loader is not signed by a key
+  the firmware trusts): disable it, and protect the firmware settings with a password if
+  the machine is physically exposed.
+- Kernel hardening by sysctl (reverse path filtering, no source routing or redirects,
+  SYN cookies, restricted `dmesg` and kernel pointers), journald size limits and a
+  hardware watchdog.
 
 ## Change safety
 

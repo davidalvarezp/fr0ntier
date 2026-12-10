@@ -8,8 +8,18 @@ features. Pick the one that matches your hardware. The installer detects it auto
 | **ARM** | arm64 / aarch64 | Raspberry Pi 3, 4 and 5, ARM boards (Rock, Orange Pi, NanoPi…), ARM servers and cloud instances | `fr0ntier-vX.Y.Z-arm.tar.gz` |
 | **x64** | x86-64 / amd64 | PCs, mini-PCs and fanless appliances (Intel N100 and similar), servers, virtual machines (Proxmox, VMware, Hyper-V, VirtualBox), VPS | `fr0ntier-vX.Y.Z-x64.tar.gz` |
 
-Both need **Debian 13 *trixie*** (64-bit) with systemd. Debian derivatives based on
-trixie usually work but are not tested.
+The **images** (x64 ISO / disk / qcow2 and the Raspberry Pi 3/4 image) already contain
+Debian 13; see [Installation](installation.md). The **script** installation needs
+**Debian 13 *trixie*** (64-bit) with systemd. Debian derivatives based on trixie
+usually work but are not tested.
+
+| Hardware | Image | Script |
+|---|---|---|
+| PC, mini-PC, appliance, server (x64) | ISO or disk image | Debian 13 amd64 |
+| Virtual machine (x64) | qcow2 (Proxmox, KVM), ISO (any hypervisor) | Debian 13 amd64 |
+| Raspberry Pi 3, 4, 400, CM4 | Raspberry Pi image | Debian 13 arm64 |
+| Raspberry Pi 5 | – (no Debian 13 kernel support yet) | Raspberry Pi OS Lite 64-bit (trixie) |
+| Other ARM boards | – | the board's Debian 13 arm64 image |
 
 ## ARM edition
 
@@ -19,7 +29,7 @@ trixie usually work but are not tested.
 | CPU | 4× Cortex-A53 | Cortex-A72 / A76 or better |
 | RAM | 1 GB | 2 GB+ (large blocklists, long session tracking, many VPN users) |
 | Storage | 8 GB microSD (A1) | 32 GB A2 microSD, or **NVMe / USB SSD** for long retention |
-| OS | Debian 13 arm64 | Debian 13 minimal arm64 (or Raspberry Pi OS Lite 64-bit based on trixie) |
+| OS | fr0ntier Raspberry Pi image (Pi 3/4) or Debian 13 arm64 | Debian 13 minimal arm64 (Raspberry Pi OS Lite 64-bit based on trixie on the Pi 5) |
 
 !!! warning "32-bit images are not supported"
     Install the **64-bit (arm64)** image. The installer refuses `armv7l` systems.
@@ -40,7 +50,7 @@ the firmware throttling / under-voltage flags.
 | RAM | 1 GB | 4 GB+ |
 | Storage | 8 GB | 32 GB+ SSD / NVMe |
 | NICs | 1 | 2 or more (Intel i210 / i211 / i226 work out of the box with the Debian kernel) |
-| OS | Debian 13 amd64 | Debian 13 minimal amd64 (netinst, *SSH server* + *standard system utilities* only) |
+| OS | fr0ntier x64 image, or Debian 13 amd64 | Debian 13 minimal amd64 (netinst, *SSH server* + *standard system utilities* only) |
 
 ### Virtual machines
 

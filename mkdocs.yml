@@ -87,7 +87,7 @@ nav:
       - Requirements (ARM / x64): getting-started/requirements.md
       - Installation: getting-started/installation.md
       - First steps: getting-started/first-steps.md
-      - Upgrade & uninstall: getting-started/upgrade.md
+      - Updates & uninstall: getting-started/upgrade.md
   - Concepts:
       - Architecture: concepts/architecture.md
       - Commit model & versions: concepts/commit-model.md
@@ -118,6 +118,7 @@ nav:
       - FAQ: faq.md
   - Development:
       - Building & testing: development/building.md
+      - Releasing: development/releasing.md
       - Code layout: development/layout.md
       - Roadmap: development/roadmap.md
   - About:
