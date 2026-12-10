@@ -101,6 +101,10 @@ returns **423**.
 | `POST` | `/api/v1/system/restore` | write | upload a backup or JSON → candidate |
 | `GET` | `/api/v1/system/services` | read | state of fr0ntier-managed units |
 | `POST` | `/api/v1/system/services/{unit}/restart` | super | restart a unit |
+| `GET` | `/api/v1/system/update` | read | installed / available version, channel, download and installation state |
+| `POST` | `/api/v1/system/update/check` | write | look for a new release on GitHub now |
+| `POST` | `/api/v1/system/update/download` | super | download and verify (Ed25519 + SHA-256) the available release |
+| `POST` | `/api/v1/system/update/install` | super | install the downloaded release `{confirm:true}` (snapshot, health check, automatic rollback) |
 | `POST` | `/api/v1/system/{action}` | write | `reboot`, `shutdown`, `factory-reset` |
 | `GET` | `/api/v1/terminal` | read | WebSocket CLI session |
 | `GET` | `/api/v1/tokens` | super | list / create API tokens |

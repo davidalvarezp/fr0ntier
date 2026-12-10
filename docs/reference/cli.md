@@ -11,6 +11,7 @@ and non-interactively with `fr0ntier cli <command>` or `POST /api/v1/tools/cli`.
 | `get system performance` | CPU, memory, load, temperature, frequency, sessions, throttling |
 | `get system interface` | all interfaces with kind, role, state, addresses, access |
 | `get system arp` | neighbour table |
+| `get system update` | installed and available fr0ntier version, update channel, download / installation state |
 | `get router info routing-table all` | IPv4 and IPv6 routes |
 | `get router info gateway` | WAN gateway health |
 | `get vpn status` | WireGuard peers, OpenVPN clients, IPsec SAs |
@@ -53,6 +54,7 @@ and non-interactively with `fr0ntier cli <command>` or `POST /api/v1/tools/cli`.
 | `execute revision list` / `revision diff <a> <b>` | versions |
 | `execute load-revision <id>` | copy a version into the candidate |
 | `execute rollback <id>` | apply a version now |
+| `execute update check` / `download` / `install` | look for a new release, download and verify it, install it (super admin, with confirmation; see [Updates](../getting-started/upgrade.md)) |
 | `execute backup` | write a backup archive to `/var/lib/fr0ntier/backups` |
 | `execute reboot` / `shutdown` | with confirmation |
 | `execute factoryreset` | apply the installer configuration (super admin) |

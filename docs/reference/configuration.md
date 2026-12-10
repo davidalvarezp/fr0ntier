@@ -642,7 +642,13 @@ configuration: protect exported files and backups like passwords.
         "login_banner": "",
         "admin": {
           "https_port": 8443,
-          "trusted_hosts": [],
+          "trusted_hosts": [
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "fc00::/7",
+            "fe80::/10"
+          ],
           "session_timeout_min": 30,
           "lockout_attempts": 5,
           "lockout_minutes": 10

@@ -166,6 +166,10 @@ var newDescriptions = map[string]string{
 	"PUT /api/v1/config/{section}":                          "replace a collection `{items:[…]}` / update an object section",
 	"POST /api/v1/config/{section}":                         "create a collection item",
 	"GET /api/v1/config/{section}":                          "read a section (user passwords and authenticator keys are never returned)",
+	"GET /api/v1/system/update":                             "installed / available version, channel, download and installation state",
+	"POST /api/v1/system/update/check":                      "look for a new release on GitHub now",
+	"POST /api/v1/system/update/download":                   "download and verify (Ed25519 + SHA-256) the available release",
+	"POST /api/v1/system/update/install":                    "install the downloaded release `{confirm:true}` (snapshot, health check, automatic rollback)",
 }
 
 func apiDoc() string {
