@@ -650,7 +650,7 @@
   <span class="md-ellipsis">
     
   
-    Upgrade & uninstall
+    Updates & uninstall
   
 
     
@@ -1788,6 +1788,8 @@
       
         
       
+        
+      
     
     
     
@@ -1848,6 +1850,34 @@
     
   
     Building & testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
   
 
     
@@ -2205,6 +2235,10 @@ and non-interactively with <code>fr0ntier cli &lt;command&gt;</code> or <code>PO
 <td>neighbour table</td>
 </tr>
 <tr>
+<td><code>get system update</code></td>
+<td>installed and available fr0ntier version, update channel, download / installation state</td>
+</tr>
+<tr>
 <td><code>get router info routing-table all</code></td>
 <td>IPv4 and IPv6 routes</td>
 </tr>
@@ -2355,6 +2389,10 @@ and non-interactively with <code>fr0ntier cli &lt;command&gt;</code> or <code>PO
 <td>apply a version now</td>
 </tr>
 <tr>
+<td><code>execute update check</code> / <code>download</code> / <code>install</code></td>
+<td>look for a new release, download and verify it, install it (super admin, with confirmation; see <a href="../../getting-started/upgrade/">Updates</a>)</td>
+</tr>
+<tr>
 <td><code>execute backup</code></td>
 <td>write a backup archive to <code>/var/lib/fr0ntier/backups</code></td>
 </tr>
@@ -2469,6 +2507,12 @@ and non-interactively with <code>fr0ntier cli &lt;command&gt;</code> or <code>PO
 <td><code>system.commit</code></td>
 <td>—</td>
 <td>Commit settings</td>
+</tr>
+<tr>
+<td><code>config system update-settings</code></td>
+<td><code>system.update</code></td>
+<td>—</td>
+<td>Updates</td>
 </tr>
 <tr>
 <td><code>config system interface</code></td>

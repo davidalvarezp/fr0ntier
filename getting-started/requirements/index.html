@@ -763,7 +763,7 @@
   <span class="md-ellipsis">
     
   
-    Upgrade & uninstall
+    Updates & uninstall
   
 
     
@@ -1794,6 +1794,8 @@
       
         
       
+        
+      
     
     
     
@@ -1854,6 +1856,34 @@
     
   
     Building & testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
   
 
     
@@ -2215,8 +2245,46 @@ features. Pick the one that matches your hardware. The installer detects it auto
 </tr>
 </tbody>
 </table>
-<p>Both need <strong>Debian 13 <em>trixie</em></strong> (64-bit) with systemd. Debian derivatives based on
-trixie usually work but are not tested.</p>
+<p>The <strong>images</strong> (x64 ISO / disk / qcow2 and the Raspberry Pi 3/4 image) already contain
+Debian 13; see <a href="../installation/">Installation</a>. The <strong>script</strong> installation needs
+<strong>Debian 13 <em>trixie</em></strong> (64-bit) with systemd. Debian derivatives based on trixie
+usually work but are not tested.</p>
+<table>
+<thead>
+<tr>
+<th>Hardware</th>
+<th>Image</th>
+<th>Script</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PC, mini-PC, appliance, server (x64)</td>
+<td>ISO or disk image</td>
+<td>Debian 13 amd64</td>
+</tr>
+<tr>
+<td>Virtual machine (x64)</td>
+<td>qcow2 (Proxmox, KVM), ISO (any hypervisor)</td>
+<td>Debian 13 amd64</td>
+</tr>
+<tr>
+<td>Raspberry Pi 3, 4, 400, CM4</td>
+<td>Raspberry Pi image</td>
+<td>Debian 13 arm64</td>
+</tr>
+<tr>
+<td>Raspberry Pi 5</td>
+<td>– (no Debian 13 kernel support yet)</td>
+<td>Raspberry Pi OS Lite 64-bit (trixie)</td>
+</tr>
+<tr>
+<td>Other ARM boards</td>
+<td>–</td>
+<td>the board's Debian 13 arm64 image</td>
+</tr>
+</tbody>
+</table>
 <h2 id="arm-edition">ARM edition<a class="headerlink" href="#arm-edition" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -2249,8 +2317,8 @@ trixie usually work but are not tested.</p>
 </tr>
 <tr>
 <td>OS</td>
-<td>Debian 13 arm64</td>
-<td>Debian 13 minimal arm64 (or Raspberry Pi OS Lite 64-bit based on trixie)</td>
+<td>fr0ntier Raspberry Pi image (Pi 3/4) or Debian 13 arm64</td>
+<td>Debian 13 minimal arm64 (Raspberry Pi OS Lite 64-bit based on trixie on the Pi 5)</td>
 </tr>
 </tbody>
 </table>
@@ -2298,7 +2366,7 @@ the dashboard and raise alerts.</p>
 </tr>
 <tr>
 <td>OS</td>
-<td>Debian 13 amd64</td>
+<td>fr0ntier x64 image, or Debian 13 amd64</td>
 <td>Debian 13 minimal amd64 (netinst, <em>SSH server</em> + <em>standard system utilities</em> only)</td>
 </tr>
 </tbody>

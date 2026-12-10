@@ -650,7 +650,7 @@
   <span class="md-ellipsis">
     
   
-    Upgrade & uninstall
+    Updates & uninstall
   
 
     
@@ -1648,6 +1648,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#updates-and-release-integrity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Updates and release integrity
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#operating-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operating system
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#change-safety" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1832,6 +1854,8 @@
       
         
       
+        
+      
     
     
     
@@ -1892,6 +1916,34 @@
     
   
     Building & testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
   
 
     
@@ -2212,6 +2264,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#updates-and-release-integrity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Updates and release integrity
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#operating-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operating system
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#change-safety" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2279,8 +2353,15 @@
 <ul>
 <li>Per-interface allow-access controls which firewall services answer where.</li>
 <li><strong>Trusted hosts</strong> restrict HTTPS/SSH to given networks, enforced twice: in nftables and
-  in the API (loopback always allowed for the local CLI).</li>
+  in the API (loopback always allowed for the local CLI). New installations trust only
+  the private networks (10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10) plus the
+  address the script installer was run from over SSH.</li>
+<li>On the images the WAN port only answers ping: the web interface and SSH are closed
+  there until you open them.</li>
 <li>The admin port can be moved (System → Settings → Administration).</li>
+<li>SSH: root logs in with keys only (<code>PermitRootLogin prohibit-password</code>), 4 attempts per
+  connection, 30 s to log in, idle sessions closed after 10 minutes, no agent, X11 or
+  environment forwarding.</li>
 </ul>
 <h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h2>
 <ul>
@@ -2320,6 +2401,35 @@
 <h2 id="web-hardening">Web hardening<a class="headerlink" href="#web-hardening" title="Permanent link">&para;</a></h2>
 <p>Strict Content-Security-Policy (no inline scripts, no third-party resources), HSTS,
 <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, no referrer, TLS 1.2+ with modern curves.</p>
+<h2 id="updates-and-release-integrity">Updates and release integrity<a class="headerlink" href="#updates-and-release-integrity" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Releases are built only by GitHub Actions from the public repository; bundles are
+  reproducible tarballs (fixed owners, order and timestamps).</li>
+<li><code>checksums.txt</code> lists the SHA-256 of every release file and is signed with the
+  project's <strong>Ed25519</strong> release key. The public key is built into fr0ntier; the private
+  key is a GitHub Actions secret.</li>
+<li>The updater and the script installer download over HTTPS only, refuse unsigned
+  releases or releases signed with another key, check the SHA-256 and extract the bundle
+  safely (no absolute paths, <code>..</code>, links or files outside the bundle).</li>
+<li>An update runs in its own unit after saving a rollback copy (binary, installer and
+  <code>/etc/fr0ntier</code>); if fr0ntier does not come back healthy with the new version the copy
+  is restored automatically. Only super administrators can install, every action is
+  audited.</li>
+</ul>
+<h2 id="operating-system">Operating system<a class="headerlink" href="#operating-system" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>unattended-upgrades</code> installs the Debian security updates every day (security
+  archive only, never an automatic reboot; the Updates page shows when one is needed).</li>
+<li>The images contain no SSH host keys, no machine-id and a locked root account: they
+  are created per machine at the first boot. The initial passwords are random and the
+  web password must be changed at the first login.</li>
+<li>The images do not support UEFI <strong>Secure Boot</strong> (the boot loader is not signed by a key
+  the firmware trusts): disable it, and protect the firmware settings with a password if
+  the machine is physically exposed.</li>
+<li>Kernel hardening by sysctl (reverse path filtering, no source routing or redirects,
+  SYN cookies, restricted <code>dmesg</code> and kernel pointers), journald size limits and a
+  hardware watchdog.</li>
+</ul>
 <h2 id="change-safety">Change safety<a class="headerlink" href="#change-safety" title="Permanent link">&para;</a></h2>
 <p>Validation, native pre-checks, atomic writes, commit-confirmed with persistent
 automatic rollback, fail-safe ruleset at boot, 10 versions, full audit trail.</p>

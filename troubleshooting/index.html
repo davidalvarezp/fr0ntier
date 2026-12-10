@@ -650,7 +650,7 @@
   <span class="md-ellipsis">
     
   
-    Upgrade & uninstall
+    Updates & uninstall
   
 
     
@@ -1785,6 +1785,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#first-boot-of-an-image-did-not-finish" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        First boot of an image did not finish
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-image-does-not-boot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The image does not boot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#an-update-failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An update failed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#logs-worth-attaching-to-an-issue" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1854,6 +1887,8 @@
       
         
       
+        
+      
     
     
     
@@ -1914,6 +1949,34 @@
     
   
     Building & testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
   
 
     
@@ -2278,6 +2341,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#first-boot-of-an-image-did-not-finish" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        First boot of an image did not finish
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-image-does-not-boot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The image does not boot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#an-update-failed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An update failed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#logs-worth-attaching-to-an-issue" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2380,10 +2476,36 @@ DoT/DoH being blocked upstream.</p>
 <h2 id="raspberry-pi-throttling">Raspberry Pi throttling<a class="headerlink" href="#raspberry-pi-throttling" title="Permanent link">&para;</a></h2>
 <p><code>diagnose hardware temperature</code> decodes the firmware flags. Under-voltage → use the
 official power supply; thermal throttling → add a heatsink/fan (Pi 5 active cooler).</p>
+<h2 id="first-boot-of-an-image-did-not-finish">First boot of an image did not finish<a class="headerlink" href="#first-boot-of-an-image-did-not-finish" title="Permanent link">&para;</a></h2>
+<p>The console shows <em>first boot setup failed</em>. Log in as root on the console (the password
+you chose in the ISO installer, or the one on the console notice), read
+<code>/var/log/fr0ntier-firstboot.log</code> and run the setup again:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>bash<span class="w"> </span>/usr/lib/fr0ntier/firstboot.sh
+</code></pre></div>
+<p>It runs at every boot until <code>/etc/fr0ntier/running.json</code> exists. A common cause is a
+network card the Debian kernel does not support (no <code>portN</code> detected): check
+<code>ip link</code> and the <a href="../getting-started/requirements/#network-interfaces-both-editions">requirements</a>.</p>
+<h2 id="the-image-does-not-boot">The image does not boot<a class="headerlink" href="#the-image-does-not-boot" title="Permanent link">&para;</a></h2>
+<ul>
+<li>x64: disable <strong>Secure Boot</strong>; on old machines try <em>legacy / CSM</em> boot. For a serial
+  console choose the <em>serial console</em> entry of the ISO (115200 8N1); installed systems
+  use both the screen and <code>ttyS0</code>.</li>
+<li>Raspberry Pi: the image supports the Pi 3, 4, 400 and CM4 (on the Pi 5 use the
+  script). Update the bootloader EEPROM of a Pi 4 if it does not boot from USB.</li>
+</ul>
+<h2 id="an-update-failed">An update failed<a class="headerlink" href="#an-update-failed" title="Permanent link">&para;</a></h2>
+<p><strong>System → Updates → Last installation</strong> shows the error and whether the previous
+version was restored. Details are in <code>/var/lib/fr0ntier/update/install-&lt;version&gt;.log</code>
+and in <code>journalctl -u fr0ntier-update</code>. If fr0ntier is not running at all:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>sudo<span class="w"> </span>fr0ntier<span class="w"> </span>update<span class="w"> </span>rollback
+</code></pre></div>
+<p><em>release … has no checksums.txt.sig</em> or <em>INVALID release signature</em> means the release
+on GitHub is not signed with the key built into your version: nothing is installed.
+Report it in an issue.</p>
 <h2 id="logs-worth-attaching-to-an-issue">Logs worth attaching to an issue<a class="headerlink" href="#logs-worth-attaching-to-an-issue" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>fr0ntier<span class="w"> </span>version
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>fr0ntier<span class="w"> </span>-u<span class="w"> </span>fr0ntier-dns<span class="w"> </span>-u<span class="w"> </span>fr0ntier-firewall<span class="w"> </span>-n<span class="w"> </span><span class="m">300</span><span class="w"> </span>--no-pager
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>cat<span class="w"> </span>/var/log/fr0ntier-install.log
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>fr0ntier<span class="w"> </span>version
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>fr0ntier<span class="w"> </span>-u<span class="w"> </span>fr0ntier-dns<span class="w"> </span>-u<span class="w"> </span>fr0ntier-firewall<span class="w"> </span>-n<span class="w"> </span><span class="m">300</span><span class="w"> </span>--no-pager
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>cat<span class="w"> </span>/var/log/fr0ntier-install.log
 </code></pre></div>
 
 

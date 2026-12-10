@@ -2,138 +2,142 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/faq/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/troubleshooting/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/about/author/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/about/changelog/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/about/license/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/concepts/architecture/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/concepts/commit-model/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/concepts/interfaces/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/concepts/policies/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/development/building/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/development/layout/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
+    </url>
+    <url>
+         <loc>https://davidalvarezp.com/fr0ntier/docs/development/releasing/</loc>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/development/roadmap/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/features/cli/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/features/dhcp-dns/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/features/monitoring/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/features/reverse-proxy/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/features/users/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/features/vpn/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/getting-started/first-steps/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/getting-started/installation/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/getting-started/requirements/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/getting-started/upgrade/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/guides/multi-nic/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/guides/remote-access/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/guides/siem/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/guides/wifi-lan/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/guides/wireguard-wan/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/reference/api/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/reference/cli/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/reference/configuration/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/reference/files/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/reference/metrics/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
     <url>
          <loc>https://davidalvarezp.com/fr0ntier/docs/reference/security/</loc>
-         <lastmod>2026-11-29</lastmod>
+         <lastmod>2026-12-10</lastmod>
     </url>
 </urlset>
