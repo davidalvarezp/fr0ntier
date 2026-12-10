@@ -31,8 +31,10 @@ import (
 	"github.com/davidalvarezp/fr0ntier/internal/paths"
 	"github.com/davidalvarezp/fr0ntier/internal/render"
 	"github.com/davidalvarezp/fr0ntier/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/update"
 	"github.com/davidalvarezp/fr0ntier/internal/version"
 	"github.com/davidalvarezp/fr0ntier/internal/vpnauth"
+	"github.com/davidalvarezp/fr0ntier/packaging/keys"
 )
 
 // sdNotify implements the systemd notification protocol (READY, WATCHDOG).
@@ -172,6 +174,11 @@ func cmdServe(args []string) error {
 	vpn.Publish = func(stream string, f map[string]any) { mon.Publish(monitor.NewEvent(stream, f)) }
 	vpn.Start(ctx)
 	srv.VPN = vpn
+	upd := update.New(p, run, log, version.Version, version.Edition(), keys.ReleaseSigning)
+	upd.Publish = func(f map[string]any) { mon.Publish(monitor.NewEvent("system", f)) }
+	upd.Configure(store.Running())
+	srv.Update = upd
+	eng.OnApply(upd.Configure)
 	eng.OnApply(mon.Configure)
 	eng.OnApply(srv.Configure)
 	eng.OnApply(vpn.Configure)
@@ -189,6 +196,8 @@ func cmdServe(args []string) error {
 	}
 	go cliSocket(ctx, p, srv, log)
 	mon.Publish(monitor.NewEvent("system", map[string]any{"event": "started", "version": version.Version, "severity": "info"}))
+	upd.ReportLast()
+	upd.Start(ctx)
 	sdNotify("READY=1\nSTATUS=fr0ntier " + version.Version + " running")
 	wd := time.NewTicker(20 * time.Second)
 	defer wd.Stop()

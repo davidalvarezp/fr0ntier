@@ -27,6 +27,7 @@ import (
 	"github.com/davidalvarezp/fr0ntier/internal/engine"
 	"github.com/davidalvarezp/fr0ntier/internal/hw"
 	"github.com/davidalvarezp/fr0ntier/internal/monitor"
+	"github.com/davidalvarezp/fr0ntier/internal/update"
 	"github.com/davidalvarezp/fr0ntier/internal/version"
 	"github.com/davidalvarezp/fr0ntier/internal/vpnauth"
 )
@@ -42,6 +43,7 @@ type Env struct {
 	Backup  func() (string, error)
 	Factory func(user string) error
 	VPN     *vpnauth.Manager // OpenVPN users and sessions (nil in tests)
+	Update  *update.Manager  // built-in updater (nil in tests)
 }
 
 // frame is one level of the config editing stack.
@@ -192,7 +194,7 @@ func (s *Session) Exec(ctx context.Context, line string, w io.Writer) bool {
 
 func (s *Session) printHelp(w io.Writer) {
 	fmt.Fprint(w, `Commands:
-  get        system status | system performance | system interface | system arp
+  get        system status | system performance | system interface | system arp | system update
              router info routing-table all | router info gateway
              vpn status | vpn sessions | user status | proxy certificates
              dhcp lease | dns statistics | monitor alerts
@@ -210,6 +212,7 @@ func (s *Session) printHelp(w io.Writer) {
              commit [confirm <minutes>] [comment...] | confirm | discard | diff
              revision list | revision diff <a> <b> | rollback <version> | load-revision <version>
              vpn disconnect <server> <session-id> | user unlock <name>
+             update check | update download | update install
              backup | reboot | shutdown | factoryreset | shell
   exit
 `)
@@ -737,7 +740,7 @@ var commandTree = map[string][]string{
 	"get":                           {"dhcp", "dns", "monitor", "proxy", "router", "system", "user", "vpn"},
 	"get user":                      {"status"},
 	"get proxy":                     {"certificates"},
-	"get system":                    {"arp", "interface", "performance", "status"},
+	"get system":                    {"arp", "interface", "performance", "status", "update"},
 	"get router":                    {"info"},
 	"get router info":               {"gateway", "routing-table"},
 	"get router info routing-table": {"all"},
@@ -756,7 +759,8 @@ var commandTree = map[string][]string{
 	"diagnose netlink":              {"interface", "neighbor"},
 	"diagnose netlink interface":    {"list"},
 	"diagnose debug":                {"log", "service"},
-	"execute":                       {"backup", "commit", "confirm", "diff", "discard", "factoryreset", "load-revision", "nslookup", "ping", "ping6", "reboot", "revision", "rollback", "shell", "shutdown", "traceroute", "user", "vpn"},
+	"execute":                       {"backup", "commit", "confirm", "diff", "discard", "factoryreset", "load-revision", "nslookup", "ping", "ping6", "reboot", "revision", "rollback", "shell", "shutdown", "traceroute", "update", "user", "vpn"},
+	"execute update":                {"check", "download", "install"},
 	"execute vpn":                   {"disconnect"},
 	"execute user":                  {"unlock"},
 	"execute revision":              {"diff", "list"},
@@ -1097,6 +1101,12 @@ func (s *Session) get(ctx context.Context, a []string, w io.Writer) error {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.2f\t%s\n", al.Rule, al.Severity, al.State, al.Series, al.Value, al.Since.Local().Format("15:04:05"))
 		}
 		return tw.Flush()
+	case "system update":
+		if s.env.Update == nil {
+			return errors.New("the updater is not running")
+		}
+		printUpdate(w, s.env.Update.Status())
+		return nil
 	case "vpn sessions":
 		if s.env.VPN == nil {
 			return errors.New("the VPN authenticator is not running")
@@ -1413,11 +1423,13 @@ func (s *Session) execute(ctx context.Context, a []string, w io.Writer) error {
 		return errors.New("incomplete command (try 'execute ?')")
 	}
 	writeCmd := map[string]bool{"commit": true, "confirm": true, "discard": true, "rollback": true, "load-revision": true, "reboot": true, "shutdown": true, "factoryreset": true, "backup": true,
-		"vpn": true, "user": true}
+		"vpn": true, "user": true, "update": true}
 	if writeCmd[a[0]] && !auth.Can(s.env.Role, "write") {
 		return errPerm
 	}
 	switch a[0] {
+	case "update":
+		return s.executeUpdate(ctx, a[1:], w)
 	case "vpn":
 		if len(a) != 4 || a[1] != "disconnect" {
 			return errors.New("usage: execute vpn disconnect <server> <session-id>  (see 'get vpn sessions')")
@@ -1648,4 +1660,95 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// ---------------------------------------------------------------- updates
+
+func (s *Session) executeUpdate(ctx context.Context, a []string, w io.Writer) error {
+	if s.env.Update == nil {
+		return errors.New("the updater is not running")
+	}
+	if len(a) != 1 {
+		return errors.New("usage: execute update check | download | install")
+	}
+	u := s.env.Update
+	switch a[0] {
+	case "check":
+		st, err := u.Check(ctx)
+		if err != nil {
+			return err
+		}
+		printUpdate(w, st)
+		return nil
+	case "download":
+		fmt.Fprintln(w, "downloading and verifying (Ed25519 signature + sha256)…")
+		st, err := u.Download(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(w, st.Message)
+		return nil
+	case "install":
+		if !auth.Can(s.env.Role, "super") {
+			return errPerm
+		}
+		st := u.Status()
+		if st.Phase != update.PhaseDownloaded {
+			return errors.New("nothing to install: run 'execute update check' and 'execute update download' first")
+		}
+		if s.t != nil && !s.t.Confirm(ctx, fmt.Sprintf("Install fr0ntier %s now? Services restart; if the new version fails, %s is restored automatically.", st.Downloaded, st.Current)) {
+			return nil
+		}
+		if _, err := u.Install(ctx, s.env.User); err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "installing %s in the background - follow it with 'get system update' (the connection may drop while services restart)\n", st.Downloaded)
+		return nil
+	}
+	return errors.New("usage: execute update check | download | install")
+}
+
+func printUpdate(w io.Writer, st update.Status) {
+	tw := tab(w)
+	fmt.Fprintf(tw, "Running:\tfr0ntier %s (%s edition)\n", st.Current, st.Edition)
+	latest, checked := "-", "never"
+	if st.Latest != nil {
+		latest = st.Latest.Version
+		if st.Available {
+			latest += "  << update available"
+		}
+	}
+	if st.CheckedAt != nil {
+		checked = st.CheckedAt.Local().Format("2006-01-02 15:04")
+	}
+	fmt.Fprintf(tw, "Latest:\t%s\n", latest)
+	fmt.Fprintf(tw, "Last check:\t%s\n", checked)
+	if st.CheckError != "" {
+		fmt.Fprintf(tw, "Check error:\t%s\n", st.CheckError)
+	}
+	fmt.Fprintf(tw, "Channel:\t%s (automatic check: %v)\n", st.Settings.Channel, st.Settings.AutoCheck)
+	fmt.Fprintf(tw, "State:\t%s\n", st.Phase)
+	if st.Message != "" {
+		fmt.Fprintf(tw, "Message:\t%s\n", st.Message)
+	}
+	if !st.SigningKey {
+		fmt.Fprintf(tw, "Signing key:\tNOT CONFIGURED in this build - updates are refused\n")
+	}
+	if st.Last != nil {
+		res := "ok"
+		switch {
+		case !st.Last.OK && st.Last.RolledBack:
+			res = "FAILED, previous version restored: " + st.Last.Error
+		case !st.Last.OK:
+			res = "FAILED: " + st.Last.Error
+		}
+		fmt.Fprintf(tw, "Last install:\t%s -> %s on %s: %s\n", st.Last.From, st.Last.To, st.Last.Finished.Local().Format("2006-01-02 15:04"), res)
+	}
+	if st.Rollback != "" {
+		fmt.Fprintf(tw, "Rollback copy:\t%s ('fr0ntier update rollback' from the console)\n", st.Rollback)
+	}
+	if st.RebootRequired {
+		fmt.Fprintf(tw, "Reboot:\trequired by a Debian security update\n")
+	}
+	tw.Flush()
 }

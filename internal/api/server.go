@@ -38,6 +38,7 @@ import (
 	"github.com/davidalvarezp/fr0ntier/internal/monitor"
 	"github.com/davidalvarezp/fr0ntier/internal/paths"
 	"github.com/davidalvarezp/fr0ntier/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/update"
 	"github.com/davidalvarezp/fr0ntier/internal/vpnauth"
 	"github.com/davidalvarezp/fr0ntier/internal/web"
 )
@@ -54,6 +55,7 @@ type Server struct {
 	Backup  func() (string, error)
 	Factory func(user string) error
 	VPN     *vpnauth.Manager
+	Update  *update.Manager
 
 	mu      sync.Mutex
 	srv     *http.Server
@@ -126,7 +128,7 @@ func (s *Server) audit(r *http.Request, action string, fields map[string]any) {
 
 // CLIEnv builds a CLI environment for a user.
 func (s *Server) CLIEnv(user, role string) cli.Env {
-	return cli.Env{Store: s.Store, Engine: s.Engine, Mon: s.Mon, User: user, Role: role, Backup: s.Backup, Factory: s.Factory, VPN: s.VPN,
+	return cli.Env{Store: s.Store, Engine: s.Engine, Mon: s.Mon, User: user, Role: role, Backup: s.Backup, Factory: s.Factory, VPN: s.VPN, Update: s.Update,
 		Audit: func(u, c string) {
 			s.Mon.Publish(monitor.NewEvent("audit", map[string]any{"action": "cli", "user": u, "command": c, "severity": "info"}))
 		}}
@@ -217,6 +219,7 @@ func (s *Server) routes() http.Handler {
 	s.monitorRoutes(mux)
 	s.vpnRoutes(mux)
 	s.proxyRoutes(mux)
+	s.updateRoutes(mux)
 	mux.HandleFunc("GET /api/v1/terminal", s.authed("read", s.terminal))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, fmt.Errorf("no such endpoint: %s %s", r.Method, r.URL.Path))

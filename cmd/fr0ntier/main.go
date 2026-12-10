@@ -10,6 +10,7 @@
 //	fr0ntier cli       FortiOS-style CLI on the local console / SSH
 //	fr0ntier console   rescue menu for HDMI / serial console
 //	fr0ntier passwd    reset an administrator password
+//	fr0ntier update    check for, install or roll back updates
 //	fr0ntier render    render a configuration into a directory (debug)
 //	fr0ntier version
 package main
@@ -41,6 +42,7 @@ import (
 	"github.com/davidalvarezp/fr0ntier/internal/pty"
 	"github.com/davidalvarezp/fr0ntier/internal/render"
 	"github.com/davidalvarezp/fr0ntier/internal/sysx"
+	"github.com/davidalvarezp/fr0ntier/internal/update"
 	"github.com/davidalvarezp/fr0ntier/internal/version"
 )
 
@@ -55,6 +57,7 @@ Commands:
   cli        open the fr0ntier CLI (local)
   console    rescue menu
   passwd     reset an administrator password
+  update     status | check | download | install | rollback
   render     render the running configuration into a directory
   apply      write all system files from the running config (--write-only: no reloads)
   version    print version information
@@ -98,6 +101,8 @@ func main() {
 		err = cmdConsole(args)
 	case "passwd":
 		err = cmdPasswd(args)
+	case "update":
+		err = cmdUpdate(args)
 	case "render":
 		err = cmdRender(args)
 	case "apply":
@@ -342,6 +347,7 @@ func cmdConsole(args []string) error {
   2) Open fr0ntier CLI                    6) Restore factory configuration
   3) Reset an administrator password   7) Restart fr0ntier services
   4) Confirm pending commit            8) Reboot          9) Shell    0) Exit
+  u) Updates (check, install, roll back)
 
   Select: `)
 		line, err := in.ReadString('\n')
@@ -386,8 +392,31 @@ func cmdConsole(args []string) error {
 			c := exec.Command("/bin/bash", "-l")
 			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 			_ = c.Run()
+		case "u", "U":
+			consoleUpdates(ask)
 		case "0", "q", "exit":
 			return nil
+		}
+	}
+}
+
+// consoleUpdates is the update entry of the rescue console.
+func consoleUpdates(ask func(string) string) {
+	_ = daemonExec("execute update check", os.Stdout)
+	st := update.LoadState(paths.New(""))
+	if st.Latest != nil && update.Compare(st.Latest.Version, version.Version) > 0 {
+		if ask("  download and install "+st.Latest.Version+" now? (y/n): ") == "y" {
+			_ = daemonExec("execute update download", os.Stdout)
+			_ = daemonExec("execute update install", os.Stdout)
+			fmt.Println("  the installation runs in the background: services restart and the previous version is restored if anything fails")
+		}
+		return
+	}
+	if b, err := os.ReadFile(paths.New("").StateFile("update", "rollback", "VERSION")); err == nil {
+		if ask("  roll back to "+strings.TrimSpace(string(b))+"? (y/n): ") == "y" {
+			if err := cmdUpdate([]string{"rollback", "-y"}); err != nil {
+				fmt.Println("  rollback:", err)
+			}
 		}
 	}
 }
