@@ -74,6 +74,17 @@ args=(init --preset "$FR0NTIER_PRESET" --nics "$nics" --mgmt-if "$mgmt_name" --m
       --lan-addr "$FR0NTIER_LAN_ADDR" --hostname "$FR0NTIER_HOSTNAME" --timezone "$FR0NTIER_TZ" --json)
 [[ "$mgmt_mode" == "static" ]] && args+=(--mgmt-addr "$mgmt_addr" --mgmt-gw "$mgmt_gw")
 [[ -n "$FR0NTIER_ADMIN_PW" ]] && args+=(--admin-password "$FR0NTIER_ADMIN_PW")
+# Administration is only allowed from private networks by default; keep the
+# address this installer is driven from (SSH) so a remote install never locks
+# the administrator out.
+admin_ip="${SSH_CLIENT:-}"; admin_ip="${admin_ip%% *}"
+[[ -n "$admin_ip" ]] || admin_ip="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9a-fA-F:.]*\)).*/\1/p')"
+if [[ "$admin_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  args+=(--trust "${admin_ip}/32")
+elif [[ "$admin_ip" == *:* ]]; then
+  args+=(--trust "${admin_ip}/128")
+fi
+[[ "${FR0NTIER_NO_WAN_ADMIN:-0}" == 1 ]] && args+=(--no-wan-admin)
 [[ "$FR0NTIER_REINIT" == 1 ]] && args+=(--force)
 out="$("$FR0NTIER_BIN" "${args[@]}")" || die "fr0ntier init failed: $out"
 FR0NTIER_ADMIN_USER="$(sed -n 's/.*"user":"\([^"]*\)".*/\1/p' <<<"$out")"
@@ -83,6 +94,7 @@ umask 077
 printf 'fr0ntier web UI: https://%s:8443\nuser: %s\npassword: %s\n(change it at first login, then delete this file)\n' "$FR0NTIER_MGMT_IP" "$FR0NTIER_ADMIN_USER" "$FR0NTIER_ADMIN_PASS" >/root/fr0ntier-credentials.txt
 umask 022
 ok "initial configuration created (preset ${FR0NTIER_PRESET})"
+info "administration (HTTPS/SSH) is allowed from private networks${admin_ip:+ and from $admin_ip} - edit System > Settings > Administration > Trusted hosts"
 
 step "Migrating networking to systemd-networkd"
 for f in /etc/network/interfaces /etc/dhcpcd.conf /etc/netplan; do backup_file "$f"; done

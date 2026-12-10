@@ -151,6 +151,8 @@ func cmdInit(args []string) error {
 	tz := fs.String("timezone", "UTC", "time zone")
 	user := fs.String("admin-user", "admin", "first administrator")
 	pass := fs.String("admin-password", "", "password (random if empty)")
+	trust := fs.String("trust", "", "extra trusted management sources, comma separated (private networks are always trusted)")
+	noWANAdmin := fs.Bool("no-wan-admin", false, "the WAN only answers ping (router presets)")
 	force := fs.Bool("force", false, "overwrite an existing configuration")
 	jsonOut := fs.Bool("json", false, "print the result as JSON")
 	fs.Parse(args)
@@ -175,7 +177,7 @@ func cmdInit(args []string) error {
 		list = append(list, config.NIC{Name: kv[0], MAC: strings.ToLower(mac), WiFi: wifi})
 	}
 	c, err := config.Init(config.InitOptions{Hostname: *host, Preset: *preset, NICs: list, MgmtIf: *mgmtIf, MgmtMode: *mgmtMode,
-		MgmtAddr: *mgmtAddr, MgmtGW: *mgmtGW, LANAddr: *lanAddr, Timezone: *tz})
+		MgmtAddr: *mgmtAddr, MgmtGW: *mgmtGW, LANAddr: *lanAddr, Timezone: *tz, Trusted: strings.Split(*trust, ","), NoWANAdmin: *noWANAdmin})
 	if err != nil {
 		return err
 	}

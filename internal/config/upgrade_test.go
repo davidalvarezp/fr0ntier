@@ -6,6 +6,7 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 )
 
@@ -34,5 +35,29 @@ func TestUpgradeSchema2AddsUpdateSettings(t *testing.T) {
 	got.System.Update.Channel = "nightly"
 	if errs := Validate(got); len(errs) == 0 {
 		t.Fatal("invalid channel accepted")
+	}
+}
+
+// A new installation only trusts private networks (plus explicit sources)
+// for administration, and images can keep the WAN closed.
+func TestInitTrustsPrivateNetworksOnly(t *testing.T) {
+	nics := []NIC{{Name: "port1", MAC: "02:00:00:00:00:01"}, {Name: "port2", MAC: "02:00:00:00:00:02"}}
+	c, err := Init(InitOptions{Preset: "router", NICs: nics, MgmtIf: "port1", Trusted: []string{"203.0.113.7/32", "", "10.0.0.0/8"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := append(PrivateNetworks(), "203.0.113.7/32")
+	if fmt.Sprint(c.System.Admin.TrustedHosts) != fmt.Sprint(want) {
+		t.Fatalf("trusted hosts %v", c.System.Admin.TrustedHosts)
+	}
+	if errs := Validate(c); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	if fmt.Sprint(c.Interfaces[0].AllowAccess) != "[https ssh ping]" {
+		t.Fatalf("script install keeps WAN admin (the installer may run through it): %v", c.Interfaces[0].AllowAccess)
+	}
+	c, _ = Init(InitOptions{Preset: "router", NICs: nics, MgmtIf: "port1", NoWANAdmin: true})
+	if fmt.Sprint(c.Interfaces[0].AllowAccess) != "[ping]" || c.Interfaces[1].Role != "lan" {
+		t.Fatalf("image WAN access %v", c.Interfaces[0].AllowAccess)
 	}
 }

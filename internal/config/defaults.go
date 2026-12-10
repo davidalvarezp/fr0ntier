@@ -237,6 +237,18 @@ type InitOptions struct {
 	MgmtGW   string
 	LANAddr  string // e.g. 192.168.10.1/24
 	Timezone string
+	// Trusted adds management sources to the private networks that are
+	// always trusted (e.g. the public address the installer runs from).
+	Trusted []string
+	// NoWANAdmin: the WAN only answers ping (images: the admin is on the LAN).
+	NoWANAdmin bool
+}
+
+// PrivateNetworks are trusted for HTTPS/SSH administration on a new
+// installation: the web interface and SSH are never reachable from the
+// Internet unless the administrator adds other sources.
+func PrivateNetworks() []string {
+	return []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"}
 }
 
 // Init builds an initial configuration. The management interface keeps
@@ -291,6 +303,9 @@ func Init(o InitOptions) (*Config, error) {
 			it.Gateway = o.MgmtGW
 		}
 		it.AllowAccess = []string{"https", "ssh", "ping"}
+		if role == "wan" && o.NoWANAdmin {
+			it.AllowAccess = []string{"ping"}
+		}
 	}
 	lan := func(it *Interface) {
 		it.Role = "lan"
@@ -355,6 +370,14 @@ func Init(o InitOptions) (*Config, error) {
 	default: // "mgmt": keep current addressing, no forwarding yet
 		if mgmt != nil {
 			setMgmt(mgmt, "mgmt")
+		}
+	}
+	seen := map[string]bool{}
+	c.System.Admin.TrustedHosts = []string{}
+	for _, t := range append(PrivateNetworks(), o.Trusted...) {
+		if t = strings.TrimSpace(t); t != "" && !seen[t] {
+			seen[t] = true
+			c.System.Admin.TrustedHosts = append(c.System.Admin.TrustedHosts, t)
 		}
 	}
 	return c, nil
