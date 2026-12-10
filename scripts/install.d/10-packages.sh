@@ -11,6 +11,7 @@ PKGS=(
   hostapd wpasupplicant chrony ca-certificates curl smartmontools
   nginx dehydrated
   openssh-server kmod procps less nano
+  openssl unattended-upgrades
 )
 if [[ "$FR0NTIER_SKIP_PKGS" == 1 ]]; then
   warn "skipping package installation (--skip-packages)"

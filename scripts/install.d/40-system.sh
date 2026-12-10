@@ -62,5 +62,28 @@ RES
   ok "local resolver configured"
 fi
 
+# Debian security updates are installed automatically (never a reboot on its
+# own: the web interface shows when one is needed). fr0ntier itself is
+# updated from System > Updates.
+if [[ -d /etc/apt/apt.conf.d ]]; then
+  cat >/etc/apt/apt.conf.d/20auto-upgrades <<'APT'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+APT
+  cat >/etc/apt/apt.conf.d/52fr0ntier-unattended <<'APT'
+// fr0ntier: only Debian security updates are installed automatically
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+  "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+};
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::SyslogEnable "true";
+APT
+  ok "automatic Debian security updates (unattended-upgrades)"
+fi
+
 if [[ -n "${FR0NTIER_TZ}" ]]; then try timedatectl set-timezone "$FR0NTIER_TZ"; fi
 try systemctl enable --now chrony

@@ -177,7 +177,10 @@ func renderChrony(c *config.Config, env Env, b *Bundle) error {
 func renderSystem(c *config.Config, env Env, b *Bundle) error {
 	b.add("system", "/etc/fr0ntier/system.env", 0o644, fmt.Sprintf("# %s\nHOSTNAME=%s\nTIMEZONE=%s\nSSH_PORT=%d\n",
 		header, c.System.Hostname, c.System.Timezone, c.System.SSHPort))
-	b.add("ssh", "/etc/ssh/sshd_config.d/90-fr0ntier.conf", 0o644, fmt.Sprintf("# %s\nPort %d\nPermitRootLogin prohibit-password\nX11Forwarding no\n", header, c.System.SSHPort))
+	b.add("ssh", "/etc/ssh/sshd_config.d/90-fr0ntier.conf", 0o644, fmt.Sprintf("# %s\nPort %d\n"+
+		"# root only with keys; brute force is slowed down and idle sessions are closed\n"+
+		"PermitRootLogin prohibit-password\nMaxAuthTries 4\nLoginGraceTime 30\nClientAliveInterval 300\nClientAliveCountMax 2\n"+
+		"X11Forwarding no\nAllowAgentForwarding no\nPermitUserEnvironment no\n", header, c.System.SSHPort))
 	b.unit("ssh", "ssh.service", true, true)
 	if c.System.LoginBanner != "" {
 		b.add("system", "/etc/issue.net", 0o644, c.System.LoginBanner+"\n")

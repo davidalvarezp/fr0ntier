@@ -27,7 +27,7 @@ if [[ $YES -eq 0 && -t 0 ]]; then
 fi
 
 echo "[·] stopping services"
-for u in fr0ntier.service fr0ntier-dns.service fr0ntier-dhcp.service fr0ntier-proxy.service fr0ntier-acme.timer fr0ntier-acme.service; do systemctl disable --now "$u" 2>/dev/null || true; done
+for u in fr0ntier.service fr0ntier-dns.service fr0ntier-dhcp.service fr0ntier-proxy.service fr0ntier-acme.timer fr0ntier-acme.service fr0ntier-firstboot.service; do systemctl disable --now "$u" 2>/dev/null || true; done
 for u in $(systemctl list-units --all --plain --no-legend 'fr0ntier-*@*' 2>/dev/null | awk '{print $1}'); do systemctl disable --now "$u" 2>/dev/null || true; done
 systemctl disable fr0ntier-firewall.service 2>/dev/null || true
 
@@ -39,6 +39,8 @@ rm -f /etc/systemd/system/fr0ntier*.service /etc/systemd/system/fr0ntier*.timer 
 rm -f /etc/systemd/network/*-fr0ntier-* /etc/sysctl.d/80-fr0ntier-base.conf /etc/sysctl.d/90-fr0ntier.conf /etc/modules-load.d/fr0ntier.conf /etc/modprobe.d/fr0ntier.conf
 rm -f /etc/systemd/journald.conf.d/fr0ntier.conf /etc/systemd/system.conf.d/fr0ntier-watchdog.conf /etc/chrony/sources.d/fr0ntier.sources /etc/chrony/conf.d/fr0ntier.conf
 rm -f /etc/swanctl/conf.d/fr0ntier.conf /etc/ssh/sshd_config.d/90-fr0ntier.conf /etc/udev/rules.d/90-fr0ntier-cpufreq.rules
+rm -f /etc/apt/apt.conf.d/52fr0ntier-unattended /usr/lib/fr0ntier/firstboot.sh /usr/lib/fr0ntier/install-to-disk.sh /etc/issue.d/fr0ntier.issue
+rm -rf /usr/share/fr0ntier/installer
 systemctl daemon-reload
 
 if [[ -d "$BACKUP" ]]; then
