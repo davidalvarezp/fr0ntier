@@ -6,8 +6,8 @@
 //
 // The whole firewall is described by a single JSON document. Administrators
 // edit a *candidate* copy; a commit validates it, renders every subsystem and
-// atomically replaces the *running* configuration (Palo Alto / Check Point
-// style). The last N committed configurations are kept as versions.
+// atomically replaces the *running* configuration (enterprise
+// firewall style). The last N committed configurations are kept as versions.
 package config
 
 const SchemaVersion = 3

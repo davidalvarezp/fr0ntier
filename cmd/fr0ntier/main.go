@@ -7,7 +7,7 @@
 //	fr0ntier serve     management daemon (API, web UI, commit engine, monitoring)
 //	fr0ntier dns       DNS server (runs as its own unprivileged service)
 //	fr0ntier init      create the first configuration (used by install.sh)
-//	fr0ntier cli       FortiOS-style CLI on the local console / SSH
+//	fr0ntier cli       appliance-style CLI on the local console / SSH
 //	fr0ntier console   rescue menu for HDMI / serial console
 //	fr0ntier passwd    reset an administrator password
 //	fr0ntier update    check for, install or roll back updates

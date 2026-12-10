@@ -8,7 +8,7 @@ can update with `apt`.
 A single static binary with no third-party dependencies is easy to audit, cross-compile
 and ship to both editions (ARM and x64) from the same code. Bash handles installation glue.
 
-**Why not apply changes immediately like FortiGate?**
+**Why not apply changes immediately?**
 Remote firewalls on small boards are often managed over the very link you are changing.
 A candidate + commit-confirmed model makes mistakes reversible by design.
 

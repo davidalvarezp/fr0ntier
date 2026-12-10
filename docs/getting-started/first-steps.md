@@ -51,7 +51,7 @@ the device; configure exporters in **Monitoring → Exporters & Notifications**.
 
 ## 6. Try the CLI
 
-The **CLI Console** (top bar `>_` icon) speaks a FortiOS-like language:
+The **CLI Console** (top bar `>_` icon) speaks a classic network-appliance language:
 
 ```text
 fr0ntier # get system status

@@ -18,7 +18,7 @@ From a Raspberry Pi to an x64 appliance · **ARM** and **x64** editions
 fr0ntier turns a clean **Debian 13** minimal system - a Raspberry Pi or ARM board, a
 mini-PC, a server or a virtual machine - into a professional firewall managed
 from a fast, minimal web interface, with a **commit/rollback model**, a
-**FortiOS-style CLI** and a **complete local monitoring stack**.
+**appliance-style CLI** and a **complete local monitoring stack**.
 
 ![fr0ntier dashboard](assets/screenshots/dashboard-dark.png)
 

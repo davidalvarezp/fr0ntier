@@ -13,7 +13,7 @@ internal/auth/        administrators, PBKDF2, TOTP, sessions, tokens
 internal/vpnauth/     OpenVPN user authentication (management interface), 2FA, sessions, identity sets
 internal/mail/        SMTP client (STARTTLS/TLS, PLAIN/LOGIN) and MIME builder
 internal/api/         HTTPS server, REST handlers, WebSocket terminal and live events
-internal/cli/         line editor, FortiOS-style command interpreter
+internal/cli/         line editor, appliance-style command interpreter
 internal/ws, pty, qr, hw, sysx, paths, version   small support packages
 internal/web/static/  web UI (ES modules, CSS, SVG) embedded with go:embed
 scripts/              installer library and modules

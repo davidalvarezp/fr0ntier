@@ -2,7 +2,7 @@
 // Copyright (C) 2026 dap <mail@davidalvarezp.com> - https://github.com/davidalvarezp/fr0ntier
 // Additional terms (AGPL-3.0 section 7): keep the "fr0ntier | By dap" attribution - see NOTICE.
 
-// Package cli implements the FortiOS-style command line of fr0ntier. The same
+// Package cli implements the appliance-style command line of fr0ntier. The same
 // session runs in the web terminal (over WebSocket) and over SSH / console
 // (`fr0ntier cli`, through the daemon unix socket).
 package cli

@@ -1,6 +1,6 @@
 # Commit model & versions
 
-fr0ntier follows the **candidate / commit** model of Palo Alto and Check Point firewalls
+fr0ntier follows the **candidate / commit** model of enterprise firewalls
 instead of applying every click immediately.
 
 ```mermaid

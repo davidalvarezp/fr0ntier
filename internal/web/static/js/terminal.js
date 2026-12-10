@@ -261,7 +261,7 @@ export async function terminalPage(page) {
   const wrap = h('div', { class: 'term-wrap' }, status);
   const reconnect = h('button', { class: 'btn', onclick: () => connect() }, icon('refresh'), 'Reconnect');
   const shellBtn = state.me?.role === 'superadmin' ? h('button', { class: 'btn', onclick: () => { send('execute shell\r'); term.focus(); } }, icon('terminal'), 'System shell') : null;
-  page.append(pageHead('CLI Console', 'FortiOS-style command line - TAB completes, ? shows help, Ctrl-C interrupts', shellBtn,
+  page.append(pageHead('CLI Console', 'Appliance-style command line - TAB completes, ? shows help, Ctrl-C interrupts', shellBtn,
     h('button', { class: 'btn', onclick: () => { send('help\r'); term.focus(); } }, 'Help'), reconnect), wrap);
   const term = new Terminal(wrap);
   let ws = null;

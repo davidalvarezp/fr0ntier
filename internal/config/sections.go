@@ -15,7 +15,7 @@ import (
 )
 
 // Section describes an addressable part of the configuration. The same
-// registry drives the REST API, the web UI and the FortiOS-style CLI.
+// registry drives the REST API, the web UI and the appliance-style CLI.
 type Section struct {
 	Path       string `json:"path"`
 	CLI        string `json:"cli"`

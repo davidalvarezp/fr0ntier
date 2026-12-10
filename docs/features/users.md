@@ -1,7 +1,7 @@
 # Users, groups & two-factor authentication
 
-fr0ntier manages remote-access users itself, the way FortiGate does with local users,
-FortiClient and FortiToken — with open tools: **OpenVPN** clients and any **authenticator
+fr0ntier manages remote-access users itself, like the local users, VPN clients and
+hardware tokens of an enterprise firewall, with open tools: **OpenVPN** clients and any **authenticator
 app** (or a code sent by **e-mail**).
 
 ```mermaid

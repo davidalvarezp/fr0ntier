@@ -65,5 +65,5 @@ First public beta (as *Vixia*).
 - Exporters: Prometheus, InfluxDB v1/v2, Graphite, syslog (RFC 5424/3164, CEF, JSON; UDP/TCP/TLS), HTTP (JSON, NDJSON, Splunk HEC, Elasticsearch bulk, Loki), files.
 - Policy lookup simulator and rule analyzer.
 - REST API, sessions with CSRF protection, API tokens, roles, TOTP 2FA, lockout, audit log.
-- Web UI (dark/light) with dashboard, CRUD for every section, commit review drawer, confirm banner, monitoring pages, metrics explorer and web terminal (VT emulator) running the FortiOS-style CLI and an optional system shell.
+- Web UI (dark/light) with dashboard, CRUD for every section, commit review drawer, confirm banner, monitoring pages, metrics explorer and web terminal (VT emulator) running the appliance-style CLI and an optional system shell.
 - Modular installer and uninstaller, systemd units, Raspberry Pi tuning, MkDocs documentation, CI and release workflows.

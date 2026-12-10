@@ -8,4 +8,4 @@ The changelog is maintained in the repository:
 First public beta: commit engine with automatic rollback and versions, nftables
 firewall with zones/objects/NAT, networking (ports, VLANs, bridges, Wi-Fi, multi-WAN),
 DHCP, own DNS server with filtering, WireGuard/OpenVPN/IPsec, complete monitoring with
-exporters, web UI with terminal, FortiOS-style CLI, installer and documentation.
+exporters, web UI with terminal, appliance-style CLI, installer and documentation.

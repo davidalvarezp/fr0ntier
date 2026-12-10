@@ -15,7 +15,7 @@ If the firewall is behind another router, forward UDP 51820 to it.
 
 ## OpenVPN with users and two-factor authentication
 
-The FortiGate SSL-VPN experience — users, groups, tokens — with OpenVPN clients and any
+The SSL-VPN experience of an enterprise firewall (users, groups, tokens) with OpenVPN clients and any
 authenticator app.
 
 1. **System → E-mail Server** (optional, for e-mail codes and access e-mails): SMTP server,

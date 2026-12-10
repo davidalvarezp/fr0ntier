@@ -681,7 +681,7 @@ func printItem(w io.Writer, m map[string]any, t reflect.Type, key string, depth 
 	ind := strings.Repeat("    ", depth)
 	k := keyOf(m[key])
 	if _, isStr := m[key].(string); isStr {
-		k = strconv.Quote(k) // FortiOS style: edit "name", edit 3
+		k = strconv.Quote(k) // appliance style: edit "name", edit 3
 	}
 	fmt.Fprintf(w, "%sedit %s\n", ind, k)
 	cp := map[string]any{}
