@@ -86,6 +86,8 @@ if [[ -n "$key" ]]; then
 fi
 
 # ---------------------------------------------------------------- network
+# wait for the network drivers (USB adapters on the Raspberry Pi take a moment)
+udevadm settle --timeout=30 >/dev/null 2>&1 || true
 neth=0
 for p in /sys/class/net/*; do
   [[ -e "$p/device" && ! -d "$p/wireless" && ! -d "$p/phy80211" ]] && neth=$((neth + 1))

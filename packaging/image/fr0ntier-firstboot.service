@@ -3,8 +3,8 @@ Description=fr0ntier first boot setup (detect network ports, create the configur
 Documentation=https://davidalvarezp.com/fr0ntier/docs/getting-started/installation/
 ConditionPathExists=!/etc/fr0ntier/running.json
 ConditionKernelCommandLine=!fr0ntier.installer
-After=local-fs.target systemd-udev-settle.service systemd-udev-trigger.service
-Before=fr0ntier-firewall.service systemd-networkd.service fr0ntier-dns.service fr0ntier.service fr0ntier-dhcp.service ssh.service getty@tty1.service serial-getty@ttyS0.service serial-getty@ttyAMA0.service
+After=local-fs.target systemd-udev-trigger.service
+Before=systemd-networkd.service fr0ntier-dns.service fr0ntier.service fr0ntier-dhcp.service ssh.service getty@tty1.service serial-getty@ttyS0.service serial-getty@ttyAMA0.service
 
 [Service]
 Type=oneshot
