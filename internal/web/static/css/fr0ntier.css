@@ -386,3 +386,12 @@ pre.out { background: var(--bg); border: 1px solid var(--border); border-radius:
 .about-brand { display: flex; gap: 18px; align-items: center; margin-bottom: 16px; }
 .about-brand img { width: 72px; height: 72px; }
 .about-brand h2 { font-size: 28px; letter-spacing: .06em; margin: 0; }
+
+/* ---------------------------------------------------------------- updates */
+.pill-update { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.pill-update svg { width: 14px; height: 14px; color: var(--accent); }
+.pill-update:hover { border-color: var(--accent); }
+pre.notes { margin: 0 0 10px; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; color: var(--text-2); }
+.err.small { color: var(--crit); font-size: 12px; margin-top: 2px; }

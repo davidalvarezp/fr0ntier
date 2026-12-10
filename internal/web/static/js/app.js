@@ -13,6 +13,7 @@ import * as usr from './pages/users.js';
 import * as prx from './pages/proxy.js';
 import * as mon from './pages/monitor.js';
 import * as sys from './pages/system.js';
+import * as upd from './pages/update.js';
 
 const NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', path: '/dashboard' },
@@ -31,7 +32,7 @@ const NAV = [
     ['/monitor/alerts', 'Alerts'], ['/monitor/events', 'Events & Audit'], ['/monitor/explorer', 'Metrics Explorer'], ['/monitor/exporters', 'Exporters & Notifications']] },
   { id: 'system', label: 'System', icon: 'settings', items: [
     ['/system/settings', 'Settings'], ['/system/admins', 'Administrators'], ['/system/email', 'E-mail Server'], ['/system/versions', 'Configuration Versions'],
-    ['/system/backup', 'Backup & Restore'], ['/system/services', 'Services'], ['/system/diagnostics', 'Diagnostics'], ['/system/about', 'About']] },
+    ['/system/backup', 'Backup & Restore'], ['/system/updates', 'Updates'], ['/system/services', 'Services'], ['/system/diagnostics', 'Diagnostics'], ['/system/about', 'About']] },
   { id: 'terminal', label: 'CLI Console', icon: 'terminal', path: '/terminal' },
 ];
 
@@ -48,6 +49,7 @@ function registerRoutes() {
   route('/monitor/firewall-log', mon.firewallLog); route('/monitor/dns', mon.dnsAnalytics); route('/monitor/health', mon.health); route('/monitor/gateways', mon.gateways);
   route('/monitor/alerts', mon.alerts); route('/monitor/events', mon.events); route('/monitor/explorer', mon.explorer); route('/monitor/exporters', mon.exporters);
   route('/system/settings', sys.settings); route('/system/admins', sys.admins); route('/system/versions', sys.versions); route('/system/backup', sys.backup);
+  route('/system/updates', upd.updates);
   route('/system/services', sys.services); route('/system/diagnostics', sys.diagnostics); route('/system/about', sys.about);
   route('/terminal', async (page) => { const cleanup = await terminalPage(page); onCleanup(cleanup); });
 }
@@ -179,6 +181,7 @@ function shell() {
       h('div', { class: 'top-host' }, h('span', { class: 'dot' }), h('b', null, state.me.hostname), h('span', { class: 'muted' }, 'v' + state.me.version)),
       h('div', { class: 'top-spacer' }),
       h('span', { id: 'lockpill' }),
+      h('span', { id: 'updpill' }),
       h('div', { class: 'top-actions' }, commitBtn,
         h('button', { class: 'iconbtn', title: 'CLI console', onclick: () => navigate('/terminal') }, icon('terminal')),
         h('button', { class: 'iconbtn', id: 'themebtn', onclick: () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }),
@@ -187,6 +190,18 @@ function shell() {
     h('main', { id: 'mainwrap' }, h('div', { id: 'banner' }), h('div', { id: 'main' }), attribution('app-foot')));
   root.appendChild(app);
   applyTheme(document.documentElement.dataset.theme);
+  updatePill();
+}
+
+// a discreet pill in the top bar when a new release is available
+async function updatePill() {
+  try {
+    const st = await GET('/system/update');
+    const pill = $('#updpill');
+    if (pill && st.available) {
+      clear(pill).append(h('button', { class: 'pill-update', title: 'A new fr0ntier release is available', onclick: () => navigate('/system/updates') }, icon('download'), 'v' + st.latest.version));
+    }
+  } catch (e) { /* the updater is optional */ }
 }
 
 async function logout() {
