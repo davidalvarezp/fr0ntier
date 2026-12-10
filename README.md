@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0%20%2B%20attribution-00a000"></a>
-  <a href="https://github.com/davidalvarezp/fr0ntier/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.1-006600"></a>
+  <a href="https://github.com/davidalvarezp/fr0ntier/releases"><img alt="Version" src="https://img.shields.io/badge/version-1.0.2-006600"></a>
   <img alt="ARM edition" src="https://img.shields.io/badge/edition-ARM%20(arm64)-00dd00">
   <img alt="x64 edition" src="https://img.shields.io/badge/edition-x64%20(x86--64)-00dd00">
   <img alt="Go" src="https://img.shields.io/badge/Go-1.24%2B-00ADD8">

@@ -6,7 +6,33 @@ All notable changes to fr0ntier are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-10
+
+Installation images, built-in updates and security hardening for use as the main
+firewall.
+
+### Added
+- **Installation images**, built by GitHub Actions for every release: an x64 **installer ISO** (BIOS and UEFI, screen or serial console, asks for the disk, hostname, passwords, an SSH key and the initial setup), an x64 **disk image** (`.img.xz`) and a **qcow2** for Proxmox / KVM, and a **Raspberry Pi 3 / 4 / 400 / CM4** image. Each contains Debian 13 and fr0ntier; the script installation on Debian 13 is kept.
+- **First boot setup** of the images: grows the root filesystem, creates SSH host keys and random initial passwords (shown on the console), detects the ports, picks the *router* (2+ ports) or *mgmt* preset, and reboots once. Optional settings file (`fr0ntier-setup.txt` on the Raspberry Pi boot partition) for preset, hostname, time zone, LAN address, passwords and SSH key.
+- **Updates** (System → Updates, `fr0ntier update`, CLI `execute update`, rescue menu, REST API): checks the GitHub releases daily (channels *stable* / *beta*), shows the release notes, downloads and verifies the bundle, and installs it in its own unit with a rollback copy, a health check and **automatic rollback** if the new version does not come up. Manual rollback with `fr0ntier update rollback`. A badge in the top bar shows available updates.
+- **Signed releases**: `checksums.txt` covers every release file and is signed with an Ed25519 release key (`checksums.txt.sig`); the updater and the installer refuse unsigned or foreign releases.
+- Self-contained **release bundles**: the binary together with the installer of the same version, also usable for offline installation (`tar -xzf … && sudo ./install.sh`).
+- Configuration `system.update` (`auto_check`, `channel`); configuration schema 3 (older configurations are upgraded automatically).
+- Documentation: image installation, updates, releasing and hardening.
+
+### Security
+- New installations only allow administration (HTTPS / SSH) from private networks and from the address the installer was run from; the images also close administration on the WAN port (ping only).
+- Automatic **Debian security updates** (`unattended-upgrades`, security archive only, never an automatic reboot; the Updates page shows when a reboot is needed).
+- Stricter SSH: 4 authentication attempts, 30 s login grace time, idle sessions closed, no agent or environment forwarding.
+- Kernel: `dmesg` and kernel pointers restricted to root, hardened BPF JIT, ptrace limited to child processes.
+- Initial credentials on the console are removed when the web password is changed.
+
+### Changed
+- Wording without third-party product names in the interface and documentation.
+- The documentation is published on release tags too, and the social preview image moved to `docs/assets`.
+
 ### Fixed
+- Shell scripts lost their executable bit in the repository (`./install.sh: Permission denied`); CI now checks it.
 - Web terminal: the system shell starts in the home directory of the user running fr0ntier (falling back to `/`) instead of always `/root`, so it also works when not running as root. The release workflow's tests no longer fail on non-root runners.
 
 ## [1.0.1] - 2026-11-29

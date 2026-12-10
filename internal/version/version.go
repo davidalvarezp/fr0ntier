@@ -9,7 +9,7 @@ import "runtime"
 
 // Values are overridden with -ldflags "-X github.com/davidalvarezp/fr0ntier/internal/version.Version=...".
 var (
-	Version = "1.0.1"
+	Version = "1.0.2"
 	Commit  = "dev"
 	Date    = "unknown"
 )
