@@ -2381,17 +2381,18 @@ the <a href="../../reference/api/">REST API</a> (<code>/api/v1/system/update</co
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>execute commit
 </code></pre></div>
 <h3 id="how-updates-are-verified">How updates are verified<a class="headerlink" href="#how-updates-are-verified" title="Permanent link">&para;</a></h3>
-<p>Each release publishes <code>checksums.txt</code> (SHA-256 of every file) and
-<code>checksums.txt.sig</code>, an <strong>Ed25519 signature</strong> made with the project's release key. The
-public key is built into fr0ntier (and kept in <code>packaging/keys/release-signing.pub</code> in
-the repository). Before anything is installed, the updater:</p>
+<p>Each release publishes <code>checksums.txt</code>, the SHA-256 of every file. Before anything is
+installed, the updater:</p>
 <ol>
 <li>downloads only over HTTPS from GitHub, with size limits;</li>
-<li>verifies the signature of <code>checksums.txt</code> with the built-in key: a release signed
+<li>if the build carries a release key (<code>packaging/keys/release-signing.pub</code>), verifies
+   the <strong>Ed25519 signature</strong> of <code>checksums.txt</code> (<code>checksums.txt.sig</code>): a release signed
    with another key, or not signed, is refused;</li>
 <li>checks the SHA-256 of the bundle against <code>checksums.txt</code>;</li>
 <li>extracts it safely (no absolute paths, <code>..</code>, links or files outside the bundle).</li>
 </ol>
+<p>Release signing is optional (see <a href="../../development/releasing/">Releasing</a>); without it,
+step 2 is skipped and the Updates page says so.</p>
 <p>The script installer applies the same checks when it downloads a release.</p>
 <h3 id="what-happens-during-an-installation">What happens during an installation<a class="headerlink" href="#what-happens-during-an-installation" title="Permanent link">&para;</a></h3>
 <p>The installation runs in its own systemd unit (<code>fr0ntier-update</code>), so it is not

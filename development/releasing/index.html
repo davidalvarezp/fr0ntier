@@ -1828,10 +1828,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#the-release-signing-key-once" class="md-nav__link">
+  <a href="#release-signing-optional" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The release signing key (once)
+        Release signing (optional)
       
     </span>
   </a>
@@ -2127,10 +2127,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#the-release-signing-key-once" class="md-nav__link">
+  <a href="#release-signing-optional" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The release signing key (once)
+        Release signing (optional)
       
     </span>
   </a>
@@ -2198,8 +2198,8 @@
 
 <h1 id="releasing">Releasing<a class="headerlink" href="#releasing" title="Permanent link">&para;</a></h1>
 <p>Everything is built from the GitHub repository by the <strong>Release</strong> workflow
-(<code>.github/workflows/release.yml</code>): the bundles, the images, the signed checksums and the
-GitHub release. Nothing is uploaded by hand.</p>
+(<code>.github/workflows/release.yml</code>): the bundles, the images, the checksums and the GitHub
+release. Nothing is uploaded by hand.</p>
 <table>
 <thead>
 <tr>
@@ -2227,15 +2227,20 @@ GitHub release. Nothing is uploaded by hand.</p>
 <tr>
 <td><code>publish</code></td>
 <td>ubuntu-latest</td>
-<td><code>checksums.txt</code>, <code>checksums.txt.sig</code>, the GitHub release (tags only)</td>
+<td><code>checksums.txt</code> (and <code>checksums.txt.sig</code> when signing is set up), the GitHub release (tags only)</td>
 </tr>
 </tbody>
 </table>
-<h2 id="the-release-signing-key-once">The release signing key (once)<a class="headerlink" href="#the-release-signing-key-once" title="Permanent link">&para;</a></h2>
-<p>The updater and the installer only accept releases whose <code>checksums.txt</code> is signed with
-the project's <strong>Ed25519</strong> key. The public key is committed in
-<code>packaging/keys/release-signing.pub</code> and built into the binary; the private key is a
-GitHub Actions secret and <strong>never</strong> goes into the repository (<code>*.key</code> is ignored).</p>
+<h2 id="release-signing-optional">Release signing (optional)<a class="headerlink" href="#release-signing-optional" title="Permanent link">&para;</a></h2>
+<p>Without a key, releases are published with <code>checksums.txt</code> only and the updater and the
+installer check the SHA-256. With an <strong>Ed25519</strong> key, <code>checksums.txt</code> is also signed and
+every build made from then on <strong>requires</strong> the signature: a release that is not signed,
+or signed with another key, is refused. This protects the firewalls even if the GitHub
+account or a release file were tampered with.</p>
+<p>The public key is committed in <code>packaging/keys/release-signing.pub</code> and built into the
+binary; the private key is a GitHub Actions secret and <strong>never</strong> goes into the
+repository (<code>*.key</code> is ignored). Once the public key is committed the secret must exist,
+or the release fails.</p>
 <p>Create it on your computer. On Windows, the OpenSSL that comes with Git works
 (PowerShell, from the repository folder):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">$openssl</span> <span class="p">=</span> <span class="s2">"C:\Program Files\Git\usr\bin\openssl.exe"</span>
@@ -2269,7 +2274,7 @@ to be updated once by hand with a bundle signed by the new key.</p>
 </li>
 </ol>
 <p>The workflow checks that <code>VERSION</code> matches the tag, builds everything, signs the
-checksums and publishes the release with the notes of the CHANGELOG and the downloads
+checksums (if a key is set up) and publishes the release with the notes of the CHANGELOG and the downloads
 table. A tag with a <code>-</code> (<code>v1.1.0-beta.1</code>) is published as a pre-release, which only the
 <code>beta</code> update channel receives. The documentation is published by the <strong>Docs</strong> workflow
 when the docs change on <code>main</code> and on tags.</p>

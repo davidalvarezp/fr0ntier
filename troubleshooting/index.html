@@ -2499,9 +2499,9 @@ version was restored. Details are in <code>/var/lib/fr0ntier/update/install-&lt;
 and in <code>journalctl -u fr0ntier-update</code>. If fr0ntier is not running at all:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>sudo<span class="w"> </span>fr0ntier<span class="w"> </span>update<span class="w"> </span>rollback
 </code></pre></div>
-<p><em>release … has no checksums.txt.sig</em> or <em>INVALID release signature</em> means the release
-on GitHub is not signed with the key built into your version: nothing is installed.
-Report it in an issue.</p>
+<p><em>sha256 … does not match</em>, <em>release … has no checksums.txt.sig</em> or <em>INVALID release
+signature</em> means the files on GitHub do not match what your version expects: nothing is
+installed. Report it in an issue.</p>
 <h2 id="logs-worth-attaching-to-an-issue">Logs worth attaching to an issue<a class="headerlink" href="#logs-worth-attaching-to-an-issue" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>fr0ntier<span class="w"> </span>version
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>journalctl<span class="w"> </span>-u<span class="w"> </span>fr0ntier<span class="w"> </span>-u<span class="w"> </span>fr0ntier-dns<span class="w"> </span>-u<span class="w"> </span>fr0ntier-firewall<span class="w"> </span>-n<span class="w"> </span><span class="m">300</span><span class="w"> </span>--no-pager

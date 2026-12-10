@@ -2503,8 +2503,8 @@
 </tbody>
 </table>
 <p>Every file is published on the <a href="https://github.com/davidalvarezp/fr0ntier/releases">GitHub releases</a>
-page together with <code>checksums.txt</code> (SHA-256 of every file) and <code>checksums.txt.sig</code>
-(Ed25519 signature of the release key, see <a href="../upgrade/#how-updates-are-verified">Updates</a>).</p>
+page together with <code>checksums.txt</code>, the SHA-256 of every file (see
+<a href="../upgrade/#how-updates-are-verified">how downloads are verified</a>).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sha256sum<span class="w"> </span>-c<span class="w"> </span>checksums.txt<span class="w"> </span>--ignore-missing<span class="w">     </span><span class="c1"># check what you downloaded</span>
 </code></pre></div>
 <h2 id="a-install-from-an-image">A. Install from an image<a class="headerlink" href="#a-install-from-an-image" title="Permanent link">&para;</a></h2>
@@ -2705,8 +2705,8 @@ installer applies Pi-specific tuning automatically (<code>70-raspberry</code>).<
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">cd</span><span class="w"> </span>fr0ntier
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>sudo<span class="w"> </span>./install.sh
 </code></pre></div>
-<p>The installer downloads the release of your edition and checks its signature and
-checksum before installing it. It is <strong>modular</strong> (<code>scripts/install.d/NN-*.sh</code>) and
+<p>The installer downloads the release of your edition and checks its checksum before
+installing it. It is <strong>modular</strong> (<code>scripts/install.d/NN-*.sh</code>) and
 logs everything to <code>/var/log/fr0ntier-install.log</code>:</p>
 <table>
 <thead>
@@ -2730,7 +2730,7 @@ logs everything to <code>/var/log/fr0ntier-install.log</code>:</p>
 </tr>
 <tr>
 <td><code>30-binary</code></td>
-<td>Downloads the release bundle of your edition, verifies its Ed25519 signature and SHA-256, or builds the binary from source with Go if no release exists</td>
+<td>Downloads the release bundle of your edition, verifies its SHA-256 (and Ed25519 signature when a release key is configured), or builds the binary from source with Go if no release exists</td>
 </tr>
 <tr>
 <td><code>40-system</code></td>

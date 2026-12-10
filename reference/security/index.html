@@ -2405,12 +2405,13 @@
 <ul>
 <li>Releases are built only by GitHub Actions from the public repository; bundles are
   reproducible tarballs (fixed owners, order and timestamps).</li>
-<li><code>checksums.txt</code> lists the SHA-256 of every release file and is signed with the
-  project's <strong>Ed25519</strong> release key. The public key is built into fr0ntier; the private
-  key is a GitHub Actions secret.</li>
-<li>The updater and the script installer download over HTTPS only, refuse unsigned
-  releases or releases signed with another key, check the SHA-256 and extract the bundle
-  safely (no absolute paths, <code>..</code>, links or files outside the bundle).</li>
+<li><code>checksums.txt</code> lists the SHA-256 of every release file. Optionally it is signed with
+  an <strong>Ed25519</strong> release key: the public key is built into fr0ntier, the private key is
+  a GitHub Actions secret, and builds with a key refuse unsigned or foreign releases.</li>
+<li>The updater and the script installer download over HTTPS only, check the SHA-256 (and
+  the signature when there is a key) and extract the bundle safely (no absolute paths,
+  <code>..</code>, links or files outside the bundle). Without a release key, the integrity of a
+  release rests on the GitHub account and HTTPS.</li>
 <li>An update runs in its own unit after saving a rollback copy (binary, installer and
   <code>/etc/fr0ntier</code>); if fr0ntier does not come back healthy with the new version the copy
   is restored automatically. Only super administrators can install, every action is
