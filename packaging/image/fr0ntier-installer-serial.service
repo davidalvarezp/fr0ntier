@@ -1,0 +1,21 @@
+[Unit]
+Description=fr0ntier installer (installation medium, serial console)
+ConditionKernelCommandLine=fr0ntier.installer
+ConditionKernelCommandLine=fr0ntier.serial
+After=systemd-user-sessions.service getty-pre.target systemd-udev-settle.service
+Conflicts=serial-getty@ttyS0.service
+Before=getty.target
+
+[Service]
+Type=idle
+ExecStart=/usr/lib/fr0ntier/install-to-disk.sh
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+TTYReset=yes
+TTYVHangup=yes
+Environment=TERM=vt100
+
+[Install]
+WantedBy=multi-user.target

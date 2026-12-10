@@ -1,0 +1,25 @@
+# fr0ntier first boot settings (optional)
+#
+# Edit this file on the boot partition BEFORE the first boot to preconfigure
+# the firewall. Lines starting with # are ignored. The file is erased after
+# the first boot, so passwords do not stay on the card.
+#
+# PRESET      router (2+ ethernet ports: port1 = WAN with DHCP, port2 = LAN)
+#             mgmt   (keep a single port on DHCP; configure the rest in the web UI)
+#             Default: router when there are two or more ethernet ports, else mgmt.
+#PRESET=router
+#
+#HOSTNAME=fr0ntier
+#TIMEZONE=Europe/Madrid
+#LAN_ADDR=192.168.10.1/24
+#
+# Web administrator password (default: random, shown on the console; it must
+# be changed at the first login).
+#ADMIN_PASSWORD=
+#
+# Console password of root (default: random, shown on the console). SSH as
+# root only accepts keys.
+#ROOT_PASSWORD=
+#
+# Public SSH key allowed to log in as root.
+#SSH_KEY=ssh-ed25519 AAAA... you@laptop
