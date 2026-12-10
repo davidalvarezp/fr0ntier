@@ -12,13 +12,14 @@ hide:
 **Lightweight next-generation firewall**
 { .lead }
 
-From a Raspberry Pi to an x64 appliance · **ARM** and **x64** editions
+From a Raspberry Pi to an x64 appliance · **ARM** and **x64** editions · v1.0.2
 </div>
 
-fr0ntier turns a clean **Debian 13** minimal system - a Raspberry Pi or ARM board, a
-mini-PC, a server or a virtual machine - into a professional firewall managed
-from a fast, minimal web interface, with a **commit/rollback model**, a
-**appliance-style CLI** and a **complete local monitoring stack**.
+fr0ntier turns a Raspberry Pi or ARM board, a mini-PC, a server or a virtual machine
+into a professional firewall managed from a fast, minimal web interface, with a
+**commit/rollback model**, an **appliance-style CLI** and a **complete local monitoring
+stack**. Install it from a ready-to-boot **image** (ISO, disk, qcow2, Raspberry Pi) or
+with the script on **Debian 13**, and keep it up to date from the web interface.
 
 ![fr0ntier dashboard](assets/screenshots/dashboard-dark.png)
 
@@ -26,7 +27,13 @@ from a fast, minimal web interface, with a **commit/rollback model**, a
 
 -   :material-rocket-launch: **[Install in minutes](getting-started/installation.md)**
 
-    `git clone`, `sudo ./install.sh`, reboot, open `https://<ip>:8443`.
+    Boot the ISO, write the disk or Raspberry Pi image, import the qcow2, or run
+    `sudo ./install.sh` on Debian 13. Then open `https://<ip>:8443`.
+
+-   :material-update: **[One-click updates](getting-started/upgrade.md)**
+
+    New releases from GitHub, verified before installing, with a health check and
+    automatic rollback. Debian security updates are installed automatically.
 
 -   :material-source-commit: **[Commit model](concepts/commit-model.md)**
 
@@ -74,6 +81,11 @@ from a fast, minimal web interface, with a **commit/rollback model**, a
   configuration from a single declarative model.
 - **Safe changes.** Nothing touches the system until you commit, every commit is
   validated with the native tools first, and a lost connection rolls back by itself.
+  Updates follow the same idea: a version that does not come up healthy is replaced
+  by the previous one.
+- **Secure defaults.** Administration only from private networks, the WAN closed on the
+  images, key-only SSH for root and automatic Debian security updates
+  ([security model](reference/security.md)).
 - **Observable.** Everything is measured locally and can be shipped anywhere.
 
 ## License and author
