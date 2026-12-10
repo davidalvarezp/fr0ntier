@@ -34,6 +34,10 @@ jobs:
           node-version: "22"
       - name: JavaScript syntax
         run: make check-js
+      - name: executable scripts
+        run: |
+          bad=$(git ls-files -s -- '*.sh' | awk '$1 != "100755" {print $4}')
+          if [ -n "$bad" ]; then echo "scripts without the executable bit in git:"; echo "$bad"; exit 1; fi
       - name: shellcheck
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q shellcheck
