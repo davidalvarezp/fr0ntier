@@ -83,6 +83,7 @@ and non-interactively with `fr0ntier cli <command>` or `POST /api/v1/tools/cli`.
 | `config system global` | `system` | — | System |
 | `config system admin-settings` | `system.admin` | — | Administration access |
 | `config system commit-settings` | `system.commit` | — | Commit settings |
+| `config system update-settings` | `system.update` | — | Updates |
 | `config system interface` | `interfaces` | `name` | Interfaces |
 | `config system zone` | `zones` | `name` | Zones |
 | `config router static` | `routes` | `name` | Static routes |

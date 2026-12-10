@@ -29,6 +29,7 @@ var Sections = []Section{
 	{Path: "system", CLI: "system global", Title: "System"},
 	{Path: "system.admin", CLI: "system admin-settings", Title: "Administration access"},
 	{Path: "system.commit", CLI: "system commit-settings", Title: "Commit settings"},
+	{Path: "system.update", CLI: "system update-settings", Title: "Updates"},
 	{Path: "interfaces", CLI: "system interface", Key: "name", Collection: true, Title: "Interfaces"},
 	{Path: "zones", CLI: "system zone", Key: "name", Collection: true, Title: "Zones"},
 	{Path: "routes", CLI: "router static", Key: "name", Collection: true, Title: "Static routes"},

@@ -60,6 +60,7 @@ configuration: protect exported files and backups like passwords.
 | `login_banner` | `string` |  |
 | `admin` | `AdminSettings` |  |
 | `commit` | `CommitSettings` |  |
+| `update` | `UpdateSettings` |  |
 
 ## Interface
 
@@ -383,6 +384,13 @@ configuration: protect exported files and backups like passwords.
 | `confirm_timeout_min` | `int` |  |
 | `max_versions` | `int` |  |
 
+## UpdateSettings
+
+| Field | Type | Notes |
+|---|---|---|
+| `auto_check` | `bool` | look for a new release once a day |
+| `channel` | `string` | stable \| beta (beta also offers pre-releases) |
+
 ## WiFi
 
 | Field | Type | Notes |
@@ -619,7 +627,7 @@ configuration: protect exported files and backups like passwords.
     ```json
     {
       "meta": {
-        "schema": 2
+        "schema": 3
       },
       "system": {
         "hostname": "fr0ntier",
@@ -643,6 +651,10 @@ configuration: protect exported files and backups like passwords.
           "confirm_by_default": true,
           "confirm_timeout_min": 5,
           "max_versions": 10
+        },
+        "update": {
+          "auto_check": true,
+          "channel": "stable"
         }
       },
       "interfaces": [

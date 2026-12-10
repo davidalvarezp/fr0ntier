@@ -10,7 +10,7 @@
 // style). The last N committed configurations are kept as versions.
 package config
 
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 type Config struct {
 	Meta          Meta           `json:"meta"`
@@ -54,6 +54,7 @@ type System struct {
 	LoginBanner string         `json:"login_banner"`
 	Admin       AdminSettings  `json:"admin"`
 	Commit      CommitSettings `json:"commit"`
+	Update      UpdateSettings `json:"update"`
 }
 
 type AdminSettings struct {
@@ -62,6 +63,13 @@ type AdminSettings struct {
 	SessionTimeoutMin int      `json:"session_timeout_min"`
 	LockoutAttempts   int      `json:"lockout_attempts"`
 	LockoutMinutes    int      `json:"lockout_minutes"`
+}
+
+// UpdateSettings controls the built-in updater (fr0ntier releases published on
+// GitHub, signed with the project's release key).
+type UpdateSettings struct {
+	AutoCheck bool   `json:"auto_check"` // look for a new release once a day
+	Channel   string `json:"channel"`    // stable | beta (beta also offers pre-releases)
 }
 
 type CommitSettings struct {

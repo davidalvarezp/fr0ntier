@@ -70,6 +70,7 @@ func Default() *Config {
 				LockoutMinutes:    10,
 			},
 			Commit: CommitSettings{ConfirmByDefault: true, ConfirmTimeoutMin: 5, MaxVersions: 10},
+			Update: DefaultUpdateSettings(),
 		},
 		Interfaces:    []Interface{},
 		Zones:         []Zone{},
@@ -165,6 +166,11 @@ func DefaultAuth() AuthSettings {
 
 // upgrade brings configurations written by older releases to the current
 // schema. It is applied every time a configuration is parsed.
+// DefaultUpdateSettings: check daily for stable releases, never install on its own.
+func DefaultUpdateSettings() UpdateSettings {
+	return UpdateSettings{AutoCheck: true, Channel: "stable"}
+}
+
 func upgrade(c *Config) {
 	if c.Meta.Schema < 2 {
 		// 1.0: users, groups, authentication settings, e-mail server and
@@ -187,6 +193,13 @@ func upgrade(c *Config) {
 			}
 		}
 		c.Meta.Schema = 2
+	}
+	if c.Meta.Schema < 3 {
+		// 1.0.2: built-in updater.
+		if c.System.Update.Channel == "" {
+			c.System.Update = DefaultUpdateSettings()
+		}
+		c.Meta.Schema = 3
 	}
 }
 

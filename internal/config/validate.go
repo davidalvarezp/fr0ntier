@@ -123,6 +123,9 @@ func (v *validator) system() {
 	if s.Commit.ConfirmTimeoutMin < 1 || s.Commit.ConfirmTimeoutMin > 120 {
 		v.add("system.commit.confirm_timeout_min", "must be 1-120")
 	}
+	if s.Update.Channel != "stable" && s.Update.Channel != "beta" {
+		v.add("system.update.channel", "must be stable or beta")
+	}
 }
 
 func (v *validator) interfaces() {
