@@ -9,3 +9,6 @@
 .idea/
 .vscode/
 __pycache__/
+# release signing keys and local git bundles never go into the repository
+*.key
+*.bundle
