@@ -8,11 +8,16 @@ PKG     := github.com/davidalvarezp/fr0ntier/internal/version
 LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PKG).Date=$(DATE)
 GOFLAGS := -trimpath
 DIST    := dist
+PUBKEY  := packaging/keys/release-signing.pub
+# Files of a self-contained release bundle besides the binary: the same
+# installer that is used from a git clone, so a bundle can install, upgrade
+# (used by the built-in updater) and roll back on its own.
+BUNDLE_FILES := VERSION LICENSE NOTICE README.md CHANGELOG.md install.sh uninstall.sh scripts packaging
 
 # Release editions: <edition>:<GOARCH>. Same source, one static binary each.
 EDITIONS := arm:arm64 x64:amd64
 
-.PHONY: all build build-arm build-x64 test vet fmt lint check-js dev docs docs-ref docs-serve release release-notes clean help
+.PHONY: all build build-arm build-x64 test vet fmt lint check-js dev docs docs-ref docs-serve release release-notes sign verify-release clean help
 
 all: vet test build ## vet, test and build for the host
 
@@ -56,17 +61,32 @@ docs: ## build the documentation site
 docs-serve: ## serve the documentation locally
 	mkdocs serve
 
-release: ## build the ARM and x64 release tarballs + checksums into dist/
+release: ## build the self-contained ARM and x64 bundles + checksums into dist/
 	rm -rf $(DIST) && mkdir -p $(DIST)
 	set -e; for e in $(EDITIONS); do \
 		ed=$${e%%:*}; arch=$${e##*:}; d=fr0ntier-v$(VERSION)-$$ed; \
 		mkdir -p $(DIST)/$$d; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(DIST)/$$d/fr0ntier ./cmd/fr0ntier; \
-		cp LICENSE NOTICE README.md CHANGELOG.md $(DIST)/$$d/; \
-		tar -C $(DIST) --owner=0 --group=0 --numeric-owner -czf $(DIST)/$$d.tar.gz $$d; \
+		cp -r $(BUNDLE_FILES) $(DIST)/$$d/; \
+		rm -f $(DIST)/$$d/packaging/keys/*.go; \
+		find $(DIST)/$$d -name '*.sh' -exec chmod 0755 {} +; \
+		tar -C $(DIST) --owner=0 --group=0 --numeric-owner --sort=name --mtime="$(DATE) 00:00Z" -czf $(DIST)/$$d.tar.gz $$d; \
 		rm -rf $(DIST)/$$d; \
 	done
 	cd $(DIST) && sha256sum *.tar.gz > checksums.txt
+
+sign: ## sign dist/checksums.txt with the Ed25519 key in $$FR0NTIER_SIGNING_KEY (PEM)
+	@test -n "$$FR0NTIER_SIGNING_KEY" || { echo "FR0NTIER_SIGNING_KEY is not set (GitHub secret)"; exit 1; }
+	@grep -q 'BEGIN PUBLIC KEY' $(PUBKEY) || { echo "$(PUBKEY) is not configured: see docs/development/releasing.md"; exit 1; }
+	@set -e; k=$$(mktemp); trap 'rm -f $$k' EXIT; chmod 600 $$k; printf '%s\n' "$$FR0NTIER_SIGNING_KEY" > $$k; \
+		cd $(DIST) && sha256sum -c --quiet checksums.txt && \
+		openssl pkeyutl -sign -inkey $$k -rawin -in checksums.txt | base64 -w0 > checksums.txt.sig
+	@$(MAKE) --no-print-directory verify-release
+	@echo "dist/checksums.txt signed"
+
+verify-release: ## verify dist/checksums.txt.sig against packaging/keys/release-signing.pub
+	@set -e; s=$$(mktemp); trap 'rm -f $$s' EXIT; base64 -d $(DIST)/checksums.txt.sig > $$s; \
+		openssl pkeyutl -verify -pubin -inkey $(PUBKEY) -rawin -in $(DIST)/checksums.txt -sigfile $$s
 
 release-notes: ## extract the notes of $(VERSION) from CHANGELOG.md into dist/notes.md
 	@mkdir -p $(DIST)

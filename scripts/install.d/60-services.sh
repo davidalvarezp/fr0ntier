@@ -15,6 +15,14 @@ install -m 0755 "$FR0NTIER_SRC/packaging/misc/motd.sh" /etc/update-motd.d/90-fr0
 install -m 0755 "$FR0NTIER_SRC/uninstall.sh" /usr/share/fr0ntier/uninstall.sh
 cp -f "$FR0NTIER_SRC/VERSION" /usr/share/fr0ntier/VERSION
 install -m 0644 "$FR0NTIER_SRC/LICENSE" "$FR0NTIER_SRC/NOTICE" /usr/share/fr0ntier/
+# A copy of this installer: used by the first-boot setup of the images and by
+# the updater to roll back to the installed version if an update fails.
+rm -rf /usr/share/fr0ntier/installer.new
+install -d -m 0755 /usr/share/fr0ntier/installer.new
+cp -r "$FR0NTIER_SRC"/{install.sh,uninstall.sh,VERSION,LICENSE,NOTICE,scripts,packaging} /usr/share/fr0ntier/installer.new/
+rm -f /usr/share/fr0ntier/installer.new/packaging/keys/*.go
+rm -rf /usr/share/fr0ntier/installer
+mv /usr/share/fr0ntier/installer.new /usr/share/fr0ntier/installer
 run systemctl daemon-reload
 for u in fr0ntier-firewall.service systemd-networkd.service fr0ntier-dns.service fr0ntier.service; do run systemctl enable "$u"; done
 ok "units installed and enabled"

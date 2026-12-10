@@ -1,0 +1,10 @@
+# fr0ntier release signing key - NOT CONFIGURED YET
+#
+# Replace this file with the Ed25519 public key that signs the releases
+# (see docs/development/releasing.md):
+#
+#   openssl genpkey -algorithm ed25519 -out ~/fr0ntier-release.key
+#   openssl pkey -in ~/fr0ntier-release.key -pubout -out packaging/keys/release-signing.pub
+#
+# Until then the release workflow refuses to publish and the updater refuses
+# to install updates.

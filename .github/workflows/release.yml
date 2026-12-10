@@ -21,6 +21,10 @@ jobs:
         run: go test ./...
       - name: Build release artifacts
         run: make release release-notes
+      - name: Sign checksums (Ed25519)
+        env:
+          FR0NTIER_SIGNING_KEY: ${{ secrets.FR0NTIER_SIGNING_KEY }}
+        run: make sign
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v3
         with:
@@ -29,4 +33,5 @@ jobs:
           files: |
             dist/*.tar.gz
             dist/checksums.txt
+            dist/checksums.txt.sig
           prerelease: ${{ contains(github.ref_name, '-') }}
