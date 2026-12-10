@@ -42,7 +42,7 @@ log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 # ---------------------------------------------------------------- packages
 # fr0ntier runtime (same list as scripts/install.d/10-packages.sh) + a bootable system
 PKGS=(
-  systemd-sysv udev dbus kmod initramfs-tools tzdata
+  systemd-sysv udev dbus kmod initramfs-tools zstd busybox tzdata netbase pciutils usbutils
   iproute2 iputils-ping traceroute tcpdump conntrack ethtool iw nftables
   dnsmasq-base wireguard-tools openvpn strongswan-swanctl charon-systemd
   hostapd wpasupplicant chrony ca-certificates curl smartmontools
